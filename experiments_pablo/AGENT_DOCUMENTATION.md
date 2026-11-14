@@ -1,0 +1,254 @@
+# Agent documentation: procedures for experiments_pablo/
+
+How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RTX 2060 6 GB). Paths are relative to the repo root (`/home/pablo/ML-P2-LAW`) unless they start with `/`.
+
+## Index
+
+1. [How to use this file](#1-how-to-use-this-file)
+2. [Environment setup](#2-environment-setup)
+3. [Downloading checkpoints](#3-downloading-checkpoints)
+4. [Running a GSM8K evaluation (TinyGSM checkpoints)](#4-running-a-gsm8k-evaluation-tinygsm-checkpoints)
+   - 4.1 [With the wrapper (recommended)](#41-with-the-wrapper-recommended)
+   - 4.2 [Fully manual, without the wrapper](#42-fully-manual-without-the-wrapper)
+   - 4.3 [Settings: steps, temperature, batch size, subsets, extra overrides](#43-settings)
+   - 4.4 [Runtime and memory on the RTX 2060](#44-runtime-and-memory-on-the-rtx-2060)
+   - 4.5 [Re-scoring saved samples without the GPU](#45-re-scoring-saved-samples-without-the-gpu)
+5. [Reading results](#5-reading-results)
+6. [Other lab sampling scripts (other TinyGSM runs, LDDM, OWT)](#6-other-lab-sampling-scripts)
+7. [Local patches: what differs from the lab's setup, and why](#7-local-patches)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Map of the lab code used by GSM8K evaluation](#9-map-of-the-lab-code-used-by-gsm8k-evaluation)
+
+## 1. How to use this file
+
+- Each section is a self-contained procedure. Use the index to jump to the one you need.
+- Change this file when a procedure changes or a new one is established, and say so in RESEARCH_NOTEBOOK.md. Keep measured numbers (timings, memory) up to date: future runs are planned from them.
+- Results do not go here. They go in RESEARCH_NOTEBOOK.md (events) and RESEARCH_PLAN.md §8 (reference table).
+
+## 2. Environment setup
+
+```bash
+experiments_pablo/scripts/setup_env.sh
+```
+
+- Creates `experiments_pablo/.venv` with **Python 3.12**, the lab's version, using `uv`. The system Python is 3.14, which is too new for the pinned packages.
+- Installs [env/requirements.txt](env/requirements.txt): **torch 2.7.0** (cu126 wheel; the driver supports CUDA 13.2) and **numpy 1.26.4**, as in the lab's README, plus the lab's pinned packages that sampling needs.
+- Not installed: flash-attn (no Turing support; replaced by `shims/`, see §7.1), lm-eval-harness, mauve, wandb, jupyter. Add packages to `env/requirements.txt` and re-run the script if a code path needs them.
+- Safe to re-run. It ends by printing the torch version and the GPU.
+- Check that the flash-attn stand-in still matches the reference math, after any torch or lab-code update:
+  `experiments_pablo/.venv/bin/python experiments_pablo/scripts/check_shim.py` (prints `shim OK`).
+
+## 3. Downloading checkpoints
+
+```bash
+experiments_pablo/scripts/download.sh <path as in hf/law/>
+experiments_pablo/scripts/download.sh --include "tinygsm/pretrain/lddm/**"
+```
+
+- Same as the repo's `scripts/lab.sh download`, but the files land in `experiments_pablo/checkpoints/<same path>`. It uses the exact revision `hf/law` is pinned to, and the venv's `hf` CLI. `HF_HOME` is set to `experiments_pablo/.cache/huggingface`.
+- Every `.ckpt` is about 2.6–2.7 GB: weights, EMA weights, Adam state and config. All runs use the same DiT-small backbone (168M parameters). Check a size before downloading: `grep '^size' hf/law/<path>`.
+- Verify a download against its LFS pointer: `sha256sum experiments_pablo/checkpoints/<path>` must equal the `oid sha256:` line of `hf/law/<path>`.
+- Downloaded so far (keep this list current):
+
+| Path (under `checkpoints/` and `hf/law/`) | What | Verified |
+|---|---|---|
+| `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt` | LAW fine-tuned from Duo, batch 512, 50k steps: the paper's **main fine-tuning result** | sha256 OK (2026-11-14) |
+
+## 4. Running a GSM8K evaluation (TinyGSM checkpoints)
+
+TinyGSM checkpoints are evaluated on the GSM8K test set: 1319 problems, in `github/law/data/gsm8k_test.json`. For each problem the model writes a Python function `simple_math_problem()`. The scorer runs it and compares its return value with the reference answer (see §9 for `sandbox_gsm8k.py`). For LAW, **STEPS = NFE**: one network call per step.
+
+### 4.1 With the wrapper (recommended)
+
+```bash
+STEPS=64 experiments_pablo/scripts/run_lab_sample.sh \
+  github/law/scripts/sample/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512.sh
+```
+
+[`scripts/run_lab_sample.sh`](scripts/run_lab_sample.sh) runs the **lab's own, unmodified** sampling script. It changes only the following:
+
+- `python` is our stand-in [`scripts/bin/python`](scripts/bin/python). It runs `.venv`'s Python, turns `-m main` into `-m law_local_main` (CPU checkpoint loading, §7.2), appends our Hydra overrides and prints the final command.
+- `shims/` goes on `PYTHONPATH` (flash-attn stand-in, §7.1).
+- Everything is kept inside `experiments_pablo/`:
+  - `CKPT_PATH` defaults to `checkpoints/<the lab script's default path>`;
+  - `OUTPUT_DIR` defaults to `runs/<script path under github/law/scripts/sample/>/<RUN_TAG>`;
+  - `CACHE_DIR` defaults to `data_cache/`;
+  - `HF_HOME` is `.cache/huggingface`, and `PYTHONPYCACHEPREFIX` (`.cache/pycache`) keeps `__pycache__` out of `github/law`.
+- `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` reduces GPU memory fragmentation.
+- It writes `run_info.txt` (settings, lab commits, GPU, start and end times, duration) and `run.log` in the output folder, and prints a summary row at the end.
+
+To run long jobs in the background and follow them:
+
+```bash
+STEPS=64 nohup experiments_pablo/scripts/run_lab_sample.sh <lab script> > /dev/null 2>&1 &
+tail -f experiments_pablo/runs/<...>/<RUN_TAG>/run.log     # progress bar: "Rank 0 sampling: k/165"
+```
+
+### 4.2 Fully manual, without the wrapper
+
+This is exactly what the wrapper runs for the main checkpoint, with every piece visible. Run it from `github/law`, because `main` must be importable from the current directory:
+
+```bash
+cd /home/pablo/ML-P2-LAW/github/law
+EXP=/home/pablo/ML-P2-LAW/experiments_pablo
+OUT=$EXP/runs/manual/steps64                      # any folder inside experiments_pablo/
+export PYTHONPATH=$EXP/shims                      # flash_attn stand-in + law_local_main
+export PYTHONPYCACHEPREFIX=$EXP/.cache/pycache    # no __pycache__ inside github/law
+export HF_HOME=$EXP/.cache/huggingface            # tokenizer downloads
+export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1         # set by the lab scripts too (the checkpoints are full pickles)
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+$EXP/.venv/bin/python -u -m law_local_main \
+    mode=gsm8k_eval \
+    eval.checkpoint_path=$EXP/checkpoints/tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt \
+    data=gsm8k-test \
+    data.tokenizer_name_or_path=HuggingFaceTB/SmolLM-135M \
+    data.data_path=$PWD/data/gsm8k_test.json \
+    data.cache_dir=$EXP/data_cache \
+    model=small-loop model.length=512 model.mode_embedding=False \
+    algo=law sampler=law \
+    sampler.steps=64 sampler.temperature_schedule=constant-1.0 \
+    gsm8k.bootstrap_size=1000 gsm8k.output_dir=$OUT \
+    loader.eval_batch_size=8 \
+    trainer.num_nodes=1 trainer.devices=1 \
+    hydra.run.dir=$OUT
+```
+
+- These are the arguments of the lab's script, with `loader.eval_batch_size=8` instead of 128. The other TinyGSM scripts differ only in `model.mode_embedding` and, for the carry ablations and LDDM runs, `algo`/`sampler`. Copy them from the lab script you want.
+- `-m law_local_main` can be replaced by the lab's `-m main`. The run then loads the checkpoint onto the GPU and usually runs out of memory on the first batch (§7.2).
+- Manual runs don't write `run_info.txt` or `run.log`. Note the settings in the notebook yourself.
+
+### 4.3 Settings
+
+Environment variables read by `run_lab_sample.sh` (the lab script reads `STEPS` and `TEMPERATURE` too):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `STEPS` | lab default (512 for TinyGSM) | Sampling steps = NFE. The paper sweeps 1, 2, 4, …, 1024. **Always set it explicitly**: 512 takes about 12 h here. |
+| `TEMPERATURE` | 1.0 | Sampling temperature (`sampler.temperature_schedule=constant-T`). The paper reports T=1 and T=0.1. |
+| `BATCH_SIZE` | 8 | `loader.eval_batch_size`. 8 is the measured safe maximum on 6 GB (§4.4). Larger batches don't run faster here. |
+| `NUM_EXAMPLES` | all (1319) | Score only the first N test problems. The subset JSON and its tokenized cache go in `data_cache/gsm8k_first<N>/`. |
+| `RUN_TAG` | `steps<S>_T<T>_n<N>_<date-time>` | Name of the output subfolder. |
+| `CKPT_PATH`, `OUTPUT_DIR`, `CACHE_DIR` | see §4.1 | Override only if needed. Keep them inside `experiments_pablo/`. |
+
+- **Extra Hydra overrides** can follow the lab script path. They are appended last, so they win over the lab script's own values, e.g. `... run_lab_sample.sh <script> sampler.noise_removal=greedy seed=2`.
+- **Pitfall:** the tokenized GSM8K cache is keyed by tokenizer only, not by `data.data_path` (`dataloader.get_gsm8k_test_dataset`). If you point `data.data_path` at another file by hand, also use a fresh `CACHE_DIR`, or the old cached set is reused silently. `NUM_EXAMPLES` already handles this.
+- Subset results are noisy. With accuracy p over n problems the 95% half-width is about 1.96·√(p(1−p)/n): about ±2.6 points for n=1319 and ±9.6 for n=100 (at p≈0.4).
+- Seeds: `seed=1` (lab default). The batch size changes which random numbers each problem gets, so individual answers differ from a batch-128 run, but the expected accuracy does not.
+
+### 4.4 Runtime and memory on the RTX 2060
+
+Measured on 2026-11-14 with the main checkpoint and the lab's bf16 path, which this GPU emulates:
+
+| Quantity | Value |
+|---|---|
+| Startup (imports, loading the 2.7 GB checkpoint from NVMe, tokenizer) | about 10–15 s |
+| Sampling, batch 8, sequence length 512 | **0.45 s per step** in steady state (29 s per batch at 64 steps; 0.52 in a short warm-up run), about 3.5–4 TFLOPS, compute-bound |
+| Full GSM8K test set (165 batches) | **about 75 s × STEPS**: 8 → 10 min, 64 → 1.4 h, 512 → 11 h, 1024 → 21 h |
+| GPU memory at batch 8 | peak 4.65 GiB on the card, including about 1 GiB used by the desktop |
+| Weights on the GPU | parameters plus the `ema.store()` backup: 1.25 GiB. The EMA shadow stays on the CPU (§7.2). |
+
+- Batch 4 and 8 ran out of memory without the CPU-loading patch. Batch 16 has not been tried and is unlikely to fit: each extra sample needs about 0.3 GiB for the 49k-vocabulary logits.
+- Possible speed-ups, not done yet (see RESEARCH_PLAN.md): fp16 matmuls run at about 23 TFLOPS on this GPU against about 3.3 for emulated bf16, and fp32 at 3.7–5.2. Both require changing the backbone's hard-coded `torch.autocast(dtype=torch.bfloat16)` (github/law/models/dit.py:688) in a copy or a patch, and validating the accuracy against bf16.
+
+### 4.5 Re-scoring saved samples without the GPU
+
+`gsm8k.input_file` skips sampling and only scores a saved list of records (`results.json` or `rank_0000.json`):
+
+```bash
+experiments_pablo/scripts/run_lab_sample.sh <lab script> gsm8k.input_file=/abs/path/to/results.json
+```
+
+The checkpoint isn't loaded in this mode, but the wrapper still checks that it exists. Note that samples are only written at the end of sampling, so an interrupted run leaves nothing to re-score.
+
+## 5. Reading results
+
+Each run folder `experiments_pablo/runs/<setting>/<run>/<RUN_TAG>/` contains:
+
+| File | Content |
+|---|---|
+| `run_info.txt` | Settings, lab commits (`github/law`, `hf/law`), GPU, start/end, duration, exit status |
+| `results.json` | `accuracy` (mean of 1000 bootstrap resamples), `accuracy_ci_lo/hi` (95% percentile CI), `num_correct`, `num_total`, and `records`: prompt, `response_ground_truth` and the model's `response` for every problem |
+| `run.log` | Full console output, including the exact command (`[run_lab_sample] command`) |
+| `main.log`, `.hydra/`, `config_tree.txt` | Hydra's log and the fully composed config |
+| `rank_0000.json` | Raw records written before scoring (git-ignored; duplicates `results.json`) |
+
+```bash
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py           # Markdown table of every run
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <run dir>
+```
+
+`summarize_runs.py` reports accuracy as `num_correct / num_total`. The lab's log line reports the bootstrap mean, which differs by a few hundredths of a point. To see individual generations: `jq -r '.records[0].response' <run dir>/results.json`, or load the JSON in Python.
+
+## 6. Other lab sampling scripts
+
+`run_lab_sample.sh` accepts any script in `github/law/scripts/sample/`. It derives the checkpoint path from the script's own default, so you only download the matching file (§3).
+
+- **Other TinyGSM runs** (`github/law/scripts/sample/tinygsm/**`): same procedure, timings and memory as §4. Notable checkpoints:
+  - `tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt`: LAW trained from scratch, the paper's main from-scratch result;
+  - `tinygsm/finetune/law/..._bs_512/0-15000.ckpt`: the same fine-tuning run at 15k steps, which the paper finds better at low NFE;
+  - `tinygsm/finetune/duo_original/duo-250000.ckpt`: the Duo starting point. It has no sampling script under `law/`; it would need the Duo sampler setup.
+- **Carry ablations and LDDM-style runs** (`hidden-replace`, `ee-add`) use `algo=law_carry_ablation`. They should work the same way. Not tested yet.
+- **OWT** (`github/law/scripts/sample/owt/**`): untested here, and expensive. These scripts generate 32 batches × 16 samples of length 1024 (`STEPS` default 1024) and score generative perplexity with GPT-2 Large (`eval.compute_generative_perplexity=True`; downloads about 3 GB and needs extra VRAM). Expect to lower the batch size and raise `sampler.num_sample_batches` to keep 512 samples, possibly to drop the perplexity step, and to add packages. Document the procedure here once it works.
+- **Maze / Sudoku**: no released checkpoints. They need training first.
+
+## 7. Local patches
+
+Nothing in `github/law/` is modified. Everything below lives in `experiments_pablo/` and only takes effect through our scripts.
+
+### 7.1 flash-attn stand-in (`shims/flash_attn/`)
+
+- **Why:** `github/law/models/dit.py` and `models/flm_dit.py` run `import flash_attn` at module level. flash-attn has no Turing (sm_75) kernels, and its wheels must match torch/CUDA/Python exactly.
+- **What the LAW path uses:** only `flash_attn.layers.rotary.apply_rotary_emb_qkv_`, in `DDiTBlock.forward`. Attention itself already goes through `torch.nn.functional.scaled_dot_product_attention`, because `softcap == 0` and attention is non-causal.
+- **What the stand-in does:**
+  - Rotary embeddings are computed in fp32 and written back in the input dtype, in place, like flash-attn's Triton kernel.
+  - `flash_attn_func` and `flash_attn_qkvpacked_func` are SDPA or plain-PyTorch versions, for the AR baseline (causal, KV-cache with bottom-right alignment) and for `softcap > 0`.
+- **Verified** by `scripts/check_shim.py` against the classic non-flash formula `qkv*cos + rotate_half(qkv)*sin`, built from the lab's own `Rotary` and `rotate_half`. It is bit-exact in fp32 and bf16, and the attention paths match SDPA exactly. Re-run it after updates.
+
+### 7.2 CPU checkpoint loading (`shims/law_local_main.py`)
+
+- **Problem:** Lightning restores every checkpoint tensor to the device it was saved on, which is the GPU. The whole 2.7 GB checkpoint (weights, EMA weights, Adam state) therefore lands in VRAM. After `load_from_checkpoint`, 3.2 GiB was allocated; `gc.collect()` freed 1.9 GiB of it, because the unused part sits in a reference cycle. Whether that garbage was still there at the first batch depended on when Python's GC ran, so batch 8 and even batch 4 ran out of memory.
+- **Fix:** `law_local_main` wraps `lightning.pytorch.core.module._load_from_checkpoint` to use `map_location='cpu'` and run `gc.collect()` afterwards. It then runs the lab's `main.py`, unchanged, as `__main__`.
+  - Every eval mode in `main.py` moves the model to the GPU itself (`model.to(fabric.device)`, or the Trainer for `ppl_eval`).
+  - The EMA weights are copied exactly into the GPU parameters (`ema.copy_to`) and simply stay on the CPU. Net weights on the GPU: 1.25 GiB.
+- Only applied when the command has `mode=` other than `train`. Results are identical: the patch changes where tensors live, not what is computed.
+- It relies on a private Lightning function, so `lightning==2.5.1` is pinned. If Lightning is upgraded, check that `_load_from_checkpoint` still exists in `lightning/pytorch/core/module.py`.
+
+### 7.3 `python` stand-in and appended overrides (`scripts/bin/python`)
+
+The lab scripts hard-code `loader.eval_batch_size=128` and call `python -u -m main ...`, and their arguments cannot be extended. `run_lab_sample.sh` therefore puts `scripts/bin/` first on `PATH`. The stand-in swaps `-m main` for `-m law_local_main` and appends the overrides in `LAW_EXTRA_OVERRIDES`. Hydra keeps the **last** value of a repeated key (checked with `--cfg job`), so ours win. The stand-in prints the final command to stderr, and it appears in `run.log`.
+
+### 7.4 Precision on Turing
+
+The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (models/dit.py:688). The RTX 2060 has no bf16 tensor cores, so PyTorch emulates bf16 (`torch.cuda.is_bf16_supported()` is True, but False with `including_emulation=False`). We keep it, so the numerics follow the lab's bf16 runs. The cost is speed:
+
+| Operation | fp32 | emulated bf16 | fp16 |
+|---|---|---|---|
+| Matmul (DiT MLP, output layer) | 3.7–5.2 TFLOPS | 3.2–3.3 TFLOPS | 23 TFLOPS |
+| SDPA, B=8, H=12, S=512 | 2.2 ms | 5.1 ms | 0.5 ms |
+
+## 8. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `torch.OutOfMemoryError` on the first batch | Run through the wrapper or `-m law_local_main`, not `-m main` (§7.2). Close GPU-heavy apps (browsers use about 0.5 GB; check `nvidia-smi`). Lower `BATCH_SIZE`. |
+| `ModuleNotFoundError: flash_attn` | `shims/` is not on `PYTHONPATH`. Use the wrapper or §4.2. |
+| `Missing checkpoint: ...` | Download it with the `download.sh` command the wrapper prints. |
+| Subset gives the same number of records as before | Stale GSM8K cache (§4.3 pitfall). Use `NUM_EXAMPLES` or a fresh `CACHE_DIR`. |
+| `__pycache__/` appears in `git -C github/law status` | Something ran Python without `PYTHONPYCACHEPREFIX`. Delete those folders. |
+| Warning "checkpoint was produced with Lightning v2.6.5, newer than v2.5.1" | Harmless. The weights load, strict key matching passes, and the version the lab pins is used. |
+| `FutureWarning: clean_up_tokenization_spaces` | Harmless (transformers 4.45). |
+| Stopped a run early and there is no `results.json` or `rank_0000.json` | Expected: `main._sample_gsm8k` keeps all generations in memory and only writes and scores them after the last batch. A stopped run gives no partial accuracy. For quick numbers, use `NUM_EXAMPLES`. |
+| Accuracy far below the paper | Compare like for like: the same STEPS (NFE), temperature and checkpoint (RESEARCH_PLAN.md §8). 64 NFE is far below the paper's 1024. |
+
+## 9. Map of the lab code used by GSM8K evaluation
+
+| Step | Where (`github/law/`) |
+|---|---|
+| Entry point, mode dispatch | `main.py`: `main()` → `_gsm8k_eval` → `_sample_gsm8k` (batches over problems, decodes) → scoring |
+| Model loading | `main.py:_load_from_checkpoint` → Lightning `load_from_checkpoint`; `trainer_base.py:_eval_mode` swaps in the EMA weights |
+| LAW algorithm / config checks | `algo.py`: `LAW_BASE`, `LAW` |
+| Sampler (one forward per step; decodes only at the last step) | `samplers.py`: `LAWSampler.init_state` / `step` |
+| Backbone with the expected-embedding carry | `models/dit_loop.py`: `LoopDiT.forward_law`, `forward_carry`, `_build_carry` |
+| DiT blocks, rotary embedding, bf16 autocast | `models/dit.py`: `DIT.forward`, `DDiTBlock` |
+| GSM8K data (prompt = `[BOS] question \n`) | `dataloader.py`: `get_gsm8k_test_dataset`; data in `data/gsm8k_test.json` |
+| Scoring | `sandbox_gsm8k.py`: `evaluate_samples` extracts the code, `exec`s it with a few whitelisted builtins plus `math`, under a 5 s alarm, calls `simple_math_problem()` and compares with the number after `####`. This is not a real sandbox. It is fine for these checkpoints, but keep in mind that it executes model-written code. |

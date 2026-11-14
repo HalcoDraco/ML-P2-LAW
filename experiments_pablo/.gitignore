@@ -1,0 +1,8 @@
+# Local-only files of experiments_pablo/. The root .gitignore already ignores .venv/,
+# checkpoints/, data_cache/, __pycache__/ and weight files (*.ckpt, *.pt, ...) everywhere.
+
+# HF cache (tokenizers) and redirected .pyc files
+.cache/
+
+# Per-rank sample dumps: for single-GPU runs they duplicate results.json["records"]
+runs/**/rank_*.json
