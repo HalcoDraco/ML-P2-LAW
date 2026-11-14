@@ -30,7 +30,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-11-14 18:45.*
+*As of 2026-11-14 20:50.*
 
 - ✅ Local environment (Python 3.12, torch 2.7.0, lab pins) and pipeline work on the RTX 2060. Two local patches were needed, both outside the lab code: a flash-attn stand-in and CPU checkpoint loading (AGENT_DOCUMENTATION.md §7).
 - ✅ Downloaded and verified (sha256) the main fine-tuned checkpoint: `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt`.
@@ -39,6 +39,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
   - Final accuracy is **8/16** (paper: 46.6% at this setting).
   - The final responses are identical (16/16) to the lab's own evaluation with the same seed and batch size.
   - First observations: every problem that ends correct is already correct by step 2–7 of 32 and stays correct. Top-1 tokens stop changing by about step 15 (notebook 18:40).
+- ✅ **Trajectory dashboard** (O6 tooling): `dashboard/index.html` plots every recording in `raw_data/`. It shows accuracy per step, correctness per problem, top-1 changes and settling, the per-step distribution and per-problem trajectories of every metric, a problem explorer down to single slots, and comparisons across experiments. Its data are built by `scripts/build_dashboard.py` and match numpy recomputations from the raw arrays (AGENT_DOCUMENTATION.md §5.3).
 - ⏹ The full GSM8K run (1319 problems, 64 steps, T=1) was **stopped on request** after 62/165 batches. It produced no accuracy, because the lab code only writes and scores samples after the last batch. Folder: `runs/.../steps64_T1.0_nall_20261114-154223/` (logs only). Paper reference for that setting: **39.9%**.
 - Measured accuracies so far are all on 16-problem subsets (§8).
 
@@ -51,7 +52,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | O3 | *(proposed)* Make local evaluation fast enough for NFE sweeps up to 1024: about 24 h per 1024-NFE run today | open |
 | O4 | *(proposed)* Reproduce the from-scratch LAW result and the low-NFE trends of Table 10 (T=0.1; the 15k- vs 50k-step fine-tuning checkpoints) | open |
 | O5 | Record, at every sampling step, what LAW predicts: per-step decode correctness, top-1 token, top-1 vs top-2 margin, entropy, JS and TV between steps (definitions: NOTATION.md §5). Pilot: 16 problems, fine-tuned 50k checkpoint, T=0.1, 32 NFE. | done for the pilot (2026-11-14 18:33). Recorder: `scripts/record_trajectories.py`; data: `raw_data/.../steps32_T0.1_n16_bs4_seed1_20261114-182823/` |
-| O6 | Plot the O5 metrics: per-step accuracy, top-1 changes and settling steps, entropy, margin and log-gap, JS/TV between consecutive steps (list: NOTATION.md §5) | open: Pablo, next |
+| O6 | Plot the O5 metrics: per-step accuracy, top-1 changes and settling steps, entropy, margin and log-gap, JS/TV between consecutive steps (list: NOTATION.md §5) | plots done (2026-11-14 20:50): the dashboard in `dashboard/` covers every metric, for every recording (AGENT_DOCUMENTATION.md §5.3). Reading them: Pablo, next. |
 | O7 | *(proposed)* Design and test stopping rules for LAW: Prophet-style log-gap threshold, SchED-style threshold that relaxes with progress, stability of top-1 tokens or of the decoded answer over k steps. Measure accuracy against NFE saved, offline on recorded trajectories. | open |
 
 ## 5. Hypotheses
@@ -62,12 +63,12 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | H2 | *(proposed)* Running the backbone in fp16 instead of emulated bf16 keeps GSM8K accuracy within noise while sampling about 4–6× faster on Turing (fp16 matmuls 23 TFLOPS vs 3.3) | open | Micro-benchmark only (AGENT_DOCUMENTATION.md §7.4) |
 | H3 | *(proposed, from the paper)* Longer fine-tuning hurts at low NFE: the 15k-step checkpoint beats the 50k one at 64 NFE, T=1 (57.4% vs 39.9%) | open | Paper Table 10; not run locally |
 | H4 | *(proposed, from Prophet)* **Early answer convergence in LAW:** the decode of the intermediate prediction $\hat p$ is already correct long before the last step, and stays correct. | supported in the pilot (n=16; needs more problems and T=1) | O5 pilot: all 8 problems that end correct are correct from step 2–7 of 32 onwards. Per-step accuracy reaches its final 50% at step 7. (Notebook 18:40.) |
-| H5 | *(proposed)* Stability signals visible during sampling detect when the answer has settled: no top-1 changes, JS/TV ≈ 0, a large log-gap, low entropy. A stopping rule built on them saves most of the NFE without losing accuracy. | open | Pilot: top-1 changes fall from 5.3% of slots (step 1→2) to 0 by about step 15, which is later than the answers settle (step ≤ 7). Slot-level signals may need restricting to the answer-relevant region. To be tested in O6/O7. |
+| H5 | *(proposed)* Stability signals visible during sampling detect when the answer has settled: no top-1 changes, JS/TV ≈ 0, a large log-gap, low entropy. A stopping rule built on them saves most of the NFE without losing accuracy. | open | Pilot: pooled over problems, top-1 changes fall from 5.3% of slots (step 1→2) to 0 by about step 15, later than the answers settle (step ≤ 7). Per problem the picture is sharper (notebook 20:50): for each of the 8 problems that end correct, the step after which no top-1 token changes is within one step of the step from which its answer stays correct. The 8 that end wrong keep changing until step 6–32 (median 14.5). To be tested in O7, on more problems and at T=1. |
 | H6 | *(proposed, from Time Is a Feature)* Temporal oscillation, a correct answer later overwritten, is rare in LAW at T=0.1. | open | Pilot: 0 of 16 problems were correct at some step and wrong at the end. Check at T=1 and on more problems. |
 
 ## 6. Open questions
 
-- Which slots should a stopping rule look at: all generated slots, the program before the first EOS, or only the answer-relevant lines (the `return` value)? Slot-level changes go on until about step 15, while answers settle by step 7 (pilot).
+- Which slots should a stopping rule look at: all generated slots, the program before the first EOS, or only the answer-relevant lines (the `return` value)? Pooled, slot-level changes go on until about step 15 while answers settle by step 7. Per problem, the last top-1 change is the same whether all slots or only the program are counted, and it tracks answer convergence (H5).
 - Do the dynamics hold at T=1 (paper: 33.6% at 32 NFE), where $\hat p$ is far less peaked? At T=0.1 the probability margin saturates at 1.0, so the log-gap is the usable confidence signal (NOTATION.md §5).
 - At T=0.1 the sampler rounds $g(h)/T$ to bf16, which makes the tempered logits mostly whole numbers (NOTATION.md §3, item 8). Does that rounding affect accuracy or the stopping signals?
 - Is the T=1 vs T=0.1 gap at low NFE (39.9% vs 50.7% at 64 NFE) worth studying, e.g. carry temperature vs. prediction temperature? The sampler uses one temperature for both.
@@ -75,7 +76,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 7. Next steps
 
-1. **O6 (Pablo): plot the pilot's trajectory metrics** from `raw_data/` (loading example: AGENT_DOCUMENTATION.md §5.2).
+1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).
 3. *(proposed)* O7: simulate stopping rules offline on the recorded trajectories, then confirm the best one with a real early-exit run.
 4. Get a finished accuracy at 64 NFE, T=1 and compare with 39.9%. Either the full set (about 1.4 h), or a subset (`NUM_EXAMPLES=200`: about 12 min, ±6.8 points). *(proposed)* First make the launcher save records after every batch, so a stopped run can still be scored (re-scoring: AGENT_DOCUMENTATION.md §4.5).

@@ -17,6 +17,7 @@ How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RT
 5. [Reading results](#5-reading-results)
    - 5.1 [Evaluation runs (`runs/`)](#51-evaluation-runs-runs)
    - 5.2 [Trajectory recordings (`raw_data/`)](#52-trajectory-recordings-raw_data)
+   - 5.3 [Trajectory dashboard (`dashboard/`)](#53-trajectory-dashboard-dashboard)
 6. [Other lab sampling scripts (other TinyGSM runs, LDDM, OWT)](#6-other-lab-sampling-scripts)
 7. [Local patches: what differs from the lab's setup, and why](#7-local-patches)
 8. [Troubleshooting](#8-troubleshooting)
@@ -213,6 +214,8 @@ On 2026-11-14 all 16 of 16 responses were identical, and both runs scored 8/16.
 
 Everything scales linearly with problems × steps: the full test set at 32 steps would be about 1.5 h.
 
+After a recording, rebuild the dashboard data to see it (§5.3).
+
 ## 5. Reading results
 
 ### 5.1 Evaluation runs (`runs/`)
@@ -244,7 +247,7 @@ Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written b
 | `problems.jsonl` | One line per problem: question, ground truth, gold answer, `prompt_len`, `gen_len`, final response, answer and correctness |
 | `decodes.jsonl` | One line per (problem, `step` 1..S, `decoder` `sample` or `argmax`): `correct`, `answer` (the program's value, or null), `status` (`ok`, `no_function`, `no_answer`, `timeout`, `error:<Type>`, `killed`), `response` text |
 | `metrics.npz` | The per-step metrics, below |
-| `topk.npz` | `topk_logp`, `topk_id`: (P, J, S, K), the top-K log-probabilities and tokens of $\hat p$, sorted |
+| `topk.npz` | `topk_logp`, `topk_id`: (P, S, J, K), the top-K log-probabilities and tokens of $\hat p$, sorted |
 | `config.yaml`, `run.log` | Composed Hydra config; console output |
 
 Shapes use P problems, S steps, J slots and K top tokens. **Step axis:** index s = 0..S−1 is pass s+1, in sampling order, at time `t[s]` (1 down to 1/S); in the paper's indexing that is $n = S - s$. **Slot axis:** index j is sequence position `prompt_len[i] + j`. Prompt slots are never stored, and arrays are padded to the longest generation: entries with `j >= gen_len[i]` are NaN or −1 (`gen_mask`).
@@ -270,6 +273,58 @@ m = np.load(f'{run}/metrics.npz')                 # m.files lists the arrays
 acc_per_step = m['correct_sample'].mean(0)        # (S,)
 H = np.where(m['gen_mask'][:, None, :], m['entropy'], np.nan)
 decodes = [json.loads(l) for l in open(f'{run}/decodes.jsonl')]
+```
+
+### 5.3 Trajectory dashboard (`dashboard/`)
+
+A static web page that plots every recording in `raw_data/`, for choosing and comparing experiments. Build its data, then open the page; it needs no server.
+
+```bash
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py   # raw_data/ -> dashboard/data/
+xdg-open experiments_pablo/dashboard/index.html                                     # or open the file in any browser
+```
+
+- **Rebuild after every recording.** The build takes about 8 s per 16-problem run and skips recordings whose files have not changed (the stamp is in `data/<id>/entry.json`). It also deletes the data of recordings that no longer exist. Options: `--only <text>` (only paths containing it), `--force`, `--topk K` (top tokens kept per step and slot, default 8), `--raw-dir`, `--out-dir`.
+- **`dashboard/data/` is generated and not committed.** It is about 4 MB per 16-problem run at 32 steps (about 250 KB per problem at top-8, linear in problems × steps × slots). The page files (`index.html`, `app.js`, `charts.js`, `style.css`) are committed.
+- **Why scripts instead of JSON:** browsers refuse `fetch()` on `file://` URLs but do load `<script src>`. So every data file is a script that hands one object to the page. Numeric arrays inside it are zlib-compressed little-endian typed arrays in base64, which the page inflates with `DecompressionStream`.
+- **Math** is rendered by KaTeX from cdn.jsdelivr.net. Offline, it falls back to plain text and everything else still works.
+
+**What it shows.** The "Plots" panel at the top has a checkbox per plot and per group. Your choice is remembered in the browser.
+
+| Group | Plots |
+|---|---|
+| Overview | Headline numbers. Accuracy per step for both decoders, with "correct at some step ≤ $s$" and the paper's number. Correctness raster: problem × step, sortable; a bar marks the step from which the problem's top-1 tokens are final; click a row to open the problem. |
+| Top-1 token | Share of slots whose top-1 token changed since the previous step; share settled by each step; histogram of settling steps. The first two are pooled, plus one line per problem. |
+| Metric distributions | Per metric: a step × value heatmap of the share of slots in each bin. Log bins for log-scale metrics, with exact zeros in their own row. The mean is drawn on top. |
+| Per-problem trajectories | Per metric: one line per problem (mean, max or min over its slots). Split by final correctness, with a dot at the step from which each problem stays correct. |
+| Problem explorer | The problem and its answer at every step, for both decoders. The decoded text at step $s$: slider and play, colored by settling or by any metric, hover a token for its top candidates. A top-1 map and one map per metric over slot × step. Slot detail: $\log p_s^\ell(v)$ of the candidate tokens and every metric over the steps. |
+| Compare experiments | Accuracy and the mean of each metric per step, for up to 8 experiments, against step $s$ or progress $s/N$. |
+
+**Controls.** The sticky bar holds the experiment, the slot region, the per-problem aggregate, the decoder and the problem. It scopes every plot. The state lives in the URL hash (`#exp=…&p=3&slot=99&step=12…`), so a view can be bookmarked. Every chart has a table view with CSV download.
+
+**Derived quantities** (computed by `build_dashboard.py`; definitions in NOTATION.md §5):
+
+- Slot regions. **content** = the slots before the first EOS or `[PAD]` of the final $\eta_{\mathrm{raw}}$ decode, i.e. the program. **tail** = from there on. **all** = every generated slot. About 70% of the pilot's slots are tail, so the default region is content.
+- Log-gap = `top1_logp - top2_logp`.
+- Settling step of every slot, from `top1_id`. The page recomputes it for the sampled tokens.
+- Per step and region: mean, 5/25/50/75/95% quantiles, share of exact zeros, and a histogram. Per problem, step and region: mean, min and max over slots.
+- `top1_logp` and `top2_logp` are shown as surprisals $-\log p$ on a log axis. Their plots are off by default.
+
+**Differences between experiments** come from the data: number of problems, steps, slots and top-K, and which metrics and decoders exist. A plot whose data an experiment lacks is skipped, with the reason. Checked on synthetic recordings: 8 or 16 steps, 100 or 200 slots, an unknown metric, no correctness, no top-K, no tokenizer.
+
+**Adding a quantity.**
+
+1. **A float array of shape (P, S, J)** (problem, step, slot) in `metrics.npz` needs no code. The next build picks it up, and every per-metric plot and checkbox appears for it: distribution, trajectories, map, slot detail, compare. For a proper label, LaTeX symbol, unit and axis scale, add an entry to `METRICS` in `scripts/build_dashboard.py`; the next build then redoes every experiment.
+2. **Anything else** (another shape, a per-problem value, a new kind of plot):
+   - In `build_dashboard.py`, put the data in the summary (experiment level) or problem files, and record its availability in `has`.
+   - In `dashboard/app.js`, write a render function (§5 of the file) and register it in `buildCatalog()` (§3) with `needs`. `needs` returns the reason the plot cannot be drawn for an experiment, or null.
+   - Bump `BUILD_VERSION` if the file format changes.
+
+**Checks.** The data were validated against numpy recomputations from the raw arrays: accuracy, content lengths, settling steps, top-1 change and settled fractions, per-step means, per-problem aggregates, histogram and zero counts, tokens and top-K (31 checks, 2026-11-14). To see the page render without a display:
+
+```bash
+google-chrome --headless=new --window-size=1400,3000 --virtual-time-budget=10000 \
+  --screenshot=/tmp/dashboard.png "file://$PWD/experiments_pablo/dashboard/index.html"
 ```
 
 ## 6. Other lab sampling scripts
@@ -332,6 +387,10 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | `FutureWarning: clean_up_tokenization_spaces` | Harmless (transformers 4.45). |
 | Stopped a run early and there is no `results.json` or `rank_0000.json` | Expected: `main._sample_gsm8k` keeps all generations in memory and only writes and scores them after the last batch. A stopped run gives no partial accuracy. For quick numbers, use `NUM_EXAMPLES`. |
 | Accuracy far below the paper | Compare like for like: the same STEPS (NFE), temperature and checkpoint (RESEARCH_PLAN.md §8). 64 NFE is far below the paper's 1024. |
+| Dashboard says "No data yet" | Its data are not built: run `scripts/build_dashboard.py` (§5.3), then reload. |
+| A new recording is missing from the dashboard | Rebuild (§5.3); the page only knows what `dashboard/data/index.js` lists. |
+| Dashboard math shows as plain text (`p_s`, `H_s^ℓ`) | No network: KaTeX comes from cdn.jsdelivr.net. Harmless. |
+| A dashboard plot says "Skipped for this experiment" | The experiment lacks the data the plot needs; the note names it. Expected for older or other-task recordings. |
 | A piped run (`... \| grep ...`) stops right after starting | If the filter fails (for example `ugrep` rejects the pattern), the run dies of a broken pipe. Write to a file or `/dev/null` and read `run.log` instead. |
 
 ## 9. Map of the lab code used by GSM8K evaluation

@@ -6,3 +6,6 @@
 
 # Per-rank sample dumps: for single-GPU runs they duplicate results.json["records"]
 runs/**/rank_*.json
+
+# Dashboard data: generated from raw_data/ by scripts/build_dashboard.py (rebuild, don't commit)
+dashboard/data/

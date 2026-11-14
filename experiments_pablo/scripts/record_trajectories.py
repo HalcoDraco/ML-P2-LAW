@@ -28,6 +28,7 @@ Faithfulness
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
   experiments_pablo/raw_data/<lab setting>/<tag>/
     meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  run.log
+  scripts/build_dashboard.py turns these into the dashboard's data (AGENT_DOCUMENTATION.md §5.3).
 
 Usage (from the repo root; about 1 minute for 16 problems at 32 steps)
   experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
@@ -400,7 +401,7 @@ def main():
     'gpu_stage_s': round(gpu_seconds, 1), 'scoring_s': round(scoring_seconds, 1),
     'mean_sampler_step_s': round(float(np.mean(step_seconds)), 4),
     'command': ' '.join([sys.executable] + sys.argv),
-    'setting': args.setting, 'lab_script': str(lab_script.relative_to(REPO)),
+    'task': 'gsm8k', 'setting': args.setting, 'lab_script': str(lab_script.relative_to(REPO)),
     'checkpoint': str(ckpt.relative_to(HERE)) if ckpt.is_relative_to(HERE) else str(ckpt),
     'checkpoint_bytes': ckpt.stat().st_size,
     'hydra_overrides': overrides,
@@ -458,6 +459,8 @@ def main():
   sizes = {p.name: f'{p.stat().st_size / 1e6:.1f} MB' for p in sorted(out.iterdir())}
   print(f'[record] wrote {out}: {sizes}')
   print(f'[record] done in {(end - start).total_seconds():.0f} s')
+  print('[record] to view it: experiments_pablo/.venv/bin/python experiments_pablo/scripts/'
+        'build_dashboard.py, then open experiments_pablo/dashboard/index.html')
 
 
 if __name__ == '__main__':

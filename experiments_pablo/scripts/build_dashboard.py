@@ -1,0 +1,621 @@
+#!/usr/bin/env python
+"""Build the data files of the trajectory dashboard (experiments_pablo/dashboard/).
+
+The dashboard, dashboard/index.html, is a static page that reads only the files written
+here, so it opens straight from disk with no server. This script reads every recording in
+raw_data/ (any folder with meta.json and metrics.npz, as written by
+record_trajectories.py) and writes, under dashboard/data/ (not in git):
+
+  index.js              one entry per experiment, plus the display metadata of every
+                        metric (METRICS below) and decoder
+  <exp id>/summary.js   experiment-level arrays: per-step correctness and answers, the
+                        per-step distribution of every metric, per-problem aggregates
+                        over slots, settling steps
+  <exp id>/p<i>.js      problem i in full: every metric per step and slot, the top-1,
+                        sampled and top-K tokens and their strings
+
+Each file is a script that hands one object to the page (window.LAWDash): browsers refuse
+fetch() on file:// URLs but do load <script src>. Numeric arrays are little-endian typed
+arrays, zlib-compressed and base64-encoded ({"$a": dtype, "s": shape, "z": data}); the
+page inflates them with DecompressionStream.
+
+What it derives from the raw arrays (definitions in NOTATION.md §5)
+  - log_gap = top1_logp - top2_logp, the margin in log space (the margin saturates at
+    low T);
+  - the settling step of every slot, from top1_id;
+  - slot regions: 'content' = slots before the first EOS or [PAD] of the final decode,
+    'tail' = from there on, 'all' = every generated slot;
+  - per step and region: mean, quantiles and a histogram of every metric; per problem,
+    step and region: mean, min and max over slots; the same for top-1 changes.
+
+Adding data
+  A new float array of shape (problems, steps, slots) in metrics.npz is picked up
+  automatically, with a generic label; add an entry to METRICS for a proper label, LaTeX
+  symbol and axis scale. Other shapes need a plot in dashboard/app.js (see
+  AGENT_DOCUMENTATION.md §5.3).
+
+Usage (from the repo root; a few seconds per experiment; unchanged ones are skipped)
+  experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py
+then open experiments_pablo/dashboard/index.html in a browser.
+"""
+import argparse
+import base64
+import datetime
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import sys
+import time
+import warnings
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
+RAW = HERE / 'raw_data'
+OUT = HERE / 'dashboard' / 'data'
+BUILD_VERSION = 1  # bump when the output format changes: every experiment is rebuilt
+
+# Tokenizers come from our own HF cache, never from the network (AGENTS.md).
+os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
+os.environ.setdefault('HF_HUB_OFFLINE', '1')
+os.environ.setdefault('TRANSFORMERS_VERBOSITY', 'error')
+sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
+
+import numpy as np  # noqa: E402
+
+# Display metadata of the slot metrics: float arrays of shape (problems, steps, slots).
+#   label, tex   name and LaTeX symbol of the plotted quantity (NOTATION.md §5)
+#   tex_def      its definition, shown under the plots
+#   unit         axis unit; 'scale': 'log' or 'linear'; 'range': fixed [lo, hi] of a
+#                linear axis
+#   transform    'neg' plots -x (log-probabilities become surprisals, >= 0)
+#   default      whether its plots are shown before the user picks (checkboxes)
+#   order        position in lists and menus
+METRICS = {
+  'margin': {
+    'label': 'Margin', 'tex': r'm_s^\ell',
+    'tex_def': r'm_s^\ell = p_s^\ell(v^{(1)}) - p_s^\ell(v^{(2)})',
+    'unit': '', 'scale': 'linear', 'range': [0.0, 1.0], 'default': True, 'order': 10,
+    'note': 'Saturates at exactly 1 for most slots at T = 0.1; the log-gap keeps the '
+            'information (NOTATION.md §5, item 3).'},
+  'log_gap': {
+    'label': 'Log-gap', 'tex': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)})',
+    'tex_def': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)}) = \big(g^{(1)} - g^{(2)}\big)/T',
+    'unit': 'nats', 'scale': 'linear', 'default': True, 'order': 11,
+    'note': 'Derived here from top1_logp - top2_logp: the top-1 vs top-2 margin in log '
+            'space, which does not saturate.'},
+  'entropy': {
+    'label': 'Entropy', 'tex': r'H_s^\ell',
+    'tex_def': r'H_s^\ell = -\sum_{v \in V} p_s^\ell(v) \log p_s^\ell(v)',
+    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 20},
+  'js_prev': {
+    'label': 'JS divergence to step s−1', 'tex': r'\mathrm{JS}(p_s^\ell, p_{s-1}^\ell)',
+    'tex_def': r'\mathrm{JS}(p_s, p_{s-1}) = \tfrac12 \mathrm{KL}(p_s \Vert m) + '
+               r'\tfrac12 \mathrm{KL}(p_{s-1} \Vert m),\ m = \tfrac12 (p_s + p_{s-1})',
+    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 30,
+    'note': 'Undefined at s = 1.'},
+  'tv_prev': {
+    'label': 'TV distance to step s−1', 'tex': r'd_{\mathrm{TV}}(p_s^\ell, p_{s-1}^\ell)',
+    'tex_def': r'd_{\mathrm{TV}}(p_s, p_{s-1}) = \tfrac12 \sum_{v \in V} '
+               r'\lvert p_s(v) - p_{s-1}(v) \rvert',
+    'unit': '', 'scale': 'log', 'default': True, 'order': 40,
+    'note': 'Undefined at s = 1.'},
+  'top1_logp': {
+    'label': 'Top-1 surprisal', 'tex': r'-\log p_s^\ell(v^{(1)})',
+    'tex_def': r'-\log p_s^\ell(v^{(1)})', 'transform': 'neg',
+    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 50},
+  'top2_logp': {
+    'label': 'Top-2 surprisal', 'tex': r'-\log p_s^\ell(v^{(2)})',
+    'tex_def': r'-\log p_s^\ell(v^{(2)})', 'transform': 'neg',
+    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51},
+}
+
+# Per-step decoders, from the correct_<name> arrays (NOTATION.md §5, item 1).
+DECODERS = {
+  'sample': {'label': 'η_raw (sampled)', 'tex': r'\eta_{\mathrm{raw}}', 'order': 0,
+             'desc': 'tokens sampled from p_s; at s = N, the run\'s own decode'},
+  'argmax': {'label': 'η_max (argmax)', 'tex': r'\eta_{\max}', 'order': 1,
+             'desc': 'top-1 token of every slot'},
+}
+
+TASKS = {'gsm8k': 'GSM8K'}
+
+# GSM8K accuracy (%) the paper reports on the full test set (RESEARCH_PLAN.md §8), by
+# checkpoint (path under checkpoints/), temperature and NFE.
+_FT = 'tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512'
+_SCRATCH = ('tinygsm/pretrain/law/02_temperature_x_mode_embedding/'
+            'tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt')
+PAPER_ACCURACY = {
+  (f'{_FT}/2-50000.ckpt', 1.0): {8: 8.1, 16: 21.4, 32: 33.6, 64: 39.9, 1024: 48.1},
+  (f'{_FT}/2-50000.ckpt', 0.1): {8: 34.2, 16: 43.1, 32: 46.6, 64: 50.7, 1024: 54.0},
+  (f'{_FT}/0-15000.ckpt', 1.0): {8: 30.3, 16: 50.1, 32: 56.2, 64: 57.4, 1024: 58.7},
+  (f'{_FT}/0-15000.ckpt', 0.1): {8: 29.6, 16: 39.2, 32: 44.7, 64: 47.4, 1024: 53.1},
+  (_SCRATCH, 1.0): {8: 4.3, 16: 12.7, 32: 21.4, 64: 27.2, 1024: 42.2},
+  (_SCRATCH, 0.1): {8: 26.4, 16: 35.4, 32: 40.8, 64: 44.0, 1024: 48.8},
+}
+
+REGIONS = ('content', 'tail', 'all')
+QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
+QUANTILE_KEYS = ('q05', 'q25', 'q50', 'q75', 'q95')
+INPUT_FILES = ('meta.json', 'metrics.npz', 'topk.npz', 'decodes.jsonl', 'problems.jsonl',
+               'config.yaml')
+DTYPES = {'f32': '<f4', 'u8': '<u1', 'i8': '<i1', 'u16': '<u2', 'i16': '<i2', 'u32': '<u4',
+          'i32': '<i4'}
+
+
+def parse_args():
+  p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
+  p.add_argument('--raw-dir', default=str(RAW), help='recordings to read (default: raw_data/)')
+  p.add_argument('--out-dir', default=str(OUT), help='output (default: dashboard/data/)')
+  p.add_argument('--topk', type=int, default=8,
+                 help='top-K tokens per step and slot kept for the dashboard (default 8)')
+  p.add_argument('--only', help='only (re)build experiments whose path contains this text')
+  p.add_argument('--force', action='store_true', help='rebuild even if nothing changed')
+  return p.parse_args()
+
+
+def enc(a, dtype):
+  """A numpy array as {"$a": dtype, "s": shape, "z": base64(zlib(little-endian bytes))}."""
+  a = np.ascontiguousarray(np.asarray(a).astype(DTYPES[dtype]))
+  return {'$a': dtype, 's': list(a.shape),
+          'z': base64.b64encode(zlib.compress(a.tobytes(), 6)).decode('ascii')}
+
+
+def js_file(path, call, *args):
+  """Write `LAWDash.<call>(<json args>);` to path; returns its size in bytes."""
+  body = ','.join(json.dumps(a, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+                  for a in args)
+  text = f'LAWDash.{call}({body});\n'
+  path.write_text(text, encoding='utf-8')
+  return len(text.encode('utf-8'))
+
+
+def clean(x):
+  """JSON-safe copy: NaN/inf floats become None, numpy scalars become Python ones."""
+  if isinstance(x, dict):
+    return {str(k): clean(v) for k, v in x.items()}
+  if isinstance(x, (list, tuple)):
+    return [clean(v) for v in x]
+  if isinstance(x, (np.floating, float)):
+    return float(x) if math.isfinite(x) else None
+  if isinstance(x, np.integer):
+    return int(x)
+  if isinstance(x, np.bool_):
+    return bool(x)
+  return x
+
+
+def nice_step(raw):
+  if not raw > 0 or not math.isfinite(raw):
+    return 1.0
+  e = math.floor(math.log10(raw))
+  f = raw / 10 ** e
+  for m in (1, 2, 2.5, 5, 10):
+    if f <= m + 1e-9:
+      return m * 10 ** e
+  return 10 ** (e + 1)
+
+
+def bin_edges(values, spec):
+  """Histogram edges for a metric: log10 units on a log scale, values on a linear one."""
+  v = values[np.isfinite(values)]
+  if spec['scale'] == 'log':
+    pos = v[v > 0]
+    lo, hi = ((math.floor(np.log10(pos.min())), math.ceil(np.log10(pos.max())))
+              if pos.size else (-1, 0))
+    hi = max(hi, lo + 1)
+    width = max(nice_step((hi - lo) / 48), 0.1)
+  else:
+    lo, hi = spec.get('range') or ((float(v.min()), float(v.max())) if v.size else (0.0, 1.0))
+    hi = hi if hi > lo else lo + 1
+    width = nice_step((hi - lo) / 40)
+  lo, hi = math.floor(lo / width + 1e-9) * width, math.ceil(hi / width - 1e-9) * width
+  n = max(1, int(round((hi - lo) / width)))
+  return np.round(lo + width * np.arange(n + 1), 9)
+
+
+def default_spec(key, values):
+  """Display metadata for a metric that METRICS does not know."""
+  v = values[np.isfinite(values)]
+  pos = v[v > 0]
+  log = v.size and v.min() >= 0 and pos.size and pos.max() / pos.min() > 1e3
+  return {'label': key, 'tex': None, 'tex_def': None, 'unit': '', 'scale': 'log' if log else 'linear',
+          'default': True, 'order': 100, 'note': 'No entry in METRICS (build_dashboard.py): '
+                                                 'generic label and scale.'}
+
+
+def checkpoint_key(meta):
+  ckpt = str(meta.get('checkpoint', ''))
+  return ckpt[len('checkpoints/'):] if ckpt.startswith('checkpoints/') else ckpt
+
+
+def paper_accuracy(meta):
+  table = PAPER_ACCURACY.get((checkpoint_key(meta), float(meta.get('temperature', -1))), {})
+  return table.get(int(meta.get('steps', -1)))
+
+
+def task_of(meta):
+  if meta.get('task'):
+    return meta['task']
+  return 'gsm8k' if 'gsm8k_test_indices' in meta or 'gsm8k' in str(meta.get('description', '')).lower() \
+    else 'unknown'
+
+
+def experiment_id(rel):
+  tag = re.sub(r'[^A-Za-z0-9_.-]+', '-', rel.name).strip('-') or 'exp'
+  return f'{tag}-{hashlib.sha1(str(rel).encode()).hexdigest()[:6]}'
+
+
+def input_stamp(d, args):
+  files = {}
+  for name in INPUT_FILES:
+    p = d / name
+    if p.is_file():
+      st = p.stat()
+      files[name] = [st.st_size, st.st_mtime_ns]
+  registry = json.dumps([METRICS, DECODERS, TASKS, {str(k): v for k, v in PAPER_ACCURACY.items()}],
+                        sort_keys=True)
+  return {'build_version': BUILD_VERSION, 'topk': args.topk, 'files': files,
+          'registry': hashlib.sha1(registry.encode()).hexdigest()[:12]}
+
+
+class Vocab:
+  """Token id -> display string (one decode per token), with names for EOS and [PAD]."""
+
+  _tokenizers = {}
+
+  def __init__(self, name, specials):
+    self.specials, self.cache = specials, {}
+    if name not in Vocab._tokenizers:
+      try:
+        from transformers import AutoTokenizer
+        Vocab._tokenizers[name] = AutoTokenizer.from_pretrained(name)
+      except Exception as err:  # offline cache missing, transformers missing, ...
+        print(f'[dashboard] tokenizer {name!r} unavailable ({type(err).__name__}: {err}); '
+              'tokens are shown as ids')
+        Vocab._tokenizers[name] = None
+    self.tok = Vocab._tokenizers[name]
+    self.ok = self.tok is not None
+
+  def __call__(self, i):
+    i = int(i)
+    if i not in self.cache:
+      if i in self.specials:
+        s = self.specials[i]
+      elif self.tok is None or not 0 <= i < len(self.tok):
+        s = f'⟨{i}⟩'
+      else:
+        s = self.tok.decode([i], clean_up_tokenization_spaces=False)
+      self.cache[i] = s
+    return self.cache[i]
+
+
+def read_jsonl(path):
+  if not path.is_file():
+    return []
+  with open(path, encoding='utf-8') as f:
+    return [json.loads(line) for line in f if line.strip()]
+
+
+def answer_text(a):
+  if a is None:
+    return None
+  if isinstance(a, float):
+    return f'{a:g}'
+  return str(a)
+
+
+def settle_steps(tokens):
+  """(P, S, J) tokens -> (P, J) settling step: smallest s (1-based) from which the token
+  equals its final value at every later step (NOTATION.md §5, item 2)."""
+  eq = tokens == tokens[:, -1:, :]
+  suffix = np.flip(np.logical_and.accumulate(np.flip(eq, 1), axis=1), 1)
+  return (tokens.shape[1] - suffix.sum(1) + 1).astype(np.int16)
+
+
+def metric_summary(disp, regions, spec, edges):
+  """Per region: per-step mean, quantiles, share of zeros and histogram of a (P, S, J)
+  metric; per problem and step: mean, min and max over the region's slots."""
+  _, S, _ = disp.shape
+  log = spec['scale'] == 'log'
+  out = {}
+  for name, mask in regions.items():
+    stats = {k: np.full(S, np.nan, np.float32) for k in ('mean', 'zero', *QUANTILE_KEYS)}
+    n = np.zeros(S, np.int32)
+    hist = np.zeros((S, len(edges) - 1), np.uint32)
+    hist_zero = np.zeros(S, np.uint32)
+    for s in range(S):
+      v = disp[:, s, :][mask]
+      v = v[np.isfinite(v)].astype(np.float64)
+      n[s] = v.size
+      if not v.size:
+        continue
+      stats['mean'][s] = v.mean()
+      stats['zero'][s] = np.mean(v == 0)
+      for key, q in zip(QUANTILE_KEYS, np.quantile(v, QUANTILES)):
+        stats[key][s] = q
+      if log:
+        pos = v[v > 0]
+        hist[s] = np.histogram(np.log10(pos), bins=edges)[0]
+        hist_zero[s] = np.sum(v == 0)
+      else:
+        hist[s] = np.histogram(np.clip(v, edges[0], edges[-1]), bins=edges)[0]
+    x = np.where(mask[:, None, :], disp, np.nan)
+    with warnings.catch_warnings():
+      warnings.simplefilter('ignore', RuntimeWarning)  # all-NaN rows: empty region, s = 1
+      per_problem = {'pp_mean': np.nanmean(x, 2), 'pp_min': np.nanmin(x, 2),
+                     'pp_max': np.nanmax(x, 2)}
+    del x
+    out[name] = {**{k: enc(v, 'f32') for k, v in stats.items()}, 'n': enc(n, 'i32'),
+                 'hist': enc(hist, 'u32'),
+                 **({'hist_zero': enc(hist_zero, 'u32')} if log else {}),
+                 **{k: enc(v, 'f32') for k, v in per_problem.items()}}
+  return out
+
+
+def top1_summary(top1, settle, regions):
+  """Top-1 changes between consecutive steps and settling steps, pooled and per problem."""
+  P, S, _ = top1.shape
+  changed = np.zeros(top1.shape, bool)
+  changed[:, 1:] = top1[:, 1:] != top1[:, :-1]
+  out = {}
+  for name, mask in regions.items():
+    n_slots = mask.sum(1).astype(np.float64)                         # (P,)
+    with np.errstate(invalid='ignore', divide='ignore'):
+      pp_change = (changed & mask[:, None, :]).sum(2) / n_slots[:, None]
+      pp_change[:, 0] = np.nan
+      steps = np.arange(1, S + 1)
+      settled_by = (settle[:, None, :] <= steps[None, :, None]) & mask[:, None, :]
+      pp_settled = settled_by.sum(2) / n_slots[:, None]
+      total = n_slots.sum()
+      change = (changed & mask[:, None, :]).sum((0, 2)) / total
+      change[0] = np.nan
+      settled = settled_by.sum((0, 2)) / total
+    hist = np.bincount(settle[mask].astype(np.int64) - 1, minlength=S)[:S]
+    last = np.where(mask, settle, 0).max(1)                          # (P,) 0 if empty
+    out[name] = {'change': enc(change, 'f32'), 'settled': enc(settled, 'f32'),
+                 'settle_hist': enc(hist, 'i32'), 'pp_change': enc(pp_change, 'f32'),
+                 'pp_settled': enc(pp_settled, 'f32'), 'last_settle': enc(last, 'i16')}
+  return out
+
+
+def build_experiment(d, rel, out_root, args):
+  t0 = time.perf_counter()
+  meta = json.load(open(d / 'meta.json'))
+  z = np.load(d / 'metrics.npz')
+  arrays = {k: z[k] for k in z.files}
+  gen_len = arrays['gen_len'].astype(np.int64)
+  P = len(gen_len)
+  S = int(arrays['t'].shape[0]) if 't' in arrays else int(meta['steps'])
+  J = int(arrays['gen_mask'].shape[1]) if 'gen_mask' in arrays else int(gen_len.max())
+  prompt_len = arrays.get('prompt_len', np.zeros(P, np.int64)).astype(np.int64)
+  gen_mask = np.arange(J)[None, :] < gen_len[:, None]
+  task = task_of(meta)
+
+  # Classify arrays by shape.
+  token_keys = [k for k, a in arrays.items() if a.shape == (P, S, J) and a.dtype.kind in 'iu']
+  metric_keys = [k for k, a in arrays.items() if a.shape == (P, S, J) and a.dtype.kind == 'f']
+  decoders = sorted((k[len('correct_'):] for k, a in arrays.items()
+                     if k.startswith('correct_') and a.shape == (P, S)),
+                    key=lambda k: (DECODERS.get(k, {}).get('order', 99), k))
+  if 'top1_logp' in arrays and 'top2_logp' in arrays and 'log_gap' not in arrays:
+    arrays['log_gap'] = arrays['top1_logp'].astype(np.float32) - arrays['top2_logp']
+    metric_keys.append('log_gap')
+
+  specs, disp = {}, {}
+  for k in metric_keys:
+    a = arrays[k].astype(np.float32)
+    spec = dict(METRICS.get(k) or default_spec(k, a))
+    if spec.get('transform') == 'neg':
+      a = -a
+    a[~np.broadcast_to(gen_mask[:, None, :], a.shape)] = np.nan
+    specs[k], disp[k] = spec, a
+  metric_keys.sort(key=lambda k: (specs[k].get('order', 100), k))
+
+  # Regions: content = slots before the first EOS/[PAD] of the final decode.
+  eos, pad = meta.get('eos_id'), meta.get('pad_id')
+  final = (arrays['sample_id'] if 'sample_id' in arrays else arrays.get('top1_id'))
+  if final is not None and (eos is not None or pad is not None):
+    stops = np.isin(final[:, -1, :], [x for x in (eos, pad) if x is not None]) & gen_mask
+    content_len = np.where(stops.any(1), stops.argmax(1), gen_len)
+  else:
+    content_len = gen_len.copy()
+  content = (np.arange(J)[None, :] < content_len[:, None]) & gen_mask
+  regions = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
+
+  # Problems, answers, statuses.
+  problems = {r['problem']: r for r in read_jsonl(d / 'problems.jsonl')}
+  status_names, status_codes = [], {}
+  dec_out = {}
+  if decoders:
+    status = {k: np.full((P, S), -1, np.int8) for k in decoders}
+    answers = {k: [[None] * S for _ in range(P)] for k in decoders}
+    for r in read_jsonl(d / 'decodes.jsonl'):
+      k, i, s = r.get('decoder'), r.get('problem', -1), r.get('step', 0) - 1
+      if k not in status or not (0 <= i < P and 0 <= s < S):
+        continue
+      name = r.get('status') or 'unknown'
+      if name not in status_codes:
+        status_codes[name] = len(status_names)
+        status_names.append(name)
+      status[k][i, s] = status_codes[name]
+      answers[k][i][s] = answer_text(r.get('answer'))
+    for k in decoders:
+      dec_out[k] = {'correct': enc(arrays[f'correct_{k}'], 'i8'), 'status': enc(status[k], 'i8'),
+                    'answers': answers[k]}
+
+  top1 = arrays.get('top1_id')
+  settle = settle_steps(top1) if top1 is not None else None
+
+  # Tokens and vocabulary.
+  max_id = max([int(meta.get('vocab_size', 0))] + [int(arrays[k].max()) for k in token_keys])
+  tok_dtype = 'u16' if max_id < 65536 else 'i32'
+  tok_name = None
+  if (d / 'config.yaml').is_file():
+    m = re.search(r'tokenizer_name_or_path:\s*(\S+)', (d / 'config.yaml').read_text())
+    tok_name = m.group(1).strip('\'"') if m else None
+  specials = {}
+  if eos is not None:
+    specials[int(eos)] = '⟨eos⟩'
+  if pad is not None:
+    specials[int(pad)] = '⟨pad⟩'
+  vocab = Vocab(tok_name, specials) if tok_name else None
+
+  topk_id = topk_logp = None
+  if (d / 'topk.npz').is_file():
+    with np.load(d / 'topk.npz') as tk:
+      if {'topk_id', 'topk_logp'} <= set(tk.files):
+        topk_id = tk['topk_id'][..., :args.topk]
+        topk_logp = tk['topk_logp'][..., :args.topk]
+
+  exp_id = experiment_id(rel)
+  tmp = out_root / f'{exp_id}.tmp'
+  shutil.rmtree(tmp, ignore_errors=True)
+  tmp.mkdir(parents=True)
+  sizes = 0
+
+  # Problem files.
+  for i in range(P):
+    g, info = int(gen_len[i]), problems.get(i, {})
+    ids = set()
+    tokens = {}
+    for k in token_keys:
+      name = {'top1_id': 'top1', 'top2_id': 'top2', 'sample_id': 'sample'}.get(k, k)
+      a = arrays[k][i, :, :g]
+      tokens[name] = enc(a, tok_dtype)
+      ids.update(np.unique(a).tolist())
+    payload = {
+      'i': i, 'dataset_index': info.get('gsm8k_test_index', i),
+      'question': info.get('question'), 'gold': answer_text(info.get('gold_answer')),
+      'ground_truth': info.get('response_ground_truth'),
+      'prompt_len': int(prompt_len[i]), 'gen_len': g, 'content_len': int(content_len[i]),
+      'metrics': {k: enc(disp[k][i, :, :g], 'f32') for k in metric_keys},
+      'tokens': tokens,
+    }
+    if settle is not None:
+      payload['settle'] = enc(settle[i, :g], 'i16')
+    if topk_id is not None:
+      payload['topk_id'] = enc(topk_id[i, :, :g], tok_dtype)
+      payload['topk_logp'] = enc(topk_logp[i, :, :g], 'f32')
+      ids.update(np.unique(topk_id[i, :, :g]).tolist())
+    if vocab is not None:
+      payload['vocab'] = {str(t): vocab(t) for t in sorted(ids) if t >= 0}
+    sizes += js_file(tmp / f'p{i}.js', 'addProblem', exp_id, i, clean(payload))
+
+  # Experiment summary.
+  metric_out = {}
+  for k in metric_keys:
+    edges = bin_edges(disp[k], specs[k])
+    metric_out[k] = {'scale': specs[k]['scale'], 'edges': edges.tolist(),
+                     'regions': metric_summary(disp[k], regions, specs[k], edges)}
+  first_correct = {}
+  for k in decoders:
+    c = arrays[f'correct_{k}'].astype(bool)
+    first_correct[k] = np.where(c.any(1), c.argmax(1) + 1, 0)
+  meta_out = {k: v for k, v in meta.items() if k not in (
+    'files', 'conventions', 'hydra_overrides', 'accuracy_per_step_sample',
+    'accuracy_per_step_argmax', 'gsm8k_test_indices')}
+  has = {'correct': bool(decoders), 'answers': bool(status_names), 'top1': top1 is not None,
+         'settle': settle is not None, 'topk': topk_id is not None,
+         'sample': 'sample_id' in arrays, 'tokens_text': bool(vocab and vocab.ok),
+         'problems_text': bool(problems), 'detail': True}
+  summary = {
+    'id': exp_id, 'path': str(rel), 'task': task, 'meta': meta_out,
+    'dims': {'P': P, 'S': S, 'J': J, 'topk': None if topk_id is None else int(topk_id.shape[-1])},
+    't': arrays['t'].tolist() if 't' in arrays else None,
+    'paper_accuracy': paper_accuracy(meta),
+    'problems': {
+      'dataset_index': [problems.get(i, {}).get('gsm8k_test_index', i) for i in range(P)],
+      'question': [problems.get(i, {}).get('question') for i in range(P)],
+      'gold': [answer_text(problems.get(i, {}).get('gold_answer')) for i in range(P)],
+      'prompt_len': enc(prompt_len, 'i32'), 'gen_len': enc(gen_len, 'i32'),
+      'content_len': enc(content_len, 'i32')},
+    'decoders': dec_out, 'status_names': status_names,
+    'metrics': metric_out,
+    'top1': None if settle is None else top1_summary(top1, settle, regions),
+    'has': has,
+    'arrays': {k: list(a.shape) for k, a in sorted(arrays.items()) if k != 'log_gap'},
+  }
+  sizes += js_file(tmp / 'summary.js', 'addSummary', exp_id, clean(summary))
+
+  ckpt = checkpoint_key(meta)
+  setting_parts = str(meta.get('setting', '')).split('/')
+  entry = {
+    'id': exp_id, 'path': str(rel), 'task': task, 'task_label': TASKS.get(task, task),
+    'setting': meta.get('setting'), 'checkpoint': ckpt,
+    'model': '/'.join(setting_parts[1:3]) if len(setting_parts) >= 3 else meta.get('setting'),
+    'checkpoint_step': Path(ckpt).stem if ckpt else None,
+    'checkpoint_dir': Path(ckpt).parent.name if ckpt else None,
+    'steps': S, 'temperature': meta.get('temperature'), 'num_problems': P, 'slots': J,
+    'seed': meta.get('seed'), 'batch_size': meta.get('batch_size'),
+    'accuracy_final': meta.get('accuracy_final'), 'paper_accuracy': paper_accuracy(meta),
+    'started': meta.get('started'), 'metrics': metric_keys, 'decoders': decoders, 'has': has,
+    'size_bytes': sizes, 'built': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}',
+  }
+  shutil.rmtree(out_root / exp_id, ignore_errors=True)
+  tmp.rename(out_root / exp_id)
+  json.dump({'stamp': input_stamp(d, args), 'entry': entry, 'specs': specs},
+            open(out_root / exp_id / 'entry.json', 'w'), indent=1)
+  print(f'[dashboard] built {rel} -> data/{exp_id}/ ({P} problems, {S} steps, '
+        f'{len(metric_keys)} metrics, {sizes / 1e6:.1f} MB, {time.perf_counter() - t0:.1f} s)')
+  return entry, specs
+
+
+def main():
+  args = parse_args()
+  raw, out = Path(args.raw_dir).resolve(), Path(args.out_dir).resolve()
+  out.mkdir(parents=True, exist_ok=True)
+  found = sorted(Path(d) for d, _, files in os.walk(raw, followlinks=True)
+                 if 'meta.json' in files and 'metrics.npz' in files)
+  if not found:
+    raise SystemExit(f'no recordings (meta.json + metrics.npz) under {raw}')
+  entries, specs, built, kept = [], {}, 0, 0
+  for d in found:
+    rel = d.relative_to(raw)
+    exp_dir = out / experiment_id(rel)
+    previous = None
+    if (exp_dir / 'entry.json').is_file():
+      try:
+        previous = json.load(open(exp_dir / 'entry.json'))
+      except (OSError, json.JSONDecodeError):
+        previous = None
+    wanted = args.only is None or args.only in str(rel)
+    fresh = previous and previous.get('stamp') == input_stamp(d, args)
+    if previous and (not wanted or (fresh and not args.force)):
+      entry, exp_specs = previous['entry'], previous['specs']
+      kept += 1
+    elif wanted:
+      entry, exp_specs = build_experiment(d, rel, out, args)
+      built += 1
+    else:
+      continue  # filtered out and never built
+    entries.append(entry)
+    for k, spec in exp_specs.items():
+      specs.setdefault(k, spec)
+
+  # Drop outputs of recordings that no longer exist (only folders this script made).
+  live = {e['id'] for e in entries}
+  for p in out.iterdir():
+    if p.is_dir() and p.name not in live and ((p / 'entry.json').is_file() or p.name.endswith('.tmp')):
+      shutil.rmtree(p)
+      print(f'[dashboard] removed stale data/{p.name}/')
+
+  entries.sort(key=lambda e: e.get('started') or '', reverse=True)
+  index = {'build_version': BUILD_VERSION, 'built': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}',
+           'raw_dir': str(raw.relative_to(HERE)) if raw.is_relative_to(HERE) else str(raw),
+           'experiments': entries,
+           'metrics': dict(sorted(specs.items(), key=lambda kv: (kv[1].get('order', 100), kv[0]))),
+           'decoders': DECODERS, 'regions': list(REGIONS)}
+  js_file(out / 'index.js', 'addIndex', clean(index))
+  total = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+  print(f'[dashboard] {len(entries)} experiments ({built} built, {kept} unchanged), '
+        f'{total / 1e6:.1f} MB in {out}')
+  print(f'[dashboard] open {out.parent / "index.html"}')
+
+
+if __name__ == '__main__':
+  main()

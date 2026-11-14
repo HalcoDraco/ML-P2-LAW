@@ -17,7 +17,7 @@ The papers in `related_work/` study this question for discrete diffusion languag
 | *Time Is a Feature* (arXiv 2508.09138) | Intermediate answers oscillate, and a correct one can be overwritten. Vote over the answers seen across steps, or use their temporal stability (temporal semantic entropy). |
 | Loopholing (arXiv 2510.19304) and LAW (arXiv 2610.30068) | The models themselves: a continuous state carried between steps. The LAW paper never reads answers from intermediate steps, so none of these signals has been tested on LAW yet. |
 
-`related_work/Diffusion_Loopholing_LAW.html` compares the samplers visually. `experiments_pablo/NOTATION.md` maps our notation to the paper's and the code's, and defines the per-step signals (correctness, top-1 token, margin, entropy, JS and TV between steps) that Pablo records with `experiments_pablo/scripts/record_trajectories.py`.
+`related_work/Diffusion_Loopholing_LAW.html` compares the samplers visually. `experiments_pablo/NOTATION.md` maps our notation to the paper's and the code's, and defines the per-step signals (correctness, top-1 token, margin, entropy, JS and TV between steps) that Pablo records with `experiments_pablo/scripts/record_trajectories.py` and plots in a static dashboard, `experiments_pablo/dashboard/index.html` (build its data with `experiments_pablo/scripts/build_dashboard.py`).
 
 ## Layout
 

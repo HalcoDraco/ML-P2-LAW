@@ -157,12 +157,14 @@ They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n =
 
 **Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode.
 
-**Plots planned for later** (O6, not done yet):
+**Plots.** The dashboard in `experiments_pablo/dashboard/` (AGENT_DOCUMENTATION.md §5.3) plots all of these, per experiment and across experiments:
 
 - per-step accuracy $a_s$ (both decoders), per problem and averaged;
-- heatmaps over step × slot of top-1 changes, entropy and margin;
-- JS and TV between consecutive steps, against the step;
-- the distribution of settling steps.
+- top-1 changes, settled slots and settling steps;
+- the per-step distribution of every metric, and one trajectory per problem;
+- step × slot maps of every metric for one problem, the decoded text at any step, and one slot in detail.
+
+It computes two of the quantities above from the stored arrays: the log-gap and the settling step. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above.
 
 ## 6. What the recorder stores, and why not the full $\hat p$
 

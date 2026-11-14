@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAW Trajectories</title>
+<!-- Static page: open it straight from disk. Its data (data/) is written by
+     experiments_pablo/scripts/build_dashboard.py from raw_data/. KaTeX only renders the math;
+     without network access the page falls back to plain text. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<script>
+  try {
+    const t = localStorage.getItem('lawdash.theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  } catch (e) { /* storage blocked: follow the system theme */ }
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="charts.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>LAW sampling trajectories</h1>
+  <p class="lede">Per-step signals of LAW sampling, read from $p_s = \hat p$ after every step $s = 1, \dots, N$: correctness of the decode, top-1 token, margin, entropy, and the JS and TV distances to the previous step. The question: when can sampling stop? Definitions are in <code>experiments_pablo/NOTATION.md</code> §5.</p>
+</header>
+<div class="controls" id="controls" role="toolbar" aria-label="Filters for every plot below"></div>
+<main id="main">
+  <noscript><p class="status error">This dashboard needs JavaScript.</p></noscript>
+  <div id="status" class="status" role="status"></div>
+  <details class="panel" id="panel-plots" open></details>
+  <details class="panel" id="panel-exps" open></details>
+  <div id="groups"></div>
+</main>
+<script>
+  // Render the math in the static header once KaTeX (deferred) is in.
+  document.addEventListener('DOMContentLoaded', () => {
+    const lede = document.querySelector('.lede');
+    if (window.LawCharts) {
+      const nodes = [...lede.childNodes];
+      lede.replaceChildren();
+      for (const n of nodes) {
+        if (n.nodeType === 3) lede.append(window.LawCharts.rich(document.createElement('span'), n.textContent));
+        else lede.append(n);
+      }
+    }
+  });
+</script>
+</body>
+</html>
