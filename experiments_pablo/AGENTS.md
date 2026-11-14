@@ -18,6 +18,7 @@ All four files explain their own structure at the top. Plan, documentation and n
 | Path | What | In git? |
 |---|---|---|
 | `AGENTS.md`, `CLAUDE.md`, `RESEARCH_*.md`, `AGENT_DOCUMENTATION.md`, `NOTATION.md` | The docs above | yes |
+| `README.md` | Short guide for humans: record a run, build the dashboard | yes |
 | `scripts/` | Our tools: `setup_env.sh`, `download.sh`, `run_lab_sample.sh` (runs any lab sampling script locally), `record_trajectories.py` (per-step LAW trajectories into `raw_data/`), `gsm8k_score.py` (sandbox scoring of one response, used by the recorder), `build_dashboard.py` (`raw_data/` → `dashboard/data/`), `summarize_runs.py`, `check_shim.py`, and `bin/python` (internal stand-in used by `run_lab_sample.sh`) | yes |
 | `shims/` | Python put on `PYTHONPATH` by our scripts: a pure-PyTorch `flash_attn` stand-in, plus `law_local_main.py`, which runs the lab's `main.py` with checkpoints loaded on the CPU | yes |
 | `env/requirements.txt` | Pinned packages of the local venv | yes |

@@ -1,0 +1,26 @@
+[record] 2026-11-14 22:09:54 -> /home/pablo/ML-P2-LAW/experiments_pablo/raw_data/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps64_T0.3_n32_bs4_seed1_20261114-220954
+Seed set to 1
+Seed set to 1
+/home/pablo/ML-P2-LAW/experiments_pablo/.venv/lib/python3.12/site-packages/lightning/pytorch/utilities/migration/utils.py:56: The loaded checkpoint was produced with Lightning v2.6.5, which is newer than your current Lightning version: v2.5.1
+/home/pablo/ML-P2-LAW/experiments_pablo/.venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py:1617: FutureWarning: `clean_up_tokenization_spaces` was not set. It will be set to `True` by default. This behavior will be deprecated in transformers v4.45, and will be then set to `False` by default. For more details check this issue: https://github.com/huggingface/transformers/issues/31884
+  warnings.warn(
+Tokenizing GSM8K test:   0%|          | 0/32 [00:00<?, ? examples/s]Tokenizing GSM8K test: 100%|##########| 32/32 [00:00<00:00, 2091.82 examples/s]
+Saving the dataset (0/1 shards):   0%|          | 0/32 [00:00<?, ? examples/s]Saving the dataset (1/1 shards): 100%|##########| 32/32 [00:00<00:00, 17657.90 examples/s]Saving the dataset (1/1 shards): 100%|##########| 32/32 [00:00<00:00, 16933.85 examples/s]
+[record] 32 problems, 64 steps, T=0.3, batch 4, |V|=49153, context 512, generated slots 399..483
+[record] batch 1: problems 0..3 sampled, 0.22 s/step
+[record] batch 2: problems 4..7 sampled, 0.22 s/step
+[record] batch 3: problems 8..11 sampled, 0.22 s/step
+[record] batch 4: problems 12..15 sampled, 0.23 s/step
+[record] batch 5: problems 16..19 sampled, 0.22 s/step
+[record] batch 6: problems 20..23 sampled, 0.23 s/step
+[record] batch 7: problems 24..27 sampled, 0.23 s/step
+[record] batch 8: problems 28..31 sampled, 0.22 s/step
+[record] GPU stage done in 232 s, peak 3.50 GiB allocated
+[record] scoring 901 distinct responses (4096 decodes) with the lab sandbox, 8 processes...
+[record] scored in 15 s; statuses: error:NameError 231, error:SyntaxError 41, error:UnboundLocalError 9, no_answer 546, ok 74; answer/correct inconsistencies: 0
+[record] final accuracy (eta_raw, last step): 18/32
+[record] accuracy per step, eta_raw: 0.00 0.00 0.03 0.03 0.16 0.22 0.22 0.28 0.31 0.38 0.41 0.44 0.41 0.38 0.44 0.47 0.44 0.47 0.50 0.47 0.53 0.50 0.53 0.53 0.53 0.47 0.56 0.53 0.53 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.53 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56
+[record] accuracy per step, argmax : 0.00 0.00 0.03 0.09 0.16 0.25 0.25 0.31 0.31 0.41 0.41 0.44 0.41 0.44 0.44 0.47 0.50 0.50 0.50 0.50 0.50 0.50 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56 0.56
+[record] wrote /home/pablo/ML-P2-LAW/experiments_pablo/raw_data/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps64_T0.3_n32_bs4_seed1_20261114-220954: {'config.yaml': '0.0 MB', 'decodes.jsonl': '2.6 MB', 'meta.json': '0.0 MB', 'metrics.npz': '11.9 MB', 'problems.jsonl': '0.0 MB', 'run.log': '0.0 MB', 'topk.npz': '17.7 MB'}
+[record] done in 264 s
+[record] to view it: experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py, then open experiments_pablo/dashboard/index.html
