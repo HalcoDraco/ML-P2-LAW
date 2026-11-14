@@ -1,0 +1,65 @@
+# ML-P2-LAW
+
+Our team's repo for the LAW research project with the lab (paper: [*Loopholing All the Way: Language Modeling with pure Self-Conditioning*](https://arxiv.org/abs/2610.30068)). Everything we write goes here: code, notebooks, notes and results.
+
+## What's in here
+
+| Folder | What it is | Can we edit it? |
+|---|---|---|
+| `hf/law/` | The lab's [Hugging Face repo](https://huggingface.co/nadjushenka12/law): model checkpoints, plus READMEs describing each run | No, read-only |
+| `github/law/` | The lab's [code](https://github.com/ilievanadezhda/law): training, sampling and evaluation | No, read-only |
+| `checkpoints/` | Checkpoints you download (created on demand, never committed) | Local only |
+| `scripts/lab.sh` | Helper script for the two lab folders | Yes |
+| Anything else | Our own work | Yes, commit and push freely |
+
+## How the lab folders work
+
+`hf/law/` and `github/law/` are **git submodules**: the lab's repos, nested inside ours. Our repo doesn't store their files, only which version of each we're using. Everyone on the team therefore gets exactly the same version. When the lab updates their repos, we choose when to move to the new version.
+
+We can't push to the lab's repos, and pushing from these folders is disabled. **Don't edit files inside them**, because changes there can't be committed to our repo. To modify the lab's code, copy it into one of our own folders and edit the copy.
+
+**The checkpoints aren't in git.** The `.ckpt` files under `hf/law/` are small placeholder files. The real ones are about 2.5 GB each, about 249 GB for all 99, which is far too big for GitHub. Download only the ones you need (see below).
+
+## Getting started
+
+```bash
+git clone git@github.com:HalcoDraco/ML-P2-LAW.git
+cd ML-P2-LAW
+scripts/lab.sh init               # fetches both lab repos (a few MB, no checkpoints)
+pip install -U huggingface_hub    # needed to download checkpoints
+```
+
+Use a plain `git clone`, without `--recurse-submodules`, and let `init` do the rest. If you have git-lfs installed, a recursive clone may start downloading all 249 GB.
+
+## Everyday use
+
+**Download checkpoints.** Use the same path as in `hf/law/`. Files go to `checkpoints/<that path>`.
+
+```bash
+scripts/lab.sh download owt/baselines/ar-400000.ckpt
+scripts/lab.sh download --include "tinygsm/pretrain/lddm/**"
+```
+
+**Run the lab's scripts.** By default they read and write inside `github/law/`, so point them at our folders instead. Use absolute paths, because the scripts change directory.
+
+```bash
+CKPT_PATH=$PWD/checkpoints/owt/baselines/ar-400000.ckpt \
+OUTPUT_DIR=$PWD/eval_runs/owt/baselines/ar \
+CACHE_DIR=$PWD/data_cache \
+  github/law/scripts/sample/owt/baselines/ar.sh
+```
+
+**Get the lab's updates.** This shows the new commits and changed files in each lab repo. Then commit the new versions so the whole team moves to them:
+
+```bash
+scripts/lab.sh update
+git add hf/law github/law && git commit -m "Bump lab repos" && git push
+```
+
+When a teammate has bumped the versions, a normal `git pull` moves your lab folders too (`init` turns this on).
+
+## Rules
+
+- Never commit checkpoints or other large files. GitHub rejects anything over 100 MB, and `.gitignore` already blocks the usual checkpoint formats, `checkpoints/` and `data_cache/`.
+- Don't edit anything inside `hf/law/` or `github/law/`.
+- Bump the lab versions in a commit of their own. That way it's clear when results changed because the lab's code or checkpoints changed.

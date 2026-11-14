@@ -1,5 +1,8 @@
-# Real checkpoints downloaded from Hugging Face (scripts/hf.sh download). ~2.5 GB each, never commit.
+# Real checkpoints downloaded from Hugging Face (scripts/lab.sh download). ~2.5 GB each, never commit.
 checkpoints/
+
+# Dataset cache used by the lab's scripts (CACHE_DIR).
+data_cache/
 
 # Large model/weight files anywhere in our repo (GitHub rejects files > 100 MB).
 *.ckpt

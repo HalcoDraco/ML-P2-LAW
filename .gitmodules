@@ -2,3 +2,7 @@
 	path = hf/law
 	url = https://huggingface.co/nadjushenka12/law
 	branch = main
+[submodule "github/law"]
+	path = github/law
+	url = https://github.com/ilievanadezhda/law
+	branch = main
