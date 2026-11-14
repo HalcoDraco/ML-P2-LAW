@@ -75,15 +75,15 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 |---|---|---|---|---|---|---|
 | LAW fine-tuned from Duo, bs 512, 50k steps (`finetune/law/..._bs_512/2-50000.ckpt`) | 1 | 8.1 | 21.4 | 33.6 | **39.9** | **48.1** |
 | same | 0.1 | 34.2 | 43.1 | 46.6 | 50.7 | 54.0 |
-| LAW fine-tuned from Duo, bs 512, 15k steps (`.../0-15000.ckpt`) | 1 | 30.3 | 50.1 | 56.2 | 57.4 | – |
-| same | 0.1 | 29.6 | 39.2 | 44.7 | 47.4 | – |
+| LAW fine-tuned from Duo, bs 512, 15k steps (`.../0-15000.ckpt`) | 1 | 30.3 | 50.1 | 56.2 | 57.4 | 58.7 |
+| same | 0.1 | 29.6 | 39.2 | 44.7 | 47.4 | 53.1 |
 | LAW from scratch, temperature range 3 (`pretrain/law/02_.../..._temperature_rng_3/9-192000.ckpt`) | 1 | 4.3 | 12.7 | 21.4 | 27.2 | **42.2** |
 | same | 0.1 | 26.4 | 35.4 | 40.8 | 44.0 | 48.8 |
 | Duo (ancestral), before LAW fine-tuning | 0.1 | 14.0 | 23.0 | 30.8 | 31.2 | 36.0 |
 | Duo | 1 | – | – | – | – | 17.2 |
 | LDDM-U | 1 | – | – | – | – | 34.5 |
 
-The 1024-NFE values at T=0.1 are 54.0 (fine-tuned) and 48.8 (from scratch). They come from the paper's text, as does Duo's 36.0 before fine-tuning. The Table 10 values were extracted from the arXiv HTML; check against the PDF before quoting them in writing.
+All values checked against the PDF (`related_work/2610.30068.pdf`). The 1–64 NFE values are from Table 10. The 1024-NFE values are from the text: 48.1 / 54.0 (50k fine-tune), 58.7 / 53.1 (15k fine-tune), and Duo's 17.2 / 36.0 from the abstract and Conclusion; 42.2 (from scratch) and 34.5 (LDDM-U) from the abstract and §4.3; 48.8 (from scratch, T=0.1) from the temperature-regularization ablation (§4.3 Ablations, Figure 7, the ρ=3 run).
 
 **Ours** (regenerate with `experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py`):
 
