@@ -10,6 +10,7 @@ Our team's working repo for the LAW research project with the lab (paper: *Looph
 | `github/law/` | Submodule of https://github.com/ilievanadezhda/law: the lab's training, sampling and evaluation code | No (read-only) |
 | `checkpoints/` | Real checkpoints downloaded on demand, mirroring the `hf/law/` layout (gitignored) | Local only |
 | `scripts/lab.sh` | Helper: `init`, `update`, `download` | Yes |
+| `related_work/` | PDFs of related-work papers, kept for reference (named by arXiv ID / ACL Anthology ID) | Yes |
 | everything else | Our own work | Yes |
 
 ## Rules
