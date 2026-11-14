@@ -1,0 +1,4 @@
+[submodule "hf/law"]
+	path = hf/law
+	url = https://huggingface.co/nadjushenka12/law
+	branch = main

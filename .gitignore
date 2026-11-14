@@ -1,0 +1,16 @@
+# Real checkpoints downloaded from Hugging Face (scripts/hf.sh download). ~2.5 GB each, never commit.
+checkpoints/
+
+# Large model/weight files anywhere in our repo (GitHub rejects files > 100 MB).
+*.ckpt
+*.pt
+*.pth
+*.safetensors
+
+# Python / notebooks
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.env
