@@ -1,0 +1,7 @@
+[2026-11-14 18:35:13,612][__main__][INFO] - Starting GSM8K eval.
+[2026-11-14 18:35:16,596][dataloader][INFO] - Loading GSM8K test from cache: /home/pablo/ML-P2-LAW/experiments_pablo/data_cache/gsm8k_first16/gsm8k_test_HuggingFaceTB__SmolLM-135M_with_text
+[2026-11-14 18:35:50,016][__main__][INFO] - Rank 0: average NFE per batch: 32.0
+[2026-11-14 18:35:50,017][__main__][INFO] - Rank 0: saved 16 records to /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps32_T0.1_n16_bs4_check-recorder/rank_0000.json
+[2026-11-14 18:35:50,061][__main__][INFO] - Total records evaluated: 16
+[2026-11-14 18:35:50,064][__main__][INFO] - GSM8K accuracy: 49.98% [25.00%, 75.00%] (95% CI) (8/16, bootstrap N=1000)
+[2026-11-14 18:35:50,065][__main__][INFO] - Results saved to /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps32_T0.1_n16_bs4_check-recorder/results.json

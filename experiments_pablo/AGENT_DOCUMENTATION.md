@@ -13,7 +13,10 @@ How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RT
    - 4.3 [Settings: steps, temperature, batch size, subsets, extra overrides](#43-settings)
    - 4.4 [Runtime and memory on the RTX 2060](#44-runtime-and-memory-on-the-rtx-2060)
    - 4.5 [Re-scoring saved samples without the GPU](#45-re-scoring-saved-samples-without-the-gpu)
+   - 4.6 [Recording per-step trajectories (raw data for the stopping-time study)](#46-recording-per-step-trajectories)
 5. [Reading results](#5-reading-results)
+   - 5.1 [Evaluation runs (`runs/`)](#51-evaluation-runs-runs)
+   - 5.2 [Trajectory recordings (`raw_data/`)](#52-trajectory-recordings-raw_data)
 6. [Other lab sampling scripts (other TinyGSM runs, LDDM, OWT)](#6-other-lab-sampling-scripts)
 7. [Local patches: what differs from the lab's setup, and why](#7-local-patches)
 8. [Troubleshooting](#8-troubleshooting)
@@ -160,7 +163,59 @@ experiments_pablo/scripts/run_lab_sample.sh <lab script> gsm8k.input_file=/abs/p
 
 The checkpoint isn't loaded in this mode, but the wrapper still checks that it exists. Note that samples are only written at the end of sampling, so an interrupted run leaves nothing to re-score.
 
+### 4.6 Recording per-step trajectories
+
+[`scripts/record_trajectories.py`](scripts/record_trajectories.py) runs the same GSM8K sampling as §4.1 and records what the model predicts after **every** step, not only the last. This is the raw data for the stopping-time study (RESEARCH_PLAN.md O5). NOTATION.md §5 defines the quantities, and NOTATION.md §6 explains why they are computed during the run instead of storing every $\hat p$ vector.
+
+```bash
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
+    --num-examples 16 --steps 32 --temperature 0.1          # the first recording, 2026-11-14
+```
+
+It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` prefix, `shims/` on the path and CPU checkpoint loading (§7.2). Check that the GPU is free first.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--setting` | the main fine-tuned LAW script | Lab GSM8K script under `github/law/scripts/sample/`, without `.sh`. Its fixed Hydra overrides and default checkpoint are reused. |
+| `--ckpt` | `checkpoints/<that script's default>` | Checkpoint to load |
+| `--num-examples` | 16 | First N GSM8K test problems (same `data_cache/gsm8k_first<N>/` subset as `NUM_EXAMPLES` in §4.3) |
+| `--steps`, `--temperature` | 32, 0.1 | $N$ (= NFE) and $T$ |
+| `--batch-size` | 4 | Problems per batch. Peak GPU memory is about 2.5 GiB at 4. |
+| `--seed` | 1 | `config.seed`, as in the lab |
+| `--topk` | 16 | Tokens of $\hat p$ kept per step and slot |
+| `--workers`, `--timeout` | 8, 5.0 | Parallel sandbox processes; sandbox timeout |
+| `--tag`, `--out-dir` | `steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>`, `raw_data/<setting>/<tag>` | Where to write. An existing folder is never overwritten. |
+
+**How it works.**
+
+1. It runs the lab's own `LAWSampler`, unmodified, one step at a time, exactly like `samplers.run_sampler`. A forward hook on the LM head (`backbone.output_layer`) reads the logits $g(h)$ of every pass.
+2. For each step and generated slot it computes, in float64 on the GPU, the entropy, the top-16 tokens with their log-probabilities, JS and TV against the previous step (whose $\log\hat p$ it keeps on the GPU), and one sampled decode ($\eta_{\mathrm{raw}}$). The decode draws from a private RNG stream, so the sampler's own random numbers are untouched.
+3. At the end it detokenizes every per-step decode, sampled and argmax, as `main._sample_gsm8k` does. Each distinct response is scored with the lab's sandbox in its own process ([`scripts/gsm8k_score.py`](scripts/gsm8k_score.py)), which is killed after 2 × timeout + 30 s. The sandbox's SIGALRM cannot stop a program stuck inside one C call, and intermediate decodes are much more likely to contain such programs than final ones. `correct` is exactly `sandbox_gsm8k.evaluate_samples`. The script also stores the program's returned value (`answer`) and a `status`.
+
+**Faithfulness check** (re-run it after changing the recorder or bumping `github/law`). The final responses must be identical to a §4.1 run with the same subset, steps, temperature and batch size:
+
+```bash
+NUM_EXAMPLES=16 STEPS=32 TEMPERATURE=0.1 BATCH_SIZE=4 RUN_TAG=steps32_T0.1_n16_bs4_check-recorder \
+  experiments_pablo/scripts/run_lab_sample.sh github/law/scripts/sample/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512.sh
+# then compare results.json["records"][i]["response"] with raw_data/.../problems.jsonl "final_response"
+```
+
+On 2026-11-14 all 16 of 16 responses were identical, and both runs scored 8/16.
+
+**Runtime and memory** (measured on 2026-11-14: 16 problems, 32 steps, batch 4):
+
+| Part | Value |
+|---|---|
+| Sampling | 0.22 s per step at batch 4, so 28 s in all |
+| Scoring 1024 decodes (202 distinct) | 3 s |
+| Total, including startup and the per-step metrics | 75 s |
+| GPU | 2.48 GiB allocated at peak (PyTorch), plus the desktop |
+
+Everything scales linearly with problems × steps: the full test set at 32 steps would be about 1.5 h.
+
 ## 5. Reading results
+
+### 5.1 Evaluation runs (`runs/`)
 
 Each run folder `experiments_pablo/runs/<setting>/<run>/<RUN_TAG>/` contains:
 
@@ -178,6 +233,44 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <
 ```
 
 `summarize_runs.py` reports accuracy as `num_correct / num_total`. The lab's log line reports the bootstrap mean, which differs by a few hundredths of a point. To see individual generations: `jq -r '.records[0].response' <run dir>/results.json`, or load the JSON in Python.
+
+### 5.2 Trajectory recordings (`raw_data/`)
+
+Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written by §4.6. About 6 MB per run of 16 problems at 32 steps, all committed.
+
+| File | Content |
+|---|---|
+| `meta.json` | Settings, exact command, checkpoint, git commits, versions, timings, final accuracy, per-step accuracy for both decoders, the array conventions and a description of every array |
+| `problems.jsonl` | One line per problem: question, ground truth, gold answer, `prompt_len`, `gen_len`, final response, answer and correctness |
+| `decodes.jsonl` | One line per (problem, `step` 1..S, `decoder` `sample` or `argmax`): `correct`, `answer` (the program's value, or null), `status` (`ok`, `no_function`, `no_answer`, `timeout`, `error:<Type>`, `killed`), `response` text |
+| `metrics.npz` | The per-step metrics, below |
+| `topk.npz` | `topk_logp`, `topk_id`: (P, J, S, K), the top-K log-probabilities and tokens of $\hat p$, sorted |
+| `config.yaml`, `run.log` | Composed Hydra config; console output |
+
+Shapes use P problems, S steps, J slots and K top tokens. **Step axis:** index s = 0..S−1 is pass s+1, in sampling order, at time `t[s]` (1 down to 1/S); in the paper's indexing that is $n = S - s$. **Slot axis:** index j is sequence position `prompt_len[i] + j`. Prompt slots are never stored, and arrays are padded to the longest generation: entries with `j >= gen_len[i]` are NaN or −1 (`gen_mask`).
+
+`metrics.npz` arrays:
+
+| Array | Shape | Meaning (NOTATION.md §5) |
+|---|---|---|
+| `problem`, `prompt_len`, `gen_len` | (P,) | GSM8K test index, prompt length, number of generated slots |
+| `gen_mask` | (P, J) | True for real slots |
+| `t` | (S,) | Diffusion time of each pass |
+| `correct_sample`, `correct_argmax` | (P, S) | 0/1: the $\eta_{\mathrm{raw}}$ or argmax decode of $\hat p$ at that step is correct. `correct_sample[:, -1]` is the run's own result. |
+| `top1_id`, `top2_id`, `top1_logp`, `top2_logp` | (P, S, J) | Top-1 and top-2 tokens and their log-probabilities. Log-gap = `top1_logp - top2_logp`. |
+| `margin` | (P, S, J) | $\hat p(\text{top-1}) - \hat p(\text{top-2})$. Saturates at 1.0 at $T = 0.1$; use the log-gap instead. |
+| `entropy` | (P, S, J) | Shannon entropy of $\hat p$, nats |
+| `js_prev`, `tv_prev` | (P, S, J) | JS and TV between steps s and s−1 (NaN at s = 0). |
+| `sample_id` | (P, S, J) | Tokens of the $\eta_{\mathrm{raw}}$ decode at each step |
+
+```python
+import json, numpy as np
+run = 'experiments_pablo/raw_data/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps32_T0.1_n16_bs4_seed1_20261114-182823'
+m = np.load(f'{run}/metrics.npz')                 # m.files lists the arrays
+acc_per_step = m['correct_sample'].mean(0)        # (S,)
+H = np.where(m['gen_mask'][:, None, :], m['entropy'], np.nan)
+decodes = [json.loads(l) for l in open(f'{run}/decodes.jsonl')]
+```
 
 ## 6. Other lab sampling scripts
 
@@ -239,6 +332,7 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | `FutureWarning: clean_up_tokenization_spaces` | Harmless (transformers 4.45). |
 | Stopped a run early and there is no `results.json` or `rank_0000.json` | Expected: `main._sample_gsm8k` keeps all generations in memory and only writes and scores them after the last batch. A stopped run gives no partial accuracy. For quick numbers, use `NUM_EXAMPLES`. |
 | Accuracy far below the paper | Compare like for like: the same STEPS (NFE), temperature and checkpoint (RESEARCH_PLAN.md §8). 64 NFE is far below the paper's 1024. |
+| A piped run (`... \| grep ...`) stops right after starting | If the filter fails (for example `ugrep` rejects the pattern), the run dies of a broken pipe. Write to a file or `/dev/null` and read `run.log` instead. |
 
 ## 9. Map of the lab code used by GSM8K evaluation
 
@@ -247,7 +341,7 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | Entry point, mode dispatch | `main.py`: `main()` → `_gsm8k_eval` → `_sample_gsm8k` (batches over problems, decodes) → scoring |
 | Model loading | `main.py:_load_from_checkpoint` → Lightning `load_from_checkpoint`; `trainer_base.py:_eval_mode` swaps in the EMA weights |
 | LAW algorithm / config checks | `algo.py`: `LAW_BASE`, `LAW` |
-| Sampler (one forward per step; decodes only at the last step) | `samplers.py`: `LAWSampler.init_state` / `step` |
+| Sampler (one forward per step; decodes only at the last step) | `samplers.py`: `LAWSampler.init_state` / `step`. Its per-step $\hat p$ is computed every step but discarded; `record_trajectories.py` reads it through a hook on `backbone.output_layer` (§4.6). |
 | Backbone with the expected-embedding carry | `models/dit_loop.py`: `LoopDiT.forward_law`, `forward_carry`, `_build_carry` |
 | DiT blocks, rotary embedding, bf16 autocast | `models/dit.py`: `DIT.forward`, `DDiTBlock` |
 | GSM8K data (prompt = `[BOS] question \n`) | `dataloader.py`: `get_gsm8k_test_dataset`; data in `data/gsm8k_test.json` |

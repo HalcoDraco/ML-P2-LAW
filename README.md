@@ -2,6 +2,10 @@
 
 Our team's repo for the LAW research project with the lab (paper: [*Loopholing All the Way: Language Modeling with pure Self-Conditioning*](https://arxiv.org/abs/2610.30068)). Everything we write goes here: code, notebooks, notes and results.
 
+## Goal
+
+**Find out when to stop reasoning in the LAW model.** LAW refines a continuous state for a fixed number of steps and turns it into tokens only after the last one. We want to know when that refinement can stop without losing accuracy, judging from signals visible during sampling: how confident the model is, how much its prediction still changes between steps, and whether the answer has stopped changing. Stopping early saves compute and can keep a correct answer from being overwritten. The papers in `related_work/` (Prophet, SchED, *Time Is a Feature*) ask the same question for other diffusion language models; we borrow their ideas. [AGENTS.md](AGENTS.md#research-objective) has the details.
+
 ## What's in here
 
 | Folder | What it is | Can we edit it? |
@@ -10,6 +14,7 @@ Our team's repo for the LAW research project with the lab (paper: [*Loopholing A
 | `github/law/` | The lab's [code](https://github.com/ilievanadezhda/law): training, sampling and evaluation | No, read-only |
 | `checkpoints/` | Checkpoints you download (created on demand, never committed) | Local only |
 | `scripts/lab.sh` | Helper script for the two lab folders | Yes |
+| `related_work/` | PDFs of the related papers and a diagram comparing the samplers | Yes |
 | Anything else | Our own work | Yes, commit and push freely |
 
 ## How the lab folders work

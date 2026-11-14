@@ -2,6 +2,23 @@
 
 Our team's working repo for the LAW research project with the lab (paper: *Loopholing All the Way*). Our own code, notebooks, notes and results live here and are pushed to our private GitHub repo (`HalcoDraco/ML-P2-LAW`). [README.md](README.md) has the team-facing version of this file.
 
+## Research objective
+
+**Main objective: find out when to stop reasoning in the LAW model.**
+
+LAW refines a continuous state for a fixed number of steps. Every step feeds the next one the expected embedding $c = \hat p\,E$ under the model's prediction $\hat p$, and tokens are decoded only once, after the last step. We want to know when this refinement can stop without losing accuracy: per problem, using signals visible during sampling, so that fewer steps (NFE) are spent or a correct answer is not overwritten later.
+
+The papers in `related_work/` study this question for discrete diffusion language models, and we borrow ideas from them:
+
+| Paper | Idea to borrow |
+|---|---|
+| Prophet, *Diffusion Language Models Know the Answer Before Decoding* (arXiv 2508.19982) | Answers often converge long before the last step. Stop and decode everything once the top-1 vs top-2 logit gap over the answer region clears a threshold. |
+| SchED, *Progress-Aware Confidence Schedules* (Findings of ACL 2026) | The same early exit, with a confidence threshold that relaxes smoothly as decoding progresses. |
+| *Time Is a Feature* (arXiv 2508.09138) | Intermediate answers oscillate, and a correct one can be overwritten. Vote over the answers seen across steps, or use their temporal stability (temporal semantic entropy). |
+| Loopholing (arXiv 2510.19304) and LAW (arXiv 2610.30068) | The models themselves: a continuous state carried between steps. The LAW paper never reads answers from intermediate steps, so none of these signals has been tested on LAW yet. |
+
+`related_work/Diffusion_Loopholing_LAW.html` compares the samplers visually. `experiments_pablo/NOTATION.md` maps our notation to the paper's and the code's, and defines the per-step signals (correctness, top-1 token, margin, entropy, JS and TV between steps) that Pablo records with `experiments_pablo/scripts/record_trajectories.py`.
+
 ## Layout
 
 | Path | What | Editable |
