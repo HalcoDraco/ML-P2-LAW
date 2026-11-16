@@ -18,6 +18,16 @@ What it records
   are not stored when |V| is large (about 22 GB for 16 GSM8K problems at 32 steps,
   NOTATION.md §6); the top-K arrays hold all of p_hat when K = |V| (Sudoku: 12).
 
+State update (--state-update; NOTATION.md §3, "Variants of the state update")
+  How the soft state moves from one pass to the next. Pass k runs at time t on the input c_t.
+    law   (default) the lab's sampler: the next pass gets c_s = p_hat E, the expected
+          embedding of the prediction
+    flow  a flow-matching Euler step towards it: c_s = (s/t) c_t + (1 - s/t) p_hat E, where
+          s is the next pass's time; the state moves only 1/n of the way (n = passes left)
+  A variant replaces the carry between two steps of the lab's sampler, which stays
+  unmodified (STATE_UPDATES below). At every pass the transformer's actual input is checked
+  against the intended state (meta.json "state_check").
+
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
   (TASKS): which problems, the prompt of a batch, the Hydra overrides, and the scoring.
@@ -31,11 +41,14 @@ Tasks
 
 Faithfulness
   The sampler is not modified. A forward hook on the LM head (backbone.output_layer) reads
-  the logits g(h), and the loop below is samplers.run_sampler unrolled. Extra random draws
+  the logits g(h), a forward pre-hook on the first transformer block reads the input of
+  every pass, and the loop below is samplers.run_sampler unrolled. Extra random draws
   use a private torch.Generator, so the global CUDA RNG stream (prior draw and final decode)
-  is the one the lab's evaluation uses with the same seed and batch size. The final decodes
-  are therefore identical to a scripts/run_lab_sample.sh run of the same model with the same
-  NUM_EXAMPLES, STEPS, TEMPERATURE and BATCH_SIZE (AGENT_DOCUMENTATION.md §4.6).
+  is the one the lab's evaluation uses with the same seed and batch size. With the default
+  --state-update law, the final decodes are therefore identical to a scripts/run_lab_sample.sh
+  run of the same model with the same NUM_EXAMPLES, STEPS, TEMPERATURE and BATCH_SIZE
+  (AGENT_DOCUMENTATION.md §4.6). Another update starts from the same z and uses the same
+  final-decode noise; it has no lab counterpart, and the per-pass state check covers it.
 
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
   experiments_pablo/raw_data/<model>/<tag>/
@@ -47,8 +60,11 @@ Usage (from the repo root; the models: scripts/registry.py, or --list)
       gsm8k-ft50k --num-examples 16 --steps 32 --temperature 0.1      # about 1.5 min
   experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3     # about 16 s
+  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+      sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --state-update flow
 """
 import argparse
+import dataclasses
 import datetime
 import gc
 import json
@@ -109,6 +125,10 @@ def parse_args():
                  help='problems per batch (default: 4 for GSM8K, which fits 6 GB of VRAM with room '
                       "to spare; the lab script's sudoku.batch_size, 64, for Sudoku)")
   p.add_argument('--seed', type=int, default=1, help='config.seed (the lab default is 1)')
+  p.add_argument('--state-update', choices=list(STATE_UPDATES), default='law',
+                 help="how the soft state moves between passes: 'law' = the lab's sampler, "
+                      "c_s = p_hat E (default); 'flow' = a flow-matching Euler step, "
+                      'c_s = (s/t) c_t + (1 - s/t) p_hat E (NOTATION.md §3)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
@@ -205,6 +225,40 @@ def consecutive_js_tv(logp, prev_logp, chunk=128):
     tv_out.append(tv)
     del m, d
   return torch.cat(js_out), torch.cat(tv_out)
+
+
+# ============================================================================== state updates
+# How the soft state moves from one pass to the next (NOTATION.md §3, "Variants of the state
+# update"). Pass k = 0..S-1 runs at time t = t_k on the input c_t; the lab's sampler then
+# builds the carry c0_hat = p_hat E, with the prompt slots reset to their clean embeddings,
+# and feeds it to pass k+1 at time s = t_{k+1}. An update other than 'law' replaces that carry
+# after every step but the last with fn(c_t, c0_hat, t, s); the prompt slots keep the lab's
+# clean embeddings. No update draws random numbers, so with the same seed and batch size each
+# one starts from the same z and uses the same final-decode noise as the lab's evaluation.
+
+def flow_update(c_t, c0_hat, t, s):
+  """Euler step of a flow-matching sampler with x0-prediction, on the line from the noise
+  (t = 1) to the predicted clean embedding (t = 0): c_s = (s/t) c_t + (1 - s/t) c0_hat."""
+  r = s / t
+  return r * c_t + (1.0 - r) * c0_hat
+
+
+STATE_UPDATES = {  # name: (fn or None for the lab's carry as it is, formula for meta.json)
+  'law': (None, "c_s = c0_hat = p_hat E: the lab's LAW sampler"),
+  'flow': (flow_update, 'c_s = (s/t) c_t + (1 - s/t) c0_hat, with c0_hat = p_hat E, c_t the '
+                        "input of the pass at time t and s the next pass's time (s/t ~ (n-1)/n): "
+                        'a flow-matching Euler step with x0-prediction'),
+}
+
+
+def updated_state(fn, c_t, c0_hat, valid_tokens, t, s):
+  """fn(c_t, c0_hat, t, s) on the generated slots (valid_tokens == 1); the prompt slots keep
+  c0_hat, where the lab's _project_prefix_embedding has put their clean embeddings."""
+  import torch
+  c_s = fn(c_t, c0_hat, t, s).to(c0_hat.dtype)
+  if valid_tokens is None:
+    return c_s
+  return torch.where(valid_tokens.bool().unsqueeze(-1), c_s, c0_hat)
 
 
 # ============================================================================== tasks
@@ -551,8 +605,10 @@ def main():
   n_examples, temperature = args.num_examples, args.temperature
   steps = args.steps or lab_default_steps(model.script)
   batch_size = args.batch_size or task.default_batch_size()
+  update_fn, update_formula = STATE_UPDATES[args.state_update]
+  variant = '' if args.state_update == 'law' else f'_{args.state_update}'
   tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{batch_size}_'
-                     f'seed{args.seed}_{start:%Y%m%d-%H%M%S}')
+                     f'seed{args.seed}{variant}_{start:%Y%m%d-%H%M%S}')
   out = Path(args.out_dir) if args.out_dir else HERE / 'raw_data' / model.name / tag
   out.mkdir(parents=True, exist_ok=False)
   log_file = open(out / 'run.log', 'w')
@@ -608,7 +664,8 @@ def main():
   gen_len = ctx - prompt_len
   slots = int(gen_len.max())
   print(f'[record] {task.name}: {n} problems, {steps} steps, T={temperature:g}, batch {batch_size}, '
-        f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}')
+        f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}, '
+        f'state update {args.state_update}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
   entropy = np.full((n, steps, slots), np.nan)
@@ -625,6 +682,12 @@ def main():
   captured = []
   hook = model_.backbone.output_layer.register_forward_hook(
     lambda module, inputs, output: captured.append(output))
+  # The transformer's input at every pass, checked against the state the update intends.
+  block_inputs = []
+  in_hook = model_.backbone.blocks[0].register_forward_pre_hook(
+    lambda module, inputs: block_inputs.append(inputs[0].detach().clone()))
+  state_dev = []                                                  # per pass, relative
+  embed = model_.backbone.vocab_embed.matrix                      # E, |V| x d
   private_rng = torch.Generator(device=device)
   private_rng.manual_seed(1_000_003 + config.seed)  # intermediate decodes only
 
@@ -639,20 +702,41 @@ def main():
     if len(state.timesteps) - 1 != steps:
       raise SystemExit('unexpected number of sampling steps')
     t_grid = state.timesteps[:steps].double().cpu().numpy()
+    times = state.timesteps.double().cpu().tolist()                # t of pass k = times[k]
+    valid = state.trajectory.valid_tokens                           # (B, ctx), 1 = generated
+    c_t = embed[state.trajectory.xt]                                # c_N = E(z), first input
+    intended = c_t.double()
     k = 0
     while not state.done:
       captured.clear()
+      block_inputs.clear()
       torch.cuda.synchronize()
       tick = time.perf_counter()
       state = model_.sampler.step(model_, state)
+      c0_hat = None if state.done else state.trajectory.carry      # p_hat E, for pass k+1
+      if update_fn is not None and not state.done:
+        c_t = updated_state(update_fn, c_t, c0_hat, valid, times[k], times[k + 1])
+        state.trajectory = dataclasses.replace(state.trajectory, carry=c_t)
       torch.cuda.synchronize()
       step_seconds.append(time.perf_counter() - tick)
-      if len(captured) != 1:
-        raise SystemExit(f'expected one backbone pass per step, saw {len(captured)}')
+      if len(captured) != 1 or len(block_inputs) != 1:
+        raise SystemExit(f'expected one backbone pass per step, saw {len(captured)} LM-head '
+                         f'and {len(block_inputs)} first-block calls')
       logits = captured.pop()                                       # (B, ctx, V) bf16, g(h)
       last = state.done
       if last != (k == steps - 1):
         raise SystemExit('sampler finished at an unexpected step')
+      # State check: what pass k received vs what was intended, then the intended input of
+      # pass k+1, recomputed in float64 from pass k's actual input and the lab's carry.
+      x = block_inputs.pop().double()
+      state_dev.append(float((x - intended).abs().max() / intended.abs().max()))
+      if state_dev[-1] > 1e-5:
+        raise SystemExit(f'state check failed at pass {k + 1}: the transformer input differs '
+                         f'from the intended state by {state_dev[-1]:.2e} (relative)')
+      if not last:
+        intended = (c0_hat.double() if update_fn is None else updated_state(
+          update_fn, x, c0_hat.double(), valid, times[k], times[k + 1]))
+      del x
       for bi, i in enumerate(batch):
         p0, g = int(prompt_len[i]), int(gen_len[i])
         lg = logits[bi, p0:]                                        # generated slots only
@@ -681,13 +765,16 @@ def main():
     nfe.append(model_.sampler.metadata(state)['nfe'])
     print(f'[record] batch {b0 // batch_size + 1}: problems {batch[0]}..{batch[-1]} sampled, '
           f'{np.mean(step_seconds[-steps:]):.2f} s/step')
-    del prev_logp, state, padded, lengths
+    del prev_logp, state, padded, lengths, valid, c_t, intended, c0_hat
     gc.collect()
     torch.cuda.empty_cache()
   hook.remove()
+  in_hook.remove()
   gpu_seconds = time.perf_counter() - sampling_start
   peak_gib = torch.cuda.max_memory_allocated() / 2**30
   print(f'[record] GPU stage done in {gpu_seconds:.0f} s, peak {peak_gib:.2f} GiB allocated')
+  print(f'[record] state check ({args.state_update}): every pass got the intended state, max '
+        f'relative deviation {max(state_dev):.1e} over {len(state_dev)} passes')
 
   scoring_start = time.perf_counter()
   dec_tokens = {'sample': sample_id, 'argmax': topk_id[..., 0]}
@@ -717,9 +804,10 @@ def main():
     else:
       files_doc[k] = v
   meta = {
-    'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}; stopping-time '
-                   'study). Definitions: experiments_pablo/NOTATION.md; file layout: '
-                   'experiments_pablo/AGENT_DOCUMENTATION.md §5.2.',
+    'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
+                   + ('' if update_fn is None else f', {args.state_update} state update')
+                   + '; stopping-time study). Definitions: experiments_pablo/NOTATION.md; file '
+                   'layout: experiments_pablo/AGENT_DOCUMENTATION.md §5.2.',
     'started': f'{start:%Y-%m-%d %H:%M:%S}', 'finished': f'{end:%Y-%m-%d %H:%M:%S}',
     'duration_s': round((end - start).total_seconds(), 1),
     'gpu_stage_s': round(gpu_seconds, 1), 'scoring_s': round(scoring_seconds, 1),
@@ -736,6 +824,16 @@ def main():
     'eos_id': tokenizer.eos_token_id, 'pad_id': tokenizer.pad_token_id,
     'bos_id': tokenizer.bos_token_id,
     'decoder_final': config.sampler.noise_removal, 'ema': not config.eval.disable_ema,
+    'state_update': args.state_update, 'state_update_formula': update_formula,
+    'state_update_ratio': (None if update_fn is None else
+                           [round(times[k + 1] / times[k], 8) for k in range(steps - 1)]),
+    'state_check': {
+      'max_rel_dev': max(state_dev), 'passes': len(state_dev),
+      'what': ('per pass, max |input of the first transformer block - intended state| / '
+               'max |intended state|; the intended state is E(z) at the first pass, then the '
+               'update recomputed in float64 from the previous pass\'s actual input and the '
+               "lab's carry p_hat E"),
+    },
     'nfe_per_batch': nfe, 'peak_gpu_gib': round(peak_gib, 2),
     **extra_meta,
     'scoring': task.scoring,

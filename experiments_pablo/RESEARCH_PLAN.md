@@ -30,11 +30,13 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-11-16 17:10.*
+*As of 2026-11-16 19:30.*
 
 - ✅ **Models are first-class** (2026-11-16). Every run is a model of `models.toml`: a lab script plus a released checkpoint (`gsm8k-ft50k`, `gsm8k-ft15k`, `gsm8k-scratch`, `sudoku-hard` and seeds 2–3). Every script takes the model's name, and outputs go to `runs/<model>/` and `raw_data/<model>/`. The lab's Hugging Face repos are submodules `hf/<name>`: `hf/law` and, since today, `hf/LAW-cs433` (hard Sudoku). New checkpoints are added as described in AGENT_DOCUMENTATION.md §4.7.
 - ✅ **Hard Sudoku is a second task** (2026-11-16). The model is `sudoku-hard`, seed 1 of the paper's main Sudoku configuration (sha256 and pickle audit OK). The lab's 2,000 validation puzzles were generated locally and checked. The recorder and the dashboard handle Sudoku: grid view, wrong cells, violations (AGENT_DOCUMENTATION.md §4.7).
 - ✅ **Sudoku recordings:** 16 puzzles at 100 NFE, T=0.3 (Pablo's fallback, since the paper reports only 180 NFE at T=1): 15/16. Then **128 puzzles at 256 NFE, T=1: 122/128 = 95.3%** (paper 96.5% at 180 NFE; seed-1 README 95.7%). Both have final grids identical to the lab's evaluation (16/16 and 128/128). Folders: `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742/` and `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_20261116-164937/` (notebook 15:48 and 17:00; H7).
+- ✅ **Sudoku with seed 2** (another random input; the same 16 puzzles, 100 NFE, T=0.3): **14/16** (seed 1: 15/16). The lab's evaluation gives identical grids. Folder: `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed2_20261116-190548/` (notebook 19:06).
+- ✅ **Flow-matching state update** (O9, Pablo's variant; NOTATION.md §3): $c_s = \tfrac st c_t + (1-\tfrac st)\,\hat p E$ instead of $c_s = \hat p E$, recorded with `--state-update flow` at the four existing settings, with the same problems and the same initial $z$. **It is worse everywhere**: GSM8K T=0.1 2/16 (law 8/16), GSM8K T=0.3 9/32 (law 18/32), Sudoku T=0.3 8/16 (law 15/16), Sudoku T=1 84/128 = 65.6% (law 95.3%). Its answers arrive only near the last step and oscillate (notebook 19:00 and 19:10; H8). Folders: `raw_data/<model>/*_seed1_flow_20261116-*`.
 
 - ✅ Local environment (Python 3.12, torch 2.7.0, lab pins) and pipeline work on the RTX 2060. Two local patches were needed, both outside the lab code: a flash-attn stand-in and CPU checkpoint loading (AGENT_DOCUMENTATION.md §7).
 - ✅ Downloaded and verified (sha256) the main fine-tuned checkpoint: `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt`.
@@ -46,7 +48,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
   - First observations: every problem that ends correct is already correct by step 2–7 of 32 and stays correct. Top-1 tokens stop changing by about step 15 (notebook 18:40).
 - ✅ **Trajectory dashboard** (O6 tooling): `dashboard/index.html` plots every recording in `raw_data/`. It shows accuracy per step, correctness per problem, top-1 changes and settling, the per-step distribution and per-problem trajectories of every metric, a problem explorer down to single slots, and comparisons across experiments. Its data are built by `scripts/build_dashboard.py` and match numpy recomputations from the raw arrays (AGENT_DOCUMENTATION.md §5.3).
 - ⏹ The full GSM8K run (1319 problems, 64 steps, T=1) was **stopped on request** after 62/165 batches. It produced no accuracy, because the lab code only writes and scores samples after the last batch. Folder: `runs/gsm8k-ft50k/steps64_T1.0_nall_20261114-154223/` (logs only). Paper reference for that setting: **39.9%**.
-- Measured GSM8K accuracies so far are all on 16-problem subsets; Sudoku on up to 128 puzzles (§8).
+- Measured GSM8K accuracies so far are on 16- and 32-problem subsets; Sudoku on up to 128 puzzles (§8).
 
 ## 4. Objectives
 
@@ -60,6 +62,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | O6 | Plot the O5 metrics: per-step accuracy, top-1 changes and settling steps, entropy, margin and log-gap, JS/TV between consecutive steps (list: NOTATION.md §5) | plots done (2026-11-14 20:50): the dashboard in `dashboard/` covers every metric, for every recording (AGENT_DOCUMENTATION.md §5.3). Reading them: Pablo, next. |
 | O8 | *(proposed)* Stopping on hard Sudoku, where a decoded grid can be checked without the solution: compare the exact rule "stop at the first grid with 0 violations" with the signal-based rules of O7 (TV/JS, log-gap, settling), to calibrate the latter where the truth is known. | open: recordings at T=0.3 (16 puzzles) and T=1 (128 puzzles, 256 NFE), 2026-11-16 |
 | O7 | *(proposed)* Design and test stopping rules for LAW: Prophet-style log-gap threshold, SchED-style threshold that relaxes with progress, stability of top-1 tokens or of the decoded answer over k steps. Measure accuracy against NFE saved, offline on recorded trajectories. | open |
+| O9 | Test variants of the LAW sampler, starting with how the state moves between steps (`record_trajectories.py --state-update`; NOTATION.md §3). Each variant is recorded at the existing settings, problems and seed, so it pairs with its `law` run. | first variant done (2026-11-16): `flow`, the flow-matching step, is worse at all four settings (H8). More variants to come from Pablo. |
 
 ## 5. Hypotheses
 
@@ -71,7 +74,8 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | H4 | *(proposed, from Prophet)* **Early answer convergence in LAW:** the decode of the intermediate prediction $\hat p$ is already correct long before the last step, and stays correct. | supported in the pilot and at T=0.3 (n=32; needs T=1) | O5 pilot: all 8 problems that end correct are correct from step 2–7 of 32 onwards. Per-step accuracy reaches its final 50% at step 7. (Notebook 18:40.) T=0.3, 64 NFE, n=32: no correct answer is lost; the argmax answers settle at step 3–23 (median 8), with 2 of 18 oscillating first; final 56% reached at step 23. (Notebook 22:16.) |
 | H5 | *(proposed)* Stability signals visible during sampling detect when the answer has settled: no top-1 changes, JS/TV ≈ 0, a large log-gap, low entropy. A stopping rule built on them saves most of the NFE without losing accuracy. | open | Pilot: pooled over problems, top-1 changes fall from 5.3% of slots (step 1→2) to 0 by about step 15, later than the answers settle (step ≤ 7). Per problem the picture is sharper (notebook 20:50): for each of the 8 problems that end correct, the step after which no top-1 token changes is within one step of the step from which its answer stays correct. The 8 that end wrong keep changing until step 6–32 (median 14.5). To be tested in O7, on more problems and at T=1. |
 | H6 | *(proposed, from Time Is a Feature)* Temporal oscillation, a correct answer later overwritten, is rare in LAW at T=0.1. | open | Pilot: 0 of 16 problems were correct at some step and wrong at the end. Check at T=1 and on more problems. |
-| H7 | *(proposed)* On hard Sudoku, LAW's answer is final as soon as it is correct. The first step whose decoded grid has 0 violations is the step from which the grid stays correct and its blank-cell tokens stop changing. Stopping there keeps the accuracy and saves most NFE. | supported at T=0.3 (n=16, 100 NFE) and T=1 (n=128, 256 NFE); test on the other seeds and on all 2,000 puzzles | All 15 solved puzzles stay solved from their first correct step: steps 1–5 for 14, step 30 for #13. Their blank-cell tokens are final from exactly that step (both decoders), and the max TV over blank cells is below 1e-6 one to two steps later. Stopping at 0 violations would spend 174 NFE instead of 1600, with the same 15/16. The unsolved puzzle (#11) never reaches 0 violations, and its mean TV over blank cells stays at 0.04–0.28. (Notebook 15:58.) Keeping the accuracy is guaranteed: 0 violations means the unique solution. **T=1, 128 puzzles, 256 NFE** (notebook 17:00): 122 solved, each stays solved from its first correct step (median 3, 114 by step 5, max 88), with its blank-cell tokens final from exactly that step (122/122); the max TV over blank cells is below 1e-6 from 2 steps later (median). Stopping at 0 violations: 2,004 NFE instead of 32,768 (−94%), the same 122/128. The 6 unsolved keep 2–30 violations and never reach max TV < 1e-6. |
+| H7 | *(proposed)* On hard Sudoku, LAW's answer is final as soon as it is correct. The first step whose decoded grid has 0 violations is the step from which the grid stays correct and its blank-cell tokens stop changing. Stopping there keeps the accuracy and saves most NFE. | supported at T=0.3 (n=16, 100 NFE) and T=1 (n=128, 256 NFE); test on the other seeds and on all 2,000 puzzles | All 15 solved puzzles stay solved from their first correct step: steps 1–5 for 14, step 30 for #13. Their blank-cell tokens are final from exactly that step (both decoders), and the max TV over blank cells is below 1e-6 one to two steps later. Stopping at 0 violations would spend 174 NFE instead of 1600, with the same 15/16. The unsolved puzzle (#11) never reaches 0 violations, and its mean TV over blank cells stays at 0.04–0.28. (Notebook 15:58.) Keeping the accuracy is guaranteed: 0 violations means the unique solution. **T=1, 128 puzzles, 256 NFE** (notebook 17:00): 122 solved, each stays solved from its first correct step (median 3, 114 by step 5, max 88), with its blank-cell tokens final from exactly that step (122/122); the max TV over blank cells is below 1e-6 from 2 steps later (median). Stopping at 0 violations: 2,004 NFE instead of 32,768 (−94%), the same 122/128. The 6 unsolved keep 2–30 violations and never reach max TV < 1e-6. **Seed 2**, T=0.3, the same 16 puzzles (notebook 19:06): the 14 solved stay solved from their first correct step (median 3, range 2–10). |
+| H8 | *(proposed)* LAW needs the full step $c_{n-1} = \hat p_n E$. The `flow` update hurts because its states are outside the training distribution: they keep a fraction $n/N$ of the random-token embeddings $E(z)$, while the looped pass was trained only on $\hat p E$. | open: flow is worse at all four settings, but the cause is untested | Flow vs law, with the same problems and $z$ (notebook 19:10): 2/16 vs 8/16, 9/32 vs 18/32, 8/16 vs 15/16, 84/128 vs 122/128. Of the 29 problems (out of 192) that law fails, flow solves 2. Its entropy stays near the first pass's value for many steps, and its answers arrive near the last step (final accuracy reached at step 14/32, 64/64, 97/100, 255/256) and oscillate (Sudoku T=1: 52 of 128 change correctness at least twice; law 0). A test: start the flow from $\hat p_N E$ (the first prediction) instead of $E(z)$, which keeps the gradual steps but removes the noise. |
 
 ## 6. Open questions
 
@@ -80,6 +84,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - At T=0.1 the sampler rounds $g(h)/T$ to bf16, which makes the tempered logits mostly whole numbers (NOTATION.md §3, item 8). Does that rounding affect accuracy or the stopping signals?
 - Is the T=1 vs T=0.1 gap at low NFE (39.9% vs 50.7% at 64 NFE) worth studying, e.g. carry temperature vs. prediction temperature? The sampler uses one temperature for both.
 - How much of the remaining runtime is the bf16 emulation versus the 49k-vocabulary softmax and carry matmul? Worth profiling before optimizing (O3).
+- Flow update (O9, H8): is it the noise $E(z)$ kept in the state, or the partial step itself, that hurts? Would more steps help? At the same relative progress the state holds the same share of noise for any $N$, and GSM8K at T=0.3 was still improving at its last step.
 - Sudoku: does the immediate settling of H7 hold at T=1, the paper's setting? Is a step-to-step TV that never collapses (puzzle #11) a usable failure signal, for example to restart or to keep sampling?
 
 ## 7. Next steps
@@ -93,6 +98,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 7. *(proposed)* Download the from-scratch main checkpoint (`tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt`, 2.7 GB) and the 15k fine-tuning checkpoint (H3).
 8. *(proposed)* Sudoku against the paper at its setting: 180 NFE, T=1, on all 2,000 validation puzzles (about 25 min with the lab's evaluation) and the three seeds. 128 puzzles at 256 NFE, T=1 gave 95.3% (seed-1 README: 95.7% at 180).
 9. *(proposed)* O8: simulate the 0-violations rule and the signal rules (TV/JS, log-gap, settling) offline on the 128-puzzle T=1 recording, and check whether the signal rules stop as early without any solution-free verifier.
+10. O9: Pablo's next sampler variants. Each one is a function in `STATE_UPDATES` (AGENT_DOCUMENTATION.md §4.6), recorded at the four existing settings. *(proposed)* For H8: the flow step started from the first prediction $\hat p_N E$ instead of $E(z)$.
 
 ## 8. Reference numbers
 
@@ -129,6 +135,9 @@ All values checked against the PDF (`related_work/2610.30068.pdf`). The 1–64 N
 | `steps64_T1.0_nall_20261114-154223` | 64 | 1 | 1319 | *stopped at 496/1319, no result* | | 39.9 | 34 min |
 | `steps32_T0.1_n16_bs4_check-recorder` (batch 4) | 32 | 0.1 | 16 | 50.0% (8/16) | [25.0, 75.0] | 46.6 | 42 s |
 | `raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823` (trajectory recorder; same samples as the row above) | 32 | 0.1 | 16 | 50.0% (8/16) | | 46.6 | 4.3 min |
+| `raw_data/gsm8k-ft50k/steps64_T0.3_n32_bs4_seed1_20261114-220954` (trajectory recorder) | 64 | 0.3 | 32 | 56.2% (18/32) | | – | 4.4 min |
+| `raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_flow_20261116-185722` (**`flow` update**, O9) | 32 | 0.1 | 16 | 12.5% (2/16) | | (46.6 with the LAW update) | 1.7 min |
+| `raw_data/gsm8k-ft50k/steps64_T0.3_n32_bs4_seed1_flow_20261116-185910` (**`flow` update**, O9) | 64 | 0.3 | 32 | 28.1% (9/32) | | – | 6.5 min |
 
 Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 
@@ -137,6 +146,9 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | `smoke_steps16_T1.0_n4` | 16 | 1 | 4 | 4/4 | – (96.5 at 180 NFE) | 8 s |
 | `steps100_T0.3_n16_bs64_check-recorder` (= the recording `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742`, identical grids) | 100 | 0.3 | 16 | 93.8% (15/16) | – | 14 s |
 | `steps256_T1_n128_bs64_check-recorder` (= the recording `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_20261116-164937`, identical grids) | 256 | 1 | 128 | 95.3% (122/128) | 96.5 at 180 NFE (README seed 1: 95.7) | 2 min 34 s |
+| `steps100_T0.3_n16_bs64_seed2_check-recorder` (**seed 2**; = the recording `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed2_20261116-190548`, identical grids) | 100 | 0.3 | 16 | 87.5% (14/16) | – | 14 s |
+| `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_flow_20261116-185347` (**`flow` update**, O9; recording only) | 100 | 0.3 | 16 | 50.0% (8/16) | – | 14 s |
+| `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_flow_20261116-185422` (**`flow` update**, O9; recording only) | 256 | 1 | 128 | 65.6% (84/128) | (96.5 at 180 NFE with the LAW update) | 2 min 55 s |
 
 ## 9. Constraints and resources
 

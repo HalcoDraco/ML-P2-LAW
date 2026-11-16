@@ -223,7 +223,8 @@ It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` pr
 | `--num-examples` | 16 | First N problems of the task's evaluation set (§4.7) |
 | `--steps`, `--temperature` | the lab script's steps (512 TinyGSM, 180 Sudoku), 1.0 | $N$ (= NFE) and $T$. Set both. |
 | `--batch-size` | per task: 4 (GSM8K), 64 (Sudoku) | Problems per batch. GSM8K peaks at about 3.2 GiB at 4. |
-| `--seed` | 1 | `config.seed`, as in the lab |
+| `--seed` | 1 | `config.seed`, as in the lab. It sets the random tokens $z$ and the decode noise, never the problems: GSM8K reads the first N test problems, and the Sudoku puzzles depend only on `data.data_seed` (42) |
+| `--state-update` | `law` | How the state moves between passes (NOTATION.md §3, "Variants of the state update"): `law` = the lab's sampler, $c_{n-1} = \hat p_n E$; `flow` = Pablo's flow-matching step, $c_{n-1} = \tfrac{t_{n-1}}{t_n} c_n + (1 - \tfrac{t_{n-1}}{t_n})\,\hat p_n E$. A variant adds `_<name>` to the tag (`..._seed1_flow_<date>`) |
 | `--topk` | 16 | Tokens of $\hat p$ kept per step and slot, at most $\lvert V\rvert$ (Sudoku: 12, so all of $\hat p$) |
 | `--ckpt` | the model's | Another checkpoint for the same lab script, e.g. a local training output |
 | `--workers`, `--timeout` | 8, 5.0 | GSM8K only: parallel sandbox processes; sandbox timeout |
@@ -234,7 +235,9 @@ It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` pr
 1. It runs the lab's own `LAWSampler`, unmodified, one step at a time, exactly like `samplers.run_sampler`. A forward hook on the LM head (`backbone.output_layer`) reads the logits $g(h)$ of every pass.
 2. For each step and generated slot it computes, in float64 on the GPU, the entropy, the top-K tokens with their log-probabilities, JS and TV against the previous step (whose $\log\hat p$ it keeps on the GPU; in a numerically stable form, NOTATION.md §5 "Precision"), and one sampled decode ($\eta_{\mathrm{raw}}$). The decode draws from a private RNG stream, so the sampler's own random numbers are untouched.
 3. At the end it scores every per-step decode, sampled and argmax, the way the task's lab evaluation scores the final one (§4.7): GSM8K programs in the lab's sandbox, Sudoku grids by exact match, plus their wrong cells and violations.
-4. Everything task-specific is a class in the script (`TASKS`): which problems, the prompt of a batch (built as the lab's evaluation builds it, so the RNG use is the same), the Hydra overrides and the scoring. The lab script's fixed arguments are read by joining its `python -u -m main` command across line continuations and splitting it like the shell does; arguments with shell variables are set by the task. (Until 2026-11-16 a line-based parser dropped quoted arguments such as Sudoku's `'algo.pass_count_probabilities=[0.1,0.9]'`; no GSM8K script has one.)
+4. **State update.** With `--state-update law` the recorder leaves the lab's carry as it is. With another update (`STATE_UPDATES` in the script), after every step but the last it replaces the carry $\hat p_n E$ with the update, computed from the current pass's input $c_n$ and the time grid; prompt slots keep their clean embeddings. No update draws random numbers, so a variant run with the same seed and batch size starts from the same $z$ as its `law` run: their first pass is identical, and they diverge from pass 2. To add a variant, add a function and an entry to `STATE_UPDATES`.
+5. **State check** (every run, any update). A forward pre-hook on the first transformer block reads the input of every pass. The recorder compares it with the intended state: $E(z)$ at the first pass, then the update recomputed in float64 from the previous pass's actual input and the lab's carry. It stops if they differ by more than $10^{-5}$ (relative), and stores the largest deviation in `meta.json` `state_check`: exactly 0 for `law`, about $10^{-7}$ (fp32 rounding) for `flow`.
+6. Everything task-specific is a class in the script (`TASKS`): which problems, the prompt of a batch (built as the lab's evaluation builds it, so the RNG use is the same), the Hydra overrides and the scoring. The lab script's fixed arguments are read by joining its `python -u -m main` command across line continuations and splitting it like the shell does; arguments with shell variables are set by the task. (Until 2026-11-16 a line-based parser dropped quoted arguments such as Sudoku's `'algo.pass_count_probabilities=[0.1,0.9]'`; no GSM8K script has one.)
 
 **Faithfulness check** (re-run it after changing the recorder or bumping a lab repo). The final decodes must be identical to the lab's evaluation of the same model with the same subset, steps, temperature and batch size:
 
@@ -249,8 +252,11 @@ NUM_EXAMPLES=16 STEPS=32 TEMPERATURE=0.1 BATCH_SIZE=4 RUN_TAG=steps32_T0.1_n16_b
 | 2026-11-14 | `gsm8k-ft50k`, 16 problems, 32 steps, T=0.1, batch 4 | 16/16 responses identical; both 8/16 |
 | 2026-11-16 | `sudoku-hard`, 16 puzzles, 100 steps, T=0.3 | 16/16 grids identical; both 15/16 |
 | 2026-11-16 | `sudoku-hard`, 128 puzzles, 256 steps, T=1 | 128/128 grids identical; both 122/128 |
+| 2026-11-16 | `sudoku-hard`, 16 puzzles, 100 steps, T=0.3, **seed 2** (lab: `run_lab_sample.sh sudoku-hard seed=2`) | 16/16 grids identical; both 14/16 |
 
-After the restructuring of 2026-11-16 (tasks, registry), the first two recordings were re-recorded with the new script: every array of `metrics.npz` and `topk.npz` and every line of `decodes.jsonl` and `problems.jsonl` were identical.
+After the restructuring of 2026-11-16 (tasks, registry), and again after adding `--state-update` and the state check (2026-11-16 18:50), the pilot settings of both tasks (GSM8K 16 × 32 at T=0.1, Sudoku 16 × 100 at T=0.3) were re-recorded with the default update: every array of `metrics.npz` and `topk.npz` and every line of `decodes.jsonl` and `problems.jsonl` were identical to the earlier recordings.
+
+A variant update has no lab evaluation to compare with. Its checks are the per-pass state check above, and pairing with the `law` recording of the same settings: same problems, and an identical first pass (all four `flow` runs of 2026-11-16 passed both).
 
 **Runtime and memory:**
 
@@ -259,6 +265,7 @@ After the restructuring of 2026-11-16 (tasks, registry), the first two recording
 | `gsm8k-ft50k`, 16 problems × 32 steps, batch 4 | 0.22 s per step | 75–110 s (scoring 3 s) | 3.16 GiB (2.48 before JS/TV moved into the step loop, which keeps each problem's previous $\log\hat p$ on the GPU) | 6 MB |
 | `sudoku-hard`, 16 puzzles × 100 steps, batch 64 | 0.08 s per step | 16 s | 0.35 GiB | 6.4 MB |
 | `sudoku-hard`, 128 puzzles × 256 steps, 2 batches of 64 | 0.28 s per step | 203 s (GPU stage 170 s, scoring 12 s) | 0.60 GiB | 149 MB |
+| `gsm8k-ft50k`, 32 problems × 64 steps, batch 4 | 0.22 s per step | 264 s (`law`) to 390 s (`flow`: GPU stage 325 s, scoring 52 s for 3,049 distinct programs) | 3.2–3.5 GiB | 40 MB |
 
 Everything scales linearly with problems × steps: the full GSM8K test set at 32 steps would be about 1.5 h. After a recording, rebuild the dashboard data to see it (§5.3).
 
@@ -315,7 +322,7 @@ Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written b
 
 | File | Content |
 |---|---|
-| `meta.json` | Settings, exact command, checkpoint, git commits, versions, timings, final accuracy, per-step accuracy for both decoders, the array conventions and a description of every array |
+| `meta.json` | Settings, exact command, checkpoint, git commits, versions, timings, final accuracy, per-step accuracy for both decoders, the array conventions and a description of every array. Since 2026-11-16 18:50 also `state_update` (`law` or a variant; absent = `law`), `state_update_formula`, `state_update_ratio` (the $s/t$ of each of the S − 1 updates, null for `law`) and `state_check` (§4.6) |
 | `problems.jsonl` | One line per problem: question, ground truth, gold answer, `prompt_len`, `gen_len`, final response, answer and correctness |
 | `decodes.jsonl` | One line per (problem, `step` 1..S, `decoder` `sample` or `argmax`): `correct`, `answer` (the program's value, or null), `status` (`ok`, `no_function`, `no_answer`, `timeout`, `error:<Type>`, `killed`), `response` text |
 | `metrics.npz` | The per-step metrics, below |
@@ -397,6 +404,8 @@ xdg-open experiments_pablo/dashboard/index.html                                 
 Checks (2026-11-16): 27 numpy recomputations of the Sudoku data, covering regions, correctness, wrong cells, violations, settling, token changes and per-region entropy statistics. The two GSM8K experiments' data are identical to the BUILD_VERSION 2 build except for four new summary keys. Headless Chrome rendered every plot with no console error under each region, both decoders, settling and metric coloring, the compare panel with mixed tasks, the dark theme and a 500 px window (headless Chrome's minimum), without horizontal scrolling.
 
 **Models and paper numbers.** Each experiment is labelled by its model (`meta.model`, or the model of `models.toml` whose checkpoint it used), and the "paper" line and column come from that model's `[<model>.paper]` table when the recording's temperature and NFE are in it. Editing `models.toml` rebuilds every experiment on the next build.
+
+**State update.** A recording made with a variant update (§4.6, `--state-update`) says so wherever experiments are named: the Update column of the experiments table, the experiment menu (`· flow update`), the compare panel's legend, the headline subtitle, and a "State update" row with its formula in the experiment's details. Its paper number is still shown, labelled as the lab's LAW update, because the paper has no number for a variant. To compare a variant with its `law` run, tick both in the compare panel.
 
 **Derived quantities** (computed by `build_dashboard.py`; definitions in NOTATION.md §5):
 

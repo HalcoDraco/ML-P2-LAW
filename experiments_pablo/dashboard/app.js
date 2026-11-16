@@ -238,8 +238,12 @@
     if (p >= 1e-3) return p.toPrecision(4);
     return `10${C.sup(Math.round(lp / Math.LN10))}`;
   }
-  const expLabel = e => `${e.task_label} · ${e.model || '?'} @ ${e.checkpoint_step || '?'} · N=${e.steps} · T=${e.temperature} · ${e.num_problems} problems · seed ${e.seed} · ${(e.started || '').slice(0, 16)}`;
-  const expShort = e => `N=${e.steps}, T=${e.temperature}, ${e.num_problems} problems, ${e.checkpoint_step || ''} (${(e.started || '').slice(5, 16)})`;
+  // State update between passes (record_trajectories.py --state-update): 'law' is the lab's
+  // sampler; entries built before the field existed are law too. Only variants are named.
+  const updateOf = e => (e && e.state_update) || 'law';
+  const updateTag = e => updateOf(e) === 'law' ? '' : ` · ${updateOf(e)} update`;
+  const expLabel = e => `${e.task_label} · ${e.model || '?'} @ ${e.checkpoint_step || '?'} · N=${e.steps} · T=${e.temperature}${updateTag(e)} · ${e.num_problems} problems · seed ${e.seed} · ${(e.started || '').slice(0, 16)}`;
+  const expShort = e => `N=${e.steps}, T=${e.temperature}, ${updateOf(e) === 'law' ? '' : updateOf(e) + ' update, '}${e.num_problems} problems, ${e.checkpoint_step || ''} (${(e.started || '').slice(5, 16)})`;
 
   // ======================================================================= 2. state
   const state = {
@@ -578,7 +582,7 @@
         h('td', null, e.task_label),
         h('td', null, h('span', {class: 'ell', title: e.setting || ''}, e.model || '–')),
         h('td', null, h('span', {class: 'ell', title: e.checkpoint || ''}, e.checkpoint_step || '–')),
-        h('td', {class: 'num'}, e.steps), h('td', {class: 'num'}, e.temperature), h('td', {class: 'num'}, e.num_problems),
+        h('td', {class: 'num'}, e.steps), h('td', {class: 'num'}, e.temperature), h('td', null, updateOf(e)), h('td', {class: 'num'}, e.num_problems),
         h('td', {class: 'num'}, e.slots), h('td', {class: 'num'}, e.seed ?? '–'),
         h('td', {class: 'num'}, e.accuracy_final != null ? pct(e.accuracy_final) : '–'),
         h('td', {class: 'num'}, e.paper_accuracy != null ? `${e.paper_accuracy}%` : '–'),
@@ -589,10 +593,10 @@
       tbody.append(tr);
       els.expRows.push(tr);
     }
-    const head = ['Task', 'Model', 'Checkpoint', 'Steps N', 'T', 'Problems', 'Slots', 'Seed', 'Final accuracy', 'Paper', 'Recorded', 'Data'];
+    const head = ['Task', 'Model', 'Checkpoint', 'Steps N', 'T', 'Update', 'Problems', 'Slots', 'Seed', 'Final accuracy', 'Paper', 'Recorded', 'Data'];
     els.expDetails = h('div');
     expPanel.append(h('div', {class: 'panel-body'},
-      h('div', {class: 'exp-table-wrap'}, h('table', {class: 'data'}, h('thead', null, h('tr', null, head.map((c, k) => h('th', {class: k >= 3 && k <= 9 ? 'num' : null}, c)))), tbody)),
+      h('div', {class: 'exp-table-wrap'}, h('table', {class: 'data'}, h('thead', null, h('tr', null, head.map((c, k) => h('th', {class: k >= 3 && k <= 10 && c !== 'Update' ? 'num' : null}, c)))), tbody)),
       h('details', {class: 'gt'}, h('summary', null, 'Details of the selected experiment'), els.expDetails)));
 
     // --- groups and cards
@@ -704,6 +708,7 @@
     row('Checkpoint', `${m.checkpoint}${m.ema ? ' (EMA weights)' : ''}${src && src.repo ? ` · Hugging Face ${src.repo}${src.revision ? ' @ ' + src.revision.slice(0, 7) : ''}` : ''}`);
     row('Lab script', m.lab_script);
     row('Sampling', `N = ${S.N} steps, T = ${m.temperature}, seed ${m.seed}, batch ${m.batch_size}, final decoder ${m.decoder_final}`);
+    row('State update', `${m.state_update || 'law'}: ${m.state_update_formula || "c_s = p_hat E, the lab's LAW sampler"}`);
     row('Problems', `${S.P} (${taskInfo(S).dataset} indices ${S.problems.dataset_index[0]}–${S.problems.dataset_index[S.P - 1]})`);
     row('Sequence', `context ${m.context_length} tokens, up to ${S.J} generated slots, |V| = ${m.vocab_size}; top-${m.topk} tokens recorded, ${S.dims.topk || 0} kept here`);
     row('Recorded', `${m.started} → ${m.finished} (${m.duration_s} s; GPU stage ${m.gpu_stage_s} s, ${m.mean_sampler_step_s} s per step, peak ${m.peak_gpu_gib} GiB)`);
@@ -770,7 +775,7 @@
 
   // ---------------------------------------------------------------- overview
   function renderKpis(card, {S, entry: e}) {
-    card.sub(`${e.task_label} · ${e.model} @ ${e.checkpoint_step} · $N = ${S.N}$ steps · $T = ${S.meta.temperature}$ · ${S.P} problems · seed ${S.meta.seed}`);
+    card.sub(`${e.task_label} · ${e.model} @ ${e.checkpoint_step} · $N = ${S.N}$ steps · $T = ${S.meta.temperature}$${updateTag(e)} · ${S.P} problems · seed ${S.meta.seed}`);
     const tiles = h('div', {class: 'tiles'});
     const add = (label, value, sub) => tiles.append(h('div', {class: 'tile'}, rich(h('div', {class: 'tile-label'}), label),
       h('div', {class: 'tile-value'}, value), rich(h('div', {class: 'tile-sub'}), sub)));
@@ -785,7 +790,7 @@
         if (d.stable[i]) stable.push(d.stable[i]);
       }
       add('Final accuracy', pct(fin / P), `${fin} of ${P} problems, final ${dsym(state.decoder)} decode.` +
-        (S.paper_accuracy != null ? ` Paper: ${S.paper_accuracy}% on ${taskInfo(S).paper_scope}.` : ''));
+        (S.paper_accuracy != null ? ` Paper${updateOf(e) === 'law' ? '' : " (the lab's LAW update)"}: ${S.paper_accuracy}% on ${taskInfo(S).paper_scope}.` : ''));
       add('Correct at some step', pct(ever / P), `${ever} of ${P}: what an oracle that stops at the right step would score`);
       if (stable.length) add('Correct from step (median)', `s = ${median(stable)}`, `the first step from which every decode is correct, over the ${stable.length} problems that end correct (range ${minOf(stable)}–${maxOf(stable)})`);
       add('Problems that oscillate', String(osc), `correctness changes more than once over the ${N} steps`);
@@ -797,7 +802,7 @@
     card.body.append(tiles);
   }
 
-  function renderAccuracy(card, {S}) {
+  function renderAccuracy(card, {S, entry: e}) {
     const T = C.theme(), N = S.N, P = S.P, xs = S.steps;
     card.sub(`Share of the ${P} problems whose decode of $p_s$ is correct if sampling stops after step $s$ (${taskInfo(S).scoring}). Click a step to show its ${isSudoku(S) ? 'grid' : 'text'} in the problem explorer.`);
     // Lines often coincide (no oscillation). Lower layers are drawn wider, so a coinciding
@@ -810,7 +815,7 @@
     const lg = series.slice(1).concat(series[0]).map(s => ({label: s.key === 'oracle' ? `${dsym(state.decoder)} correct at some step $\\le s$` : `${dsym(s.key)} decode`, rich: true, color: s.color, kind: 'line'}));
     const hl = [];
     if (S.paper_accuracy != null) {
-      lg.push({label: `paper, ${taskInfo(S).paper_scope} (${S.paper_accuracy}%)`, color: T.ink2, kind: 'thin'});
+      lg.push({label: `paper${updateOf(e) === 'law' ? '' : ", the lab's LAW update"}, ${taskInfo(S).paper_scope} (${S.paper_accuracy}%)`, color: T.ink2, kind: 'thin'});
       hl.push({y: S.paper_accuracy / 100, label: `paper ${S.paper_accuracy}%`});
     }
     C.lineChart(card.body, {

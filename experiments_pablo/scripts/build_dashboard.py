@@ -651,6 +651,7 @@ def build_experiment(d, rel, out_root, args):
     'checkpoint_dir': Path(ckpt).parent.name if ckpt else None,
     'steps': S, 'temperature': meta.get('temperature'), 'num_problems': P, 'slots': J,
     'seed': meta.get('seed'), 'batch_size': meta.get('batch_size'),
+    'state_update': meta.get('state_update', 'law'),  # recordings before 2026-11-16 18:50: law
     'accuracy_final': meta.get('accuracy_final'), 'paper_accuracy': paper_accuracy(meta),
     'started': meta.get('started'), 'metrics': metric_keys, 'decoders': decoders,
     'streams': list(streams), 'has': has,

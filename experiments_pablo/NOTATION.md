@@ -1,12 +1,12 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) were added on 2026-11-16 against the same versions.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update (§3) were added on 2026-11-16 against the same versions.
 
 ## Index
 
 1. [How to use this file](#1-how-to-use-this-file)
 2. [Symbols: Pablo, paper, code](#2-symbols-pablo-paper-code)
-3. [LAW sampling, step by step](#3-law-sampling-step-by-step)
+3. [LAW sampling, step by step](#3-law-sampling-step-by-step), and [variants of the state update](#variants-of-the-state-update) (`flow`)
 4. [Check of the diagram `related_work/Diffusion_Loopholing_LAW.html`](#4-check-of-the-diagram)
 5. [Trajectory metrics (what `raw_data/` holds)](#5-trajectory-metrics)
 6. [What the recorder stores, and why not the full $\hat p$](#6-what-the-recorder-stores-and-why-not-the-full-p)
@@ -77,6 +77,29 @@ $$
    - The recorder computes its metrics in float64 from exactly these bf16 tempered logits.
 
 Training, for reference (not part of sampling): this checkpoint is Duo fine-tuned with LAW for 50k steps at batch 512. Each update draws $M = 2$ passes with probability $0.9$, otherwise $M = 1$. The first pass sees corrupted tokens $z_t E$, and the second sees $\mathrm{sg}[\Phi^{\mathrm{E.E.}}_\theta(f_\theta(z_tE, t); T)]$ at time $t - \delta$, with $\delta = 1/512$. The NELBO loss is applied to the last pass only. The state's temperature is drawn at random with $\rho = 3$ (eq. 12). Training also covers the padding (`data.train_on_pad=True`), so the model is trained to predict the whole canvas after the prompt: the program, one EOS, then `[PAD]`.
+
+### Variants of the state update
+
+Step 4 moves the state all the way to the expected embedding of the prediction. The recorder can replace that step (`record_trajectories.py --state-update`, AGENT_DOCUMENTATION.md §4.6). It swaps the carry between two steps of the lab's sampler and leaves the sampler itself unmodified:
+
+| `--state-update` | Step 4 becomes | Origin |
+|---|---|---|
+| `law` (default) | $c_{n-1} = \hat p_n E$ | the lab's sampler (Algorithm 1) |
+| `flow` | $c_{n-1} = \dfrac{t_{n-1}}{t_n}\,c_n + \Big(1 - \dfrac{t_{n-1}}{t_n}\Big)\,\hat p_n E$ | Pablo, 2026-11-16 |
+
+**`flow`** in Pablo's words: with $t = t_n$ the time of the current pass, $s = t - 1/N$ the next one's, $c_t = c_n$ its input and $\hat c_0 = \hat p_n E$ the predicted clean embedding, feed the next pass
+
+$$c_s = \frac st\,c_t + \Big(1 - \frac st\Big)\,\hat c_0 .$$
+
+- This is an Euler step from $t$ to $s$ of a flow-matching sampler with $x_0$-prediction, on the straight path from the noise ($t = 1$) to the clean embedding ($t = 0$): the velocity estimate is $(c_t - \hat c_0)/t$, and $c_s = c_t - (t - s)\,(c_t - \hat c_0)/t$.
+- With $t_n = n/N$, $s/t = (n-1)/n$: each step moves the state $1/n$ of the way to $\hat p_n E$. The code takes $t$ and $s$ from the sampler's own grid ($t_n = 1 - (N-n)(1-10^{-5})/N$), the times the model is conditioned on, which moves $s/t$ off $(n-1)/n$ by at most 0.13% (at $N = 256$). `meta.json` stores every ratio (`state_update_ratio`).
+- The first update starts from $c_N = E(z)$, the embeddings of the random tokens, so the noise fades out over the whole run instead of being replaced after the first pass. The last pass is decoded from $\hat p_1$ as before (its $s = 0$ would give $c_0 = \hat c_0$). Prompt slots keep their clean embeddings.
+- **The state is still an expected embedding.** $E$ is linear and `embed_norm` is off, so $c_n = q_n E$ with $q_N = \delta_z$ (one-hot on the random tokens) and $q_{n-1} = \tfrac{n-1}{n}\,q_n + \tfrac1n\,\hat p_n$. Unrolled, on the exact grid:
+
+  $$c_n = \frac nN\,E(z) + \sum_{m=n+1}^{N} \frac{n}{m(m-1)}\,\hat p_m E ,$$
+
+  a mixture of the initial noise (weight $n/N$) and every past prediction, weighted towards the recent ones ($\tfrac1{n+1}$ for $\hat p_{n+1}$). The last pass still sees $1/N$ of $E(z)$, and half of its input is $\hat p_2 E$.
+- LAW never sees such inputs in training: its second pass gets $\hat p E$ of the first pass, with no noise mixed in.
 
 ## 4. Check of the diagram
 
