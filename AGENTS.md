@@ -23,28 +23,32 @@ The papers in `related_work/` study this question for discrete diffusion languag
 
 | Path | What | Editable |
 |---|---|---|
-| `hf/law/` | Submodule of https://huggingface.co/nadjushenka12/law: the lab's checkpoints and per-run READMEs | No (read-only) |
+| `hf/law/` | Submodule of https://huggingface.co/nadjushenka12/law: the lab's OWT and TinyGSM checkpoints and per-run READMEs | No (read-only) |
+| `hf/LAW-cs433/` | Submodule of https://huggingface.co/aerdna/LAW-cs433: the lab's hard-Sudoku checkpoints (3 training seeds) and their configs | No (read-only) |
 | `github/law/` | Submodule of https://github.com/ilievanadezhda/law: the lab's training, sampling and evaluation code | No (read-only) |
-| `checkpoints/` | Real checkpoints downloaded on demand, mirroring the `hf/law/` layout (gitignored) | Local only |
-| `scripts/lab.sh` | Helper: `init`, `update`, `download` | Yes |
+| `checkpoints/` | Real checkpoints downloaded on demand, mirroring the `hf/law/` layout; other lab repos under `checkpoints/<name>/` (gitignored) | Local only |
+| `scripts/lab.sh` | Helper: `init`, `update`, `add`, `download` | Yes |
 | `related_work/` | PDFs of related-work papers, kept for reference (named by arXiv ID / ACL Anthology ID) and some auxiliary diagrams | Yes |
 | everything else | Our own work | Yes |
 
 ## Rules
 
-- **The lab folders are read-only.** Never edit, commit or push inside `hf/law/` or `github/law/`. Their push URLs are disabled, and nobody else can see commits made there. To change lab code, copy it into our own folders and edit the copy.
+- **The lab folders are read-only.** Never edit, commit or push inside `hf/*/` or `github/law/`. Their push URLs are disabled, and nobody else can see commits made there. To change lab code, copy it into our own folders and edit the copy.
 - Our repo only records which commit of each lab repo is used. Bump a version only with `scripts/lab.sh update`, then commit the bump on its own.
-- **The `.ckpt` files in `hf/law/` are Git LFS pointers** (tiny text stubs), not weights. The real files are about 2.5 GB each, about 249 GB in total. Download only the ones needed with `scripts/lab.sh download <path>`; they land at `checkpoints/<same path>`. Load weights from `checkpoints/`.
+- **The lab publishes checkpoints in more than one Hugging Face repo.** Each is a submodule `hf/<name>`; `scripts/lab.sh` reads the list from `.gitmodules`. Add a new one with `scripts/lab.sh add <owner>/<name>` and commit `.gitmodules` and `hf/<name>` on their own.
+- **The `.ckpt` files in `hf/*/` are Git LFS pointers** (tiny text stubs), not weights. In `hf/law/` the real files are about 2.5 GB each, about 249 GB in total. Download only the ones needed with `scripts/lab.sh download <path>`, or `scripts/lab.sh download --repo <name> <path>` for `hf/<name>`; they land at `checkpoints/<same path>` (`checkpoints/<name>/<same path>` for repos other than `hf/law`). Load weights from `checkpoints/`.
 - **The lab's scripts write inside `github/law/` by default.** Always override their paths with absolute paths into our repo: `CKPT_PATH=$PWD/checkpoints/...`, `OUTPUT_DIR=$PWD/...` and `CACHE_DIR=$PWD/data_cache`.
 - Never commit checkpoints or other large binaries. GitHub rejects files over 100 MB, and `.gitignore` blocks `*.ckpt`, `*.pt`, `*.pth`, `*.safetensors`, `checkpoints/` and `data_cache/`.
-- Clone with plain `git clone`, then run `scripts/lab.sh init`. If git-lfs is installed later, re-run `init`, which stops git-lfs from auto-downloading all 249 GB into `hf/law/`.
+- Clone with plain `git clone`, then run `scripts/lab.sh init`. If git-lfs is installed later, re-run `init`, which stops git-lfs from auto-downloading all the checkpoints into `hf/`.
 
 ## Commands
 
 ```bash
 scripts/lab.sh init                                      # first time, after cloning
 scripts/lab.sh update                                    # pull the lab's updates and show what changed
+scripts/lab.sh add <owner>/<name>                        # a new lab Hugging Face repo -> submodule hf/<name>
 scripts/lab.sh download owt/baselines/ar-400000.ckpt     # needs: pip install -U huggingface_hub
+scripts/lab.sh download --repo LAW-cs433 seed1/81-15385.ckpt   # a file of hf/LAW-cs433 -> checkpoints/LAW-cs433/
 
 # Run a lab script against our folders:
 CKPT_PATH=$PWD/checkpoints/owt/baselines/ar-400000.ckpt \

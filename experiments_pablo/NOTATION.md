@@ -1,6 +1,6 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) were added on 2026-11-16 against the same versions.
 
 ## Index
 
@@ -20,6 +20,8 @@ This file is the shared vocabulary for writing about LAW. It covers Pablo's nota
 ## 2. Symbols: Pablo, paper, code
 
 The sequence has $L = 512$ slots: the prompt fills slots $\ell < P$, and the model generates slots $\ell \ge P$. $V$ is the vocabulary, with $|V| = 49153$ (SmolLM's 49152 tokens plus the `[PAD]` token the lab adds; EOS is id 0, `[PAD]` is id 49152). The embedding dimension is $d = 768$. $N$ is the number of sampling steps (= NFE), and $n = N, \dots, 1$ counts them down.
+
+**Sudoku** (hard puzzles, `tiny-loop` backbone: 8 DiT blocks, $d = 512$) has $L = 180$ and $|V| = 12$: token 0 is an empty cell, 1–9 are digits, 10 is the row separator and 11 is BOS. The prompt $[\mathrm{BOS}]\,Z\,[\mathrm{BOS}]$ fills $\ell < P = 91$, where $Z$ is the puzzle written as 9 rows of 9 cells with a separator between consecutive rows (89 tokens). The 89 generated slots hold the solution in the same layout: generated slot $10r + c$ is cell $(r, c)$, with $r, c = 0, \dots, 8$, and slot $10r + 9$ ($r < 8$) is a separator. Everything else in this file applies unchanged.
 
 | Pablo | Meaning | Paper (§2–3, Algo. 1) | Code (`github/law/`) |
 |---|---|---|---|
@@ -63,7 +65,7 @@ $$
 3. **Counting.** There are $N$ passes ($N$ NFE), $N - 1$ state updates and $N$ predictions $\hat p_N, \dots, \hat p_1$; only the last one is decoded. The recorder numbers passes $s = 1, \dots, N$ in sampling order, so $s = N - n + 1$, and pass $s$ runs at $t_{N-s+1} \approx 1 - (s-1)/N$.
 4. **One temperature.** The same $T$ is used for the state (step 4) and the decode (step 7): "the state map and the decoder share the temperature $T$" (Algo. 1). The sampler sets `carry_temperature = temperature = T`.
 5. **Prompt slots** (step 5). `_project_prefix_embedding` overwrites them inside the state map with $E(z^\ell)$. After decoding, `_project_prefix` puts the prompt tokens back. Their predictions are computed but never used.
-6. **Decoder.** GSM8K uses $\eta_{\mathrm{raw}}$ (sampling; `noise_removal=ancestral`), as in the paper. The code samples with the Gumbel-max trick on bf16 probabilities.
+6. **Decoder.** GSM8K and Sudoku use $\eta_{\mathrm{raw}}$ (sampling; `noise_removal=ancestral`), as in the paper. The code samples with the Gumbel-max trick on bf16 probabilities.
 7. **Settings of this checkpoint that change the formulas:**
    - `model.embed_norm=false`, so $c = \hat p E$ exactly. With `embed_norm=true`, `_build_carry` would also project $c$ onto a sphere.
    - `model.mode_embedding=False` (the paper uses a mode embedding only on OWT). Otherwise $f_\theta$ would also receive a "first pass vs. looped" flag.
@@ -151,11 +153,32 @@ They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n =
 
    $$d_{\mathrm{TV}}(p_s, p_{s-1}) = \frac12 \sum_{v \in V} \big\lvert p_s(v) - p_{s-1}(v) \big\rvert \in [0, 1].$$
 
-**Precision.** Everything is computed in float64 from the bf16 tempered logits $g(h)/T$ that the sampler actually used (§3, item 8). Arrays are stored in float32, so values below about $10^{-38}$ lose precision. The implementation was checked against SciPy float64 references: JS to a relative error of $2\cdot 10^{-5}$ for values down to $10^{-12}$, TV to $10^{-15}$, and entropy exactly.
+7. **Sudoku: scores of the decoded grid** (one value per problem, pass and decoder; Sudoku recordings only). Let $y_s$ be the decoded solution slots at pass $s$ (sampled or argmax, as in item 1), $Y_s(r, c) = y_s^{10r+c}$ the decoded grid, $X$ the puzzle's unique solution and $Z$ the puzzle, with $Z(r, c) = 0$ for a blank cell.
+   - **Correctness** $a_s = \mathbb 1[\,y_s^\ell = x^\ell \text{ for all 89 slots}\,]$, the exact match that `main._sudoku_eval` scores.
+   - **Wrong cells** $w_s = \#\{(r, c) : Y_s(r, c) \ne X(r, c)\} \in [0, 81]$. It needs the solution.
+   - **Violations**, which need only the puzzle, so a sampler could check them while it runs:
+
+     $$v_s = \sum_{u \in \mathcal U} \Big(9 - \big\lvert \{Y_s(r, c) : (r, c) \in u\} \cap \{1, \dots, 9\} \big\rvert\Big) + \#\{(r, c) : Z(r, c) \ne 0,\ Y_s(r, c) \ne Z(r, c)\} + \#\{\text{separator slots } \ell : y_s^\ell \ne 10\},$$
+
+     where $\mathcal U$ is the set of the 27 rows, columns and $3 \times 3$ boxes. The first sum counts the digits missing from each unit. $v_s = 0$ exactly when $Y_s$ is a complete, valid grid that keeps every clue, and since the solution is unique, exactly when $a_s = 1$. The recorder checks this identity at every step and decoder (`violations_correct_inconsistencies` in `meta.json`).
+
+**Precision.** Everything is computed in float64 from the bf16 tempered logits $g(h)/T$ that the sampler actually used (§3, item 8). Arrays are stored in float32, so values below about $10^{-38}$ lose precision and values below $1.4\cdot 10^{-45}$ become 0. Entropy was checked exactly against SciPy.
+
+JS and TV need care because $p_s^\ell$ is close to one-hot. Once the mass off the top token $a$ falls below about $10^{-16}$, $p_s(a)$ and $p_{s-1}(a)$ both round to 1.0 in float64. The naive $\tfrac12\sum_v \lvert p_s(v) - p_{s-1}(v)\rvert$ then loses the top token's term and is up to 2× too low. The naive JS gets an absolute noise floor of about $10^{-17}$. Most nonzero values here are far below $10^{-16}$, so the recorder (since 2026-11-16) uses a stable form. With $\tau = \sum_{v \ne a} p(v)$, $a = \arg\max_v p_s(v)$, $m = \tfrac12(p_s + p_{s-1})$ and $d = \frac{p_s - p_{s-1}}{p_s + p_{s-1}} = \tanh\frac{\log p_s - \log p_{s-1}}{2}$:
+
+$$d_{\mathrm{TV}} = \tfrac12 \Big( \sum_{v \ne a} \lvert p_s(v) - p_{s-1}(v) \rvert + \Big\lvert \sum_{v \ne a} \big(p_{s-1}(v) - p_s(v)\big) \Big\rvert \Big), \qquad \mathrm{JS} = \tfrac12 \sum_v m(v)\, f\big(d(v)\big),$$
+
+with $f(d) = (1+d)\log(1+d) + (1-d)\log(1-d)$, evaluated by its series $d^2 + d^4/6 + d^6/15 + d^8/28$ for $\lvert d\rvert < 10^{-2}$. At the top token, $m(a)$ and $d(a)$ come from the $\tau$'s by the identity $p_s(a) - p_{s-1}(a) = \tau_{s-1} - \tau_s$. Against a 600-digit mpmath reference, the worst relative error of both is $10^{-13}$, from near-uniform to saturated distributions, top-token switches and $p(v) = 0$ exactly; the naive forms were off by up to 50% (TV). The two existing recordings were rerun with this code. Every other array and every scored decode came out identical, and only `js_prev` and `tv_prev` were replaced: the median nonzero TV doubled, and values above $10^{-6}$ did not change. The only pairs left outside the bounds $\tfrac12 d_{\mathrm{TV}}^2 \le \mathrm{JS} \le \log 2 \cdot d_{\mathrm{TV}}$ are at the float32 floor of $10^{-45}$.
+
+**Why JS and TV look alike.** Per token, with $m$ and $d$ as above, the TV term is $m\lvert d\rvert$ and the JS term is $\tfrac12 m f(d)$. So
+
+$$\mathrm{JS}(p_s, p_{s-1}) = \sum_v \underbrace{m(v)\lvert d(v)\rvert}_{\text{TV term}} \, \varphi\big(\lvert d(v)\rvert\big), \qquad \varphi(x) = \frac{f(x)}{2x} \in [0, \log 2],$$
+
+which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV reweighted by a factor that depends only on the *relative* change $\lvert d\rvert$ of the tokens carrying the change, not on their size. In LAW at $T = 0.1$–$0.3$, the mass that moves between steps sits on tail tokens whose probabilities change by large factors, because a logit change is divided by $T$: $\lvert d\rvert$ is close to 1. Then JS/TV stays within about one decade below $\log 2$, while TV spans 45 decades: $\log_{10}(\mathrm{JS}/d_{\mathrm{TV}})$ has a median of −0.56 and a 1–99% range of [−1.2, −0.2] at $T = 0.1$, and −1.2 with [−1.5, −0.5] at $T = 0.3$. The rank correlation is 0.9998 and 0.998. On a log axis the two plots look identical. This is not a bug: for stopping, they carry the same information on these runs. They would differ (JS ≈ TV²) only where probabilities change by small relative amounts, $\lvert d\rvert \ll 1$.
 
 **Exact zeros are real.** Between consecutive steps, JS and TV are exactly 0 for 86% of (slot, step) pairs. In those cases the bf16 tempered logits are bit-identical: the rounding in §3, item 8 hides changes of less than about 0.05 in $g(h)$. On a log scale, plot these zeros separately rather than dropping them.
 
-**Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode.
+**Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode. For Sudoku, restrict to the **blank cells** ($Z(r, c) = 0$, 51 per hard puzzle): the 30 clue cells and the 8 separators are copied from the prompt.
 
 **Plots.** The dashboard in `experiments_pablo/dashboard/` (AGENT_DOCUMENTATION.md §5.3) plots all of these, per experiment and across experiments:
 
@@ -164,7 +187,7 @@ They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n =
 - the per-step distribution of every metric, and one trajectory per problem;
 - step × slot maps of every metric for one problem, the decoded text at any step, and one slot in detail.
 
-It computes two of the quantities above from the stored arrays: the log-gap and the settling step. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above.
+It computes two of the quantities above from the stored arrays: the log-gap and the settling step. The settling step, the token changes and the content/tail split are computed for the decoded tokens $y_s$ of the decoder chosen on the page ($\eta_{\mathrm{raw}}$ by default, or argmax), so they agree with that decoder's correctness. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above; for Sudoku, the **blank cells** (regions: blank cells, clue cells, all).
 
 ## 6. What the recorder stores, and why not the full $\hat p$
 
@@ -183,5 +206,7 @@ The first run had 16 problems at 32 steps: 7112 generated slots (prompts are 29�
 2. Rerunning is cheap and exact. The 16 problems at 32 steps take about 75 s. The trajectory is reproducible: the recorder's final responses were identical, 16 out of 16, to the lab's own evaluation with the same seed and batch size. A new metric means adding it to the recorder and rerunning, not keeping 22 GB on disk in case.
 3. It scales to the full test set and to more steps. The full vectors don't.
 4. The top-16 tokens keep part of the flexibility the full vectors would give, for example runner-up tokens and approximate distances between any two steps.
+
+**Sudoku is the exception.** With $\lvert V\rvert = 12$, the top-K arrays ($K = 12$) are the full $\hat p$ of every slot and step, sorted: 3 MB for 16 puzzles at 100 steps. Any other function of $\hat p$ can be computed from `topk.npz` without rerunning.
 
 If the full $\hat p$ of a few problems is ever needed, it costs about 1.4 GB per problem at 32 steps. A dump option could be added to the recorder.

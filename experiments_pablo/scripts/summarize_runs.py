@@ -1,4 +1,4 @@
-"""Print a Markdown table of finished evaluation runs (GSM8K results.json + run_info.txt).
+"""Print a Markdown table of finished evaluation runs (results.json + run_info.txt under runs/<model>/).
 
     experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py            # all runs
     experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <run dir>  # some runs

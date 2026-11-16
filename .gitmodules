@@ -6,3 +6,7 @@
 	path = github/law
 	url = https://github.com/ilievanadezhda/law
 	branch = main
+[submodule "hf/LAW-cs433"]
+	path = hf/LAW-cs433
+	url = https://huggingface.co/aerdna/LAW-cs433
+	branch = main

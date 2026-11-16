@@ -22,11 +22,17 @@ page inflates them with DecompressionStream.
 What it derives from the raw arrays (definitions in NOTATION.md §5)
   - log_gap = top1_logp - top2_logp, the margin in log space (the margin saturates at
     low T);
-  - the settling step of every slot, from top1_id;
-  - slot regions: 'content' = slots before the first EOS or [PAD] of the final decode,
-    'tail' = from there on, 'all' = every generated slot;
-  - per step and region: mean, quantiles and a histogram of every metric; per problem,
-    step and region: mean, min and max over slots; the same for top-1 changes.
+  - per decoder (DECODERS: eta_raw = sample_id, eta_max = top1_id), from its own tokens:
+    the settling step of every slot; the slot regions 'content' = slots before the first
+    EOS or [PAD] of that decoder's final decode, 'tail' = from there on, 'all' = every
+    generated slot; and the token changes between steps. Every plot of the page follows
+    one decoder (eta_raw by default), so correctness, tokens and regions always agree;
+  - for Sudoku (meta task 'sudoku'), the regions come from the puzzle instead, the same for
+    both decoders: 'blank' = cells empty in the puzzle, 'clue' = cells given in it, 'all' =
+    the 81 cells and 8 row separators. Each problem file also carries the puzzle and the
+    solution for the grid view, and the summary the per-step wrong cells and violations;
+  - per decoder, step and region: mean, quantiles and a histogram of every metric; per
+    problem, step and region: mean, min and max over slots.
 
 Adding data
   A new float array of shape (problems, steps, slots) in metrics.npz is picked up
@@ -56,15 +62,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
 RAW = HERE / 'raw_data'
 OUT = HERE / 'dashboard' / 'data'
-BUILD_VERSION = 1  # bump when the output format changes: every experiment is rebuilt
+BUILD_VERSION = 3  # bump when the output format changes: every experiment is rebuilt
 
 # Tokenizers come from our own HF cache, never from the network (AGENTS.md).
 os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
 os.environ.setdefault('HF_HUB_OFFLINE', '1')
 os.environ.setdefault('TRANSFORMERS_VERBOSITY', 'error')
 sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
+sys.path.insert(0, str(HERE / 'scripts'))
 
 import numpy as np  # noqa: E402
+
+import registry  # noqa: E402  (models.toml: the models and the paper's numbers)
 
 # Display metadata of the slot metrics: float arrays of shape (problems, steps, slots).
 #   label, tex   name and LaTeX symbol of the plotted quantity (NOTATION.md §5)
@@ -79,8 +88,8 @@ METRICS = {
     'label': 'Margin', 'tex': r'm_s^\ell',
     'tex_def': r'm_s^\ell = p_s^\ell(v^{(1)}) - p_s^\ell(v^{(2)})',
     'unit': '', 'scale': 'linear', 'range': [0.0, 1.0], 'default': True, 'order': 10,
-    'note': 'Saturates at exactly 1 for most slots at T = 0.1; the log-gap keeps the '
-            'information (NOTATION.md §5, item 3).'},
+    'note': 'Saturates at exactly 1 when p_s is nearly one-hot (most slots at low T); the '
+            'log-gap keeps the information (NOTATION.md §5, item 3).'},
   'log_gap': {
     'label': 'Log-gap', 'tex': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)})',
     'tex_def': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)}) = \big(g^{(1)} - g^{(2)}\big)/T',
@@ -113,31 +122,48 @@ METRICS = {
     'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51},
 }
 
-# Per-step decoders, from the correct_<name> arrays (NOTATION.md §5, item 1).
+# Per-step decoders (NOTATION.md §5, item 1): correctness from correct_<name>, decoded
+# tokens from the `tokens` array. The first one in `order` is the page's default.
 DECODERS = {
   'sample': {'label': 'η_raw (sampled)', 'tex': r'\eta_{\mathrm{raw}}', 'order': 0,
+             'tokens': 'sample_id',
              'desc': 'tokens sampled from p_s; at s = N, the run\'s own decode'},
   'argmax': {'label': 'η_max (argmax)', 'tex': r'\eta_{\max}', 'order': 1,
-             'desc': 'top-1 token of every slot'},
+             'tokens': 'top1_id', 'desc': 'top-1 token of every slot'},
 }
+TOKEN_NAMES = {'top1_id': 'top1', 'top2_id': 'top2', 'sample_id': 'sample'}  # in p<i>.js
 
-TASKS = {'gsm8k': 'GSM8K'}
+TASKS = {'gsm8k': 'GSM8K', 'sudoku': 'Sudoku'}
 
-# GSM8K accuracy (%) the paper reports on the full test set (RESEARCH_PLAN.md §8), by
-# checkpoint (path under checkpoints/), temperature and NFE.
-_FT = 'tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512'
-_SCRATCH = ('tinygsm/pretrain/law/02_temperature_x_mode_embedding/'
-            'tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt')
-PAPER_ACCURACY = {
-  (f'{_FT}/2-50000.ckpt', 1.0): {8: 8.1, 16: 21.4, 32: 33.6, 64: 39.9, 1024: 48.1},
-  (f'{_FT}/2-50000.ckpt', 0.1): {8: 34.2, 16: 43.1, 32: 46.6, 64: 50.7, 1024: 54.0},
-  (f'{_FT}/0-15000.ckpt', 1.0): {8: 30.3, 16: 50.1, 32: 56.2, 64: 57.4, 1024: 58.7},
-  (f'{_FT}/0-15000.ckpt', 0.1): {8: 29.6, 16: 39.2, 32: 44.7, 64: 47.4, 1024: 53.1},
-  (_SCRATCH, 1.0): {8: 4.3, 16: 12.7, 32: 21.4, 64: 27.2, 1024: 42.2},
-  (_SCRATCH, 0.1): {8: 26.4, 16: 35.4, 32: 40.8, 64: 44.0, 1024: 48.8},
+# Slot regions: which slots the experiment-level plots aggregate. GSM8K splits the
+# program from its EOS/[PAD] tail per decoder; Sudoku splits cells by the puzzle.
+REGION_SPECS = {
+  'content': {'label': 'Content slots', 'short': 'content slots',
+              'desc': 'the slots before the first EOS of the final decode, i.e. the program'},
+  'tail': {'label': 'Tail slots', 'short': 'tail slots',
+           'desc': 'the final EOS and the [PAD] slots after it'},
+  'blank': {'label': 'Blank cells', 'short': 'blank cells',
+            'desc': 'the cells left empty in the puzzle: the ones the model has to solve'},
+  'clue': {'label': 'Clue cells', 'short': 'clue cells',
+           'desc': 'the cells given in the puzzle, which the solution repeats'},
+  'all': {'label': 'All generated slots', 'short': 'generated slots', 'desc': 'every generated slot'},
 }
+TASK_REGIONS = {'gsm8k': ('content', 'tail', 'all'), 'sudoku': ('blank', 'clue', 'all')}
+# Per task: what "correct" means, and what the paper's number is computed on.
+TASK_INFO = {
+  'gsm8k': {'scoring': "scored with the lab's sandbox", 'paper_scope': 'the full test set',
+            'dataset': 'GSM8K test'},
+  'sudoku': {'scoring': 'exact match with the unique solution', 'paper_scope': 'the 2,000 validation puzzles',
+             'dataset': 'Sudoku validation'},
+}
+# Sudoku tokens (github/law/dataloader.py, SudokuTokenizer); slot 10 r + c is cell (r, c).
+SUDOKU_VOCAB = {0: '_', **{d: str(d) for d in range(1, 10)}, 10: '|', 11: '⟨bos⟩'}
+SUDOKU_SEP_ID = 10
 
-REGIONS = ('content', 'tail', 'all')
+# The paper's numbers come from the model registry (experiments_pablo/models.toml, scripts/registry.py):
+# a recording's model is its meta 'model', or the model whose checkpoint it used.
+
+REGIONS = ('content', 'tail', 'all')  # GSM8K's; TASK_REGIONS has every task's
 QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
 QUANTILE_KEYS = ('q05', 'q25', 'q50', 'q75', 'q95')
 INPUT_FILES = ('meta.json', 'metrics.npz', 'topk.npz', 'decodes.jsonl', 'problems.jsonl',
@@ -234,8 +260,10 @@ def checkpoint_key(meta):
 
 
 def paper_accuracy(meta):
-  table = PAPER_ACCURACY.get((checkpoint_key(meta), float(meta.get('temperature', -1))), {})
-  return table.get(int(meta.get('steps', -1)))
+  model = registry.find(meta)
+  if model is None or meta.get('temperature') is None or meta.get('steps') is None:
+    return None
+  return model.paper_accuracy(meta['temperature'], meta['steps'])
 
 
 def task_of(meta):
@@ -257,19 +285,23 @@ def input_stamp(d, args):
     if p.is_file():
       st = p.stat()
       files[name] = [st.st_size, st.st_mtime_ns]
-  registry = json.dumps([METRICS, DECODERS, TASKS, {str(k): v for k, v in PAPER_ACCURACY.items()}],
-                        sort_keys=True)
+  specs = json.dumps([METRICS, DECODERS, TASKS, REGION_SPECS, TASK_REGIONS, TASK_INFO,
+                      registry.REGISTRY.read_text()], sort_keys=True)
   return {'build_version': BUILD_VERSION, 'topk': args.topk, 'files': files,
-          'registry': hashlib.sha1(registry.encode()).hexdigest()[:12]}
+          'registry': hashlib.sha1(specs.encode()).hexdigest()[:12]}
 
 
 class Vocab:
-  """Token id -> display string (one decode per token), with names for EOS and [PAD]."""
+  """Token id -> display string (one decode per token), with names for EOS and [PAD].
+  `fixed` maps every id of a small vocabulary instead (Sudoku: no HF tokenizer)."""
 
   _tokenizers = {}
 
-  def __init__(self, name, specials):
+  def __init__(self, name, specials, fixed=None):
     self.specials, self.cache = specials, {}
+    if fixed is not None:
+      self.specials, self.tok, self.ok = {**fixed, **specials}, None, True
+      return
     if name not in Vocab._tokenizers:
       try:
         from transformers import AutoTokenizer
@@ -299,6 +331,14 @@ def read_jsonl(path):
     return []
   with open(path, encoding='utf-8') as f:
     return [json.loads(line) for line in f if line.strip()]
+
+
+def dataset_index(info, i):
+  """Index of a problem in its dataset (GSM8K test index or Sudoku validation index)."""
+  for key in ('dataset_index', 'gsm8k_test_index'):
+    if info.get(key) is not None:
+      return info[key]
+  return i
 
 
 def answer_text(a):
@@ -357,11 +397,12 @@ def metric_summary(disp, regions, spec, edges):
   return out
 
 
-def top1_summary(top1, settle, regions):
-  """Top-1 changes between consecutive steps and settling steps, pooled and per problem."""
-  P, S, _ = top1.shape
-  changed = np.zeros(top1.shape, bool)
-  changed[:, 1:] = top1[:, 1:] != top1[:, :-1]
+def token_summary(tokens, settle, regions):
+  """Changes of a decoder's tokens between consecutive steps and settling steps, pooled
+  and per problem."""
+  P, S, _ = tokens.shape
+  changed = np.zeros(tokens.shape, bool)
+  changed[:, 1:] = tokens[:, 1:] != tokens[:, :-1]
   out = {}
   for name, mask in regions.items():
     n_slots = mask.sum(1).astype(np.float64)                         # (P,)
@@ -416,19 +457,52 @@ def build_experiment(d, rel, out_root, args):
     specs[k], disp[k] = spec, a
   metric_keys.sort(key=lambda k: (specs[k].get('order', 100), k))
 
-  # Regions: content = slots before the first EOS/[PAD] of the final decode.
-  eos, pad = meta.get('eos_id'), meta.get('pad_id')
-  final = (arrays['sample_id'] if 'sample_id' in arrays else arrays.get('top1_id'))
-  if final is not None and (eos is not None or pad is not None):
-    stops = np.isin(final[:, -1, :], [x for x in (eos, pad) if x is not None]) & gen_mask
-    content_len = np.where(stops.any(1), stops.argmax(1), gen_len)
-  else:
-    content_len = gen_len.copy()
-  content = (np.arange(J)[None, :] < content_len[:, None]) & gen_mask
-  regions = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
-
-  # Problems, answers, statuses.
+  # Problems (question, gold answer; for Sudoku the puzzle and solution tokens).
   problems = {r['problem']: r for r in read_jsonl(d / 'problems.jsonl')}
+  grids = None
+  if task == 'sudoku':
+    puz = [problems.get(i, {}).get('puzzle_tokens') for i in range(P)]
+    sol = [problems.get(i, {}).get('solution_tokens') for i in range(P)]
+    if all(x is not None and len(x) == J for x in puz + sol):
+      puz, sol = np.array(puz, np.int64), np.array(sol, np.int64)
+      kind = np.where(puz == 0, 2, np.where((puz >= 1) & (puz <= 9), 1, 0))  # 2 blank, 1 clue, 0 separator
+      grids = {'puzzle': puz, 'solution': sol, 'kind': kind}
+    else:
+      print(f'[dashboard] {rel}: Sudoku problems without puzzle/solution tokens; no grid view, '
+            'region "all" only')
+
+  # Token streams, one per decoder whose tokens were recorded; each defines its own
+  # settling steps and regions (content = slots before the first EOS/[PAD] of its final
+  # decode). Without any stream, one 'none' stream with content = every slot. For Sudoku
+  # the regions come from the puzzle (same for every stream) and there is no tail.
+  eos, pad = meta.get('eos_id'), meta.get('pad_id')
+  if task == 'sudoku':
+    eos = pad = None  # SudokuTokenizer's eos_token_id is the row separator
+  region_names = TASK_REGIONS.get(task, TASK_REGIONS['gsm8k'])
+  if task == 'sudoku' and grids is None:
+    region_names = ('all',)
+  streams = {k: v['tokens'] for k, v in sorted(DECODERS.items(), key=lambda kv: kv[1]['order'])
+             if v.get('tokens') in arrays and arrays[v['tokens']].shape == (P, S, J)}
+  content_len, regions, settle = {}, {}, {}
+  for k, key in (streams.items() or [('none', None)]):
+    final = arrays[key][:, -1, :] if key else None
+    if final is not None and (eos is not None or pad is not None):
+      stops = np.isin(final, [x for x in (eos, pad) if x is not None]) & gen_mask
+      content_len[k] = np.where(stops.any(1), stops.argmax(1), gen_len)
+    else:
+      content_len[k] = gen_len.copy()
+    content = (np.arange(J)[None, :] < content_len[k][:, None]) & gen_mask
+    if task == 'sudoku':
+      regions[k] = {'all': gen_mask}
+      if grids is not None:
+        regions[k].update(blank=(grids['kind'] == 2) & gen_mask, clue=(grids['kind'] == 1) & gen_mask)
+    else:
+      regions[k] = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
+    regions[k] = {name: regions[k][name] for name in region_names}
+    if key:
+      settle[k] = settle_steps(arrays[key])
+
+  # Answers, statuses.
   status_names, status_codes = [], {}
   dec_out = {}
   if decoders:
@@ -443,13 +517,16 @@ def build_experiment(d, rel, out_root, args):
         status_codes[name] = len(status_names)
         status_names.append(name)
       status[k][i, s] = status_codes[name]
-      answers[k][i][s] = answer_text(r.get('answer'))
+      if task != 'sudoku':  # a Sudoku answer is the whole grid: the page shows wrong cells instead
+        answers[k][i][s] = answer_text(r.get('answer'))
     for k in decoders:
       dec_out[k] = {'correct': enc(arrays[f'correct_{k}'], 'i8'), 'status': enc(status[k], 'i8'),
-                    'answers': answers[k]}
+                    'answers': answers[k] if task != 'sudoku' else None}
+      for count in ('wrong_cells', 'violations'):  # Sudoku: (P, S) per decoder
+        a = arrays.get(f'{count}_{k}')
+        if a is not None and a.shape == (P, S):
+          dec_out[k][count] = enc(a, 'i16')
 
-  top1 = arrays.get('top1_id')
-  settle = settle_steps(top1) if top1 is not None else None
 
   # Tokens and vocabulary.
   max_id = max([int(meta.get('vocab_size', 0))] + [int(arrays[k].max()) for k in token_keys])
@@ -463,7 +540,10 @@ def build_experiment(d, rel, out_root, args):
     specials[int(eos)] = '⟨eos⟩'
   if pad is not None:
     specials[int(pad)] = '⟨pad⟩'
-  vocab = Vocab(tok_name, specials) if tok_name else None
+  if task == 'sudoku' or tok_name == 'sudoku':
+    vocab = Vocab(tok_name, specials, fixed=SUDOKU_VOCAB)
+  else:
+    vocab = Vocab(tok_name, specials) if tok_name else None
 
   topk_id = topk_logp = None
   if (d / 'topk.npz').is_file():
@@ -484,20 +564,24 @@ def build_experiment(d, rel, out_root, args):
     ids = set()
     tokens = {}
     for k in token_keys:
-      name = {'top1_id': 'top1', 'top2_id': 'top2', 'sample_id': 'sample'}.get(k, k)
+      name = TOKEN_NAMES.get(k, k)
       a = arrays[k][i, :, :g]
       tokens[name] = enc(a, tok_dtype)
       ids.update(np.unique(a).tolist())
     payload = {
-      'i': i, 'dataset_index': info.get('gsm8k_test_index', i),
+      'i': i, 'dataset_index': dataset_index(info, i),
       'question': info.get('question'), 'gold': answer_text(info.get('gold_answer')),
       'ground_truth': info.get('response_ground_truth'),
-      'prompt_len': int(prompt_len[i]), 'gen_len': g, 'content_len': int(content_len[i]),
+      'prompt_len': int(prompt_len[i]), 'gen_len': g,
+      'content_len': {k: int(v[i]) for k, v in content_len.items()},
       'metrics': {k: enc(disp[k][i, :, :g], 'f32') for k in metric_keys},
       'tokens': tokens,
     }
-    if settle is not None:
-      payload['settle'] = enc(settle[i, :g], 'i16')
+    payload['settle'] = {k: enc(v[i, :g], 'i16') for k, v in settle.items()}
+    if grids is not None:
+      payload['grid'] = {k: enc(v[i, :g], 'u8') for k, v in grids.items()}
+      payload['grid']['n_clues'] = int((grids['kind'][i] == 1).sum())
+      payload['grid']['sep_id'] = SUDOKU_SEP_ID
     if topk_id is not None:
       payload['topk_id'] = enc(topk_id[i, :, :g], tok_dtype)
       payload['topk_logp'] = enc(topk_logp[i, :, :g], 'f32')
@@ -511,32 +595,39 @@ def build_experiment(d, rel, out_root, args):
   for k in metric_keys:
     edges = bin_edges(disp[k], specs[k])
     metric_out[k] = {'scale': specs[k]['scale'], 'edges': edges.tolist(),
-                     'regions': metric_summary(disp[k], regions, specs[k], edges)}
+                     'regions': {d: metric_summary(disp[k], r, specs[k], edges)
+                                 for d, r in regions.items()}}
   first_correct = {}
   for k in decoders:
     c = arrays[f'correct_{k}'].astype(bool)
     first_correct[k] = np.where(c.any(1), c.argmax(1) + 1, 0)
   meta_out = {k: v for k, v in meta.items() if k not in (
     'files', 'conventions', 'hydra_overrides', 'accuracy_per_step_sample',
-    'accuracy_per_step_argmax', 'gsm8k_test_indices')}
-  has = {'correct': bool(decoders), 'answers': bool(status_names), 'top1': top1 is not None,
-         'settle': settle is not None, 'topk': topk_id is not None,
+    'accuracy_per_step_argmax', 'gsm8k_test_indices', 'dataset_indices')}
+  has = {'correct': bool(decoders), 'answers': bool(status_names), 'top1': 'top1_id' in arrays,
+         'settle': bool(settle), 'topk': topk_id is not None,
          'sample': 'sample_id' in arrays, 'tokens_text': bool(vocab and vocab.ok),
-         'problems_text': bool(problems), 'detail': True}
+         'problems_text': bool(problems), 'detail': True, 'grid': grids is not None,
+         'sudoku_counts': any('wrong_cells' in v for v in dec_out.values())}
+  task_info = dict(TASK_INFO.get(task, {}))
+  if meta.get('scoring') and task not in TASK_INFO:
+    task_info['scoring'] = meta['scoring']
   summary = {
-    'id': exp_id, 'path': str(rel), 'task': task, 'meta': meta_out,
+    'id': exp_id, 'path': str(rel), 'task': task, 'task_info': task_info, 'meta': meta_out,
+    'regions': list(region_names),
     'dims': {'P': P, 'S': S, 'J': J, 'topk': None if topk_id is None else int(topk_id.shape[-1])},
     't': arrays['t'].tolist() if 't' in arrays else None,
     'paper_accuracy': paper_accuracy(meta),
     'problems': {
-      'dataset_index': [problems.get(i, {}).get('gsm8k_test_index', i) for i in range(P)],
+      'dataset_index': [dataset_index(problems.get(i, {}), i) for i in range(P)],
       'question': [problems.get(i, {}).get('question') for i in range(P)],
       'gold': [answer_text(problems.get(i, {}).get('gold_answer')) for i in range(P)],
       'prompt_len': enc(prompt_len, 'i32'), 'gen_len': enc(gen_len, 'i32'),
-      'content_len': enc(content_len, 'i32')},
+      'content_len': {k: enc(v, 'i32') for k, v in content_len.items()}},
     'decoders': dec_out, 'status_names': status_names,
     'metrics': metric_out,
-    'top1': None if settle is None else top1_summary(top1, settle, regions),
+    'streams': {k: TOKEN_NAMES.get(key, key) for k, key in streams.items()},
+    'tokens': {k: token_summary(arrays[streams[k]], settle[k], regions[k]) for k in settle},
     'has': has,
     'arrays': {k: list(a.shape) for k, a in sorted(arrays.items()) if k != 'log_gap'},
   }
@@ -544,16 +635,25 @@ def build_experiment(d, rel, out_root, args):
 
   ckpt = checkpoint_key(meta)
   setting_parts = str(meta.get('setting', '')).split('/')
+  task_label = TASKS.get(task, task) + (f" ({meta['difficulty']})" if meta.get('difficulty') else '')
+  known = registry.find(meta)
+  if known is not None:                           # the model's name in models.toml
+    model = known.name
+  elif len(setting_parts) >= 3:
+    model = '/'.join(setting_parts[1:3])          # tinygsm/<finetune>/<law>/<run> -> finetune/law
+  else:                                           # sudoku/sudoku-law-... -> law-...
+    model = re.sub(rf'^{re.escape(task)}-', '', setting_parts[-1]) if setting_parts[-1] else meta.get('setting')
   entry = {
-    'id': exp_id, 'path': str(rel), 'task': task, 'task_label': TASKS.get(task, task),
-    'setting': meta.get('setting'), 'checkpoint': ckpt,
-    'model': '/'.join(setting_parts[1:3]) if len(setting_parts) >= 3 else meta.get('setting'),
+    'id': exp_id, 'path': str(rel), 'task': task, 'task_label': task_label,
+    'setting': meta.get('setting'), 'checkpoint': ckpt, 'model': model, 'regions': list(region_names),
+    'model_description': known.description if known is not None else None,
     'checkpoint_step': Path(ckpt).stem if ckpt else None,
     'checkpoint_dir': Path(ckpt).parent.name if ckpt else None,
     'steps': S, 'temperature': meta.get('temperature'), 'num_problems': P, 'slots': J,
     'seed': meta.get('seed'), 'batch_size': meta.get('batch_size'),
     'accuracy_final': meta.get('accuracy_final'), 'paper_accuracy': paper_accuracy(meta),
-    'started': meta.get('started'), 'metrics': metric_keys, 'decoders': decoders, 'has': has,
+    'started': meta.get('started'), 'metrics': metric_keys, 'decoders': decoders,
+    'streams': list(streams), 'has': has,
     'size_bytes': sizes, 'built': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}',
   }
   shutil.rmtree(out_root / exp_id, ignore_errors=True)
@@ -609,7 +709,7 @@ def main():
            'raw_dir': str(raw.relative_to(HERE)) if raw.is_relative_to(HERE) else str(raw),
            'experiments': entries,
            'metrics': dict(sorted(specs.items(), key=lambda kv: (kv[1].get('order', 100), kv[0]))),
-           'decoders': DECODERS, 'regions': list(REGIONS)}
+           'decoders': DECODERS, 'regions': list(REGIONS), 'regions_spec': REGION_SPECS}
   js_file(out / 'index.js', 'addIndex', clean(index))
   total = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
   print(f'[dashboard] {len(entries)} experiments ({built} built, {kept} unchanged), '

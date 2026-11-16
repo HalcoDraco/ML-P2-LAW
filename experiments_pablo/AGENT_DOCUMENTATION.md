@@ -6,22 +6,27 @@ How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RT
 
 1. [How to use this file](#1-how-to-use-this-file)
 2. [Environment setup](#2-environment-setup)
-3. [Downloading checkpoints](#3-downloading-checkpoints)
-4. [Running a GSM8K evaluation (TinyGSM checkpoints)](#4-running-a-gsm8k-evaluation-tinygsm-checkpoints)
+3. [Models and checkpoints](#3-models-and-checkpoints)
+   - 3.1 [The model registry (`models.toml`)](#31-the-model-registry)
+   - 3.2 [The lab's Hugging Face repos (submodules `hf/<name>`)](#32-the-labs-hugging-face-repos)
+   - 3.3 [Downloading, verifying and auditing checkpoints](#33-downloading)
+4. [Running a model (evaluation and recording)](#4-running-a-model-evaluation-and-recording)
    - 4.1 [With the wrapper (recommended)](#41-with-the-wrapper-recommended)
    - 4.2 [Fully manual, without the wrapper](#42-fully-manual-without-the-wrapper)
    - 4.3 [Settings: steps, temperature, batch size, subsets, extra overrides](#43-settings)
    - 4.4 [Runtime and memory on the RTX 2060](#44-runtime-and-memory-on-the-rtx-2060)
    - 4.5 [Re-scoring saved samples without the GPU](#45-re-scoring-saved-samples-without-the-gpu)
    - 4.6 [Recording per-step trajectories (raw data for the stopping-time study)](#46-recording-per-step-trajectories)
+   - 4.7 [Tasks (GSM8K, Sudoku), and adding a model or a task](#47-tasks-and-adding-a-model-or-a-task)
 5. [Reading results](#5-reading-results)
    - 5.1 [Evaluation runs (`runs/`)](#51-evaluation-runs-runs)
    - 5.2 [Trajectory recordings (`raw_data/`)](#52-trajectory-recordings-raw_data)
    - 5.3 [Trajectory dashboard (`dashboard/`)](#53-trajectory-dashboard-dashboard)
-6. [Other lab sampling scripts (other TinyGSM runs, LDDM, OWT)](#6-other-lab-sampling-scripts)
+   - 5.4 [Sharing recordings: export and import](#54-sharing-recordings-export-and-import)
+6. [Lab sampling scripts without a model (LDDM, OWT, Maze, ...)](#6-lab-sampling-scripts-without-a-model)
 7. [Local patches: what differs from the lab's setup, and why](#7-local-patches)
 8. [Troubleshooting](#8-troubleshooting)
-9. [Map of the lab code used by GSM8K evaluation](#9-map-of-the-lab-code-used-by-gsm8k-evaluation)
+9. [Map of the lab code used by GSM8K and Sudoku evaluation](#9-map-of-the-lab-code-used-by-gsm8k-and-sudoku-evaluation)
 
 ## 1. How to use this file
 
@@ -42,55 +47,88 @@ experiments_pablo/scripts/setup_env.sh
 - Check that the flash-attn stand-in still matches the reference math, after any torch or lab-code update:
   `experiments_pablo/.venv/bin/python experiments_pablo/scripts/check_shim.py` (prints `shim OK`).
 
-## 3. Downloading checkpoints
+## 3. Models and checkpoints
+
+### 3.1 The model registry
+
+Every run is a **model**: one of the lab's sampling scripts plus a released checkpoint. The models are listed in [`models.toml`](models.toml), and every script takes a model name: `download.sh`, `run_lab_sample.sh` (§4.1) and `record_trajectories.py` (§4.6). `build_dashboard.py` reads the paper's numbers from the same file. List the models and see which are downloaded:
 
 ```bash
-experiments_pablo/scripts/download.sh <path as in hf/law/>
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py
+```
+
+| Model | Task | Checkpoint (lab repo: path) | What |
+|---|---|---|---|
+| `gsm8k-ft50k` | gsm8k | `law:tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt` | LAW fine-tuned from Duo, batch 512, 50k steps: the paper's main fine-tuning result |
+| `gsm8k-ft15k` | gsm8k | `law:…_bs_512/0-15000.ckpt` | The same run at 15k steps, better at low NFE in the paper |
+| `gsm8k-scratch` | gsm8k | `law:tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt` | LAW trained from scratch: the paper's main from-scratch result |
+| `sudoku-hard`, `-seed2`, `-seed3` | sudoku | `LAW-cs433:seed{1,2,3}/81-15385.ckpt` | Three training seeds of the main hard-Sudoku run (CE, $M = 2$, $p = 0.9$, $\rho = 2$, 15,385 steps) |
+
+Each entry gives `lab_script` (under `github/law/scripts/sample/`, without `.sh`; its `mode=` is the task), `checkpoint` (`<lab repo>:<path>`), an optional `env` for the lab script (`DIFFICULTY = "hard"` for Sudoku) and the paper's accuracies (`[<model>.paper]`, by temperature and NFE). Adding a model is §4.7.
+
+### 3.2 The lab's Hugging Face repos
+
+The lab publishes checkpoints in more than one Hugging Face repo. Each one is a read-only submodule `hf/<name>` of our repo, like the code in `github/law` (repo-wide rules: [../AGENTS.md](../AGENTS.md)):
+
+| Submodule | Hugging Face repo | Holds |
+|---|---|---|
+| `hf/law` | `nadjushenka12/law` | OWT and TinyGSM: LAW, LDDM and baselines (2.6–2.7 GB per `.ckpt`) |
+| `hf/LAW-cs433` | `aerdna/LAW-cs433` | Hard Sudoku, 3 training seeds of the main run (457 MB per `.ckpt`), with their Hydra `config.yaml` and `overrides.yaml` as plain files. Added 2026-11-16. |
+
+The `.ckpt` files there are Git LFS pointers; the configs and READMEs are real. When the lab announces new checkpoints, run `scripts/lab.sh update` (new commits in a known repo), and look for a new repo too. A new one is added with `scripts/lab.sh add <owner>/<name>`, which creates `hf/<name>`, disables pushes and keeps git-lfs from downloading; commit `.gitmodules` and `hf/<name>` on their own. `nadjushenka12/law` has no Sudoku or Maze checkpoints.
+
+### 3.3 Downloading
+
+```bash
+experiments_pablo/scripts/download.sh <model>                                  # e.g. sudoku-hard
+experiments_pablo/scripts/download.sh <path in hf/law> ...                     # any file of hf/law
+experiments_pablo/scripts/download.sh --repo LAW-cs433 seed2/81-15385.ckpt     # any file of hf/<lab repo>
 experiments_pablo/scripts/download.sh --include "tinygsm/pretrain/lddm/**"
 ```
 
-- Same as the repo's `scripts/lab.sh download`, but the files land in `experiments_pablo/checkpoints/<same path>`. It uses the exact revision `hf/law` is pinned to, and the venv's `hf` CLI. `HF_HOME` is set to `experiments_pablo/.cache/huggingface`.
-- Every `.ckpt` is about 2.6–2.7 GB: weights, EMA weights, Adam state and config. All runs use the same DiT-small backbone (168M parameters). Check a size before downloading: `grep '^size' hf/law/<path>`.
-- Verify a download against its LFS pointer: `sha256sum experiments_pablo/checkpoints/<path>` must equal the `oid sha256:` line of `hf/law/<path>`.
-- Downloaded so far (keep this list current):
+- The same files as the repo's `scripts/lab.sh download`, but they land in `experiments_pablo/checkpoints/`: `checkpoints/<path>` for `hf/law`, `checkpoints/<lab repo>/<path>` for any other (e.g. `checkpoints/LAW-cs433/seed1/81-15385.ckpt`). The revision is the one the submodule is pinned to; the Hugging Face repo comes from its URL in `.gitmodules`. It uses the venv's `hf` CLI, with `HF_HOME` in `experiments_pablo/.cache/huggingface`.
+- Every `.ckpt` named explicitly is checked against the `oid sha256:` of its LFS pointer (`[download] sha256 OK`). Check a size before downloading many: `grep '^size' hf/<lab repo>/<path>`.
+- **A checkpoint from a new source: audit its pickle before the first load.** The checkpoints are full pickles, and our scripts load them with `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`, as the lab's do, so `torch.load` runs whatever callables the pickle names. [`scripts/audit_checkpoint.py`](scripts/audit_checkpoint.py) lists them without running anything (a restricted unpickler that returns stubs) and exits with status 1 on a module outside torch, collections, omegaconf, typing, builtins, the lab's `dataloader` and the HF tokenizer libraries: `experiments_pablo/.venv/bin/python -I experiments_pablo/scripts/audit_checkpoint.py <file.ckpt>`. On 2026-11-16: 15 globals for `sudoku-hard` and 20 for `gsm8k-ft50k`, all expected.
+- Downloaded so far (keep this list current; `registry.py` shows it too):
 
-| Path (under `checkpoints/` and `hf/law/`) | What | Verified |
+| Model | Local file (under `checkpoints/`) | Verified |
 |---|---|---|
-| `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt` | LAW fine-tuned from Duo, batch 512, 50k steps: the paper's **main fine-tuning result** | sha256 OK (2026-11-14) |
+| `gsm8k-ft50k` | `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt` | sha256 OK (2026-11-14) |
+| `sudoku-hard` | `LAW-cs433/seed1/81-15385.ckpt`, plus every seed's `config.yaml` and `overrides.yaml` | sha256 OK, pickle audited (2026-11-16) |
 
-## 4. Running a GSM8K evaluation (TinyGSM checkpoints)
+## 4. Running a model (evaluation and recording)
 
-TinyGSM checkpoints are evaluated on the GSM8K test set: 1319 problems, in `github/law/data/gsm8k_test.json`. For each problem the model writes a Python function `simple_math_problem()`. The scorer runs it and compares its return value with the reference answer (see §9 for `sandbox_gsm8k.py`). For LAW, **STEPS = NFE**: one network call per step.
+There are two ways to run a model (§3.1), and both take its name: the lab's own evaluation, which scores the final answers only (§4.1), and the recorder, which saves what the model predicts at every step (§4.6). For LAW, **STEPS = NFE**: one network call per step. What differs between tasks (GSM8K, Sudoku) is in §4.7.
 
 ### 4.1 With the wrapper (recommended)
 
 ```bash
-STEPS=64 experiments_pablo/scripts/run_lab_sample.sh \
-  github/law/scripts/sample/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512.sh
+NUM_EXAMPLES=16 STEPS=64 TEMPERATURE=0.1 experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k
+NUM_EXAMPLES=16 STEPS=100 TEMPERATURE=0.3 experiments_pablo/scripts/run_lab_sample.sh sudoku-hard
 ```
 
-[`scripts/run_lab_sample.sh`](scripts/run_lab_sample.sh) runs the **lab's own, unmodified** sampling script. It changes only the following:
+[`scripts/run_lab_sample.sh`](scripts/run_lab_sample.sh) runs the model's lab script, **unmodified**, with the model's checkpoint and `env`. A path to a lab sampling script also works in place of a model name; the checkpoint is then the script's default under `checkpoints/`, or `CKPT_PATH`. It changes only the following:
 
 - `python` is our stand-in [`scripts/bin/python`](scripts/bin/python). It runs `.venv`'s Python, turns `-m main` into `-m law_local_main` (CPU checkpoint loading, §7.2), appends our Hydra overrides and prints the final command.
 - `shims/` goes on `PYTHONPATH` (flash-attn stand-in, §7.1).
 - Everything is kept inside `experiments_pablo/`:
-  - `CKPT_PATH` defaults to `checkpoints/<the lab script's default path>`;
-  - `OUTPUT_DIR` defaults to `runs/<script path under github/law/scripts/sample/>/<RUN_TAG>`;
+  - `CKPT_PATH` defaults to the model's checkpoint (§3.3);
+  - `OUTPUT_DIR` defaults to `runs/<model>/<RUN_TAG>` (with a lab script path: `runs/<script path under github/law/scripts/sample/>/<RUN_TAG>`);
   - `CACHE_DIR` defaults to `data_cache/`;
   - `HF_HOME` is `.cache/huggingface`, and `PYTHONPYCACHEPREFIX` (`.cache/pycache`) keeps `__pycache__` out of `github/law`.
 - `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` reduces GPU memory fragmentation.
-- It writes `run_info.txt` (settings, lab commits, GPU, start and end times, duration) and `run.log` in the output folder, and prints a summary row at the end.
+- It writes `run_info.txt` (model, settings, lab commits, GPU, start and end times, duration) and `run.log` in the output folder, and prints a summary row at the end.
 
 To run long jobs in the background and follow them:
 
 ```bash
-STEPS=64 nohup experiments_pablo/scripts/run_lab_sample.sh <lab script> > /dev/null 2>&1 &
-tail -f experiments_pablo/runs/<...>/<RUN_TAG>/run.log     # progress bar: "Rank 0 sampling: k/165"
+STEPS=64 nohup experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k > /dev/null 2>&1 &
+tail -f experiments_pablo/runs/gsm8k-ft50k/<RUN_TAG>/run.log     # progress bar: "Rank 0 sampling: k/165"
 ```
 
 ### 4.2 Fully manual, without the wrapper
 
-This is exactly what the wrapper runs for the main checkpoint, with every piece visible. Run it from `github/law`, because `main` must be importable from the current directory:
+This is exactly what the wrapper runs for `gsm8k-ft50k`, with every piece visible. Run it from `github/law`, because `main` must be importable from the current directory:
 
 ```bash
 cd /home/pablo/ML-P2-LAW/github/law
@@ -117,7 +155,7 @@ $EXP/.venv/bin/python -u -m law_local_main \
     hydra.run.dir=$OUT
 ```
 
-- These are the arguments of the lab's script, with `loader.eval_batch_size=8` instead of 128. The other TinyGSM scripts differ only in `model.mode_embedding` and, for the carry ablations and LDDM runs, `algo`/`sampler`. Copy them from the lab script you want.
+- These are the arguments of the lab's script, with `loader.eval_batch_size=8` instead of 128. For another model, copy the arguments of its lab script; the full command the wrapper ran is also in every `run.log` (`[run_lab_sample] command`).
 - `-m law_local_main` can be replaced by the lab's `-m main`. The run then loads the checkpoint onto the GPU and usually runs out of memory on the first batch (§7.2).
 - Manual runs don't write `run_info.txt` or `run.log`. Note the settings in the notebook yourself.
 
@@ -127,21 +165,21 @@ Environment variables read by `run_lab_sample.sh` (the lab script reads `STEPS` 
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STEPS` | lab default (512 for TinyGSM) | Sampling steps = NFE. The paper sweeps 1, 2, 4, …, 1024. **Always set it explicitly**: 512 takes about 12 h here. |
-| `TEMPERATURE` | 1.0 | Sampling temperature (`sampler.temperature_schedule=constant-T`). The paper reports T=1 and T=0.1. |
-| `BATCH_SIZE` | 8 | `loader.eval_batch_size`. 8 is the measured safe maximum on 6 GB (§4.4). Larger batches don't run faster here. |
-| `NUM_EXAMPLES` | all (1319) | Score only the first N test problems. The subset JSON and its tokenized cache go in `data_cache/gsm8k_first<N>/`. |
+| `STEPS` | the lab script's (512 for TinyGSM, 180 for Sudoku) | Sampling steps = NFE. The paper sweeps 1, 2, 4, …, 1024 for GSM8K. **Always set it explicitly**: 512 GSM8K steps take about 12 h here. |
+| `TEMPERATURE` | 1.0 | Sampling temperature (`sampler.temperature_schedule=constant-T`). The paper reports T=1 and T=0.1 for GSM8K, T=1 for Sudoku. |
+| `NUM_EXAMPLES` | all | Only the first N problems of the task's evaluation set (§4.7): 1319 GSM8K test problems, 2000 Sudoku validation puzzles. |
+| `BATCH_SIZE` | per task: 8 (GSM8K), 64 (Sudoku) | Problems per batch (§4.7): `loader.eval_batch_size` for GSM8K, where 8 is the measured safe maximum on 6 GB (§4.4); `sudoku.batch_size` for Sudoku. |
 | `RUN_TAG` | `steps<S>_T<T>_n<N>_<date-time>` | Name of the output subfolder. |
 | `CKPT_PATH`, `OUTPUT_DIR`, `CACHE_DIR` | see §4.1 | Override only if needed. Keep them inside `experiments_pablo/`. |
 
-- **Extra Hydra overrides** can follow the lab script path. They are appended last, so they win over the lab script's own values, e.g. `... run_lab_sample.sh <script> sampler.noise_removal=greedy seed=2`.
-- **Pitfall:** the tokenized GSM8K cache is keyed by tokenizer only, not by `data.data_path` (`dataloader.get_gsm8k_test_dataset`). If you point `data.data_path` at another file by hand, also use a fresh `CACHE_DIR`, or the old cached set is reused silently. `NUM_EXAMPLES` already handles this.
+- The model's `env` (models.toml) is exported for its lab script and wins over the same variable in your shell: `sudoku-hard` always runs with `DIFFICULTY=hard`.
+- **Extra Hydra overrides** can follow the model name. They are appended last, so they win over the lab script's own values, e.g. `... run_lab_sample.sh gsm8k-ft50k sampler.noise_removal=greedy seed=2`.
 - Subset results are noisy. With accuracy p over n problems the 95% half-width is about 1.96·√(p(1−p)/n): about ±2.6 points for n=1319 and ±9.6 for n=100 (at p≈0.4).
-- Seeds: `seed=1` (lab default). The batch size changes which random numbers each problem gets, so individual answers differ from a batch-128 run, but the expected accuracy does not.
+- Seeds: `seed=1` (lab default). The batch size changes which random numbers each problem gets, so individual answers differ from a run with another batch size, but the expected accuracy does not.
 
 ### 4.4 Runtime and memory on the RTX 2060
 
-Measured on 2026-11-14 with the main checkpoint and the lab's bf16 path, which this GPU emulates:
+Measured on 2026-11-14 with `gsm8k-ft50k` and the lab's bf16 path, which this GPU emulates:
 
 | Quantity | Value |
 |---|---|
@@ -153,74 +191,108 @@ Measured on 2026-11-14 with the main checkpoint and the lab's bf16 path, which t
 
 - Batch 4 and 8 ran out of memory without the CPU-loading patch. Batch 16 has not been tried and is unlikely to fit: each extra sample needs about 0.3 GiB for the 49k-vocabulary logits.
 - Possible speed-ups, not done yet (see RESEARCH_PLAN.md): fp16 matmuls run at about 23 TFLOPS on this GPU against about 3.3 for emulated bf16, and fp32 at 3.7–5.2. Both require changing the backbone's hard-coded `torch.autocast(dtype=torch.bfloat16)` (github/law/models/dit.py:688) in a copy or a patch, and validating the accuracy against bf16.
+- **Sudoku** (`sudoku-hard`; 8 blocks of width 512, 180 tokens, $\lvert V\rvert = 12$) is cheap: 128 puzzles at 256 steps took 2 min 34 s with the lab's evaluation (2 batches of 64, 2026-11-16); 16 puzzles at 100 steps take 14 s, mostly start-up. The 2,000 validation puzzles at 180 NFE would be about 25 min.
 
 ### 4.5 Re-scoring saved samples without the GPU
 
-`gsm8k.input_file` skips sampling and only scores a saved list of records (`results.json` or `rank_0000.json`):
+GSM8K only. `gsm8k.input_file` skips sampling and only scores a saved list of records (`results.json` or `rank_0000.json`):
 
 ```bash
-experiments_pablo/scripts/run_lab_sample.sh <lab script> gsm8k.input_file=/abs/path/to/results.json
+experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k gsm8k.input_file=/abs/path/to/results.json
 ```
 
 The checkpoint isn't loaded in this mode, but the wrapper still checks that it exists. Note that samples are only written at the end of sampling, so an interrupted run leaves nothing to re-score.
 
 ### 4.6 Recording per-step trajectories
 
-[`scripts/record_trajectories.py`](scripts/record_trajectories.py) runs the same GSM8K sampling as §4.1 and records what the model predicts after **every** step, not only the last. This is the raw data for the stopping-time study (RESEARCH_PLAN.md O5). NOTATION.md §5 defines the quantities, and NOTATION.md §6 explains why they are computed during the run instead of storing every $\hat p$ vector.
+[`scripts/record_trajectories.py`](scripts/record_trajectories.py) runs a model exactly as its lab evaluation does (§4.1) and records what the model predicts after **every** step, not only the last. This is the raw data for the stopping-time study (RESEARCH_PLAN.md O5). NOTATION.md §5 defines the quantities, and NOTATION.md §6 explains why they are computed during the run instead of storing every $\hat p$ vector.
 
 ```bash
 experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
-    --num-examples 16 --steps 32 --temperature 0.1          # the first recording, 2026-11-14
+    gsm8k-ft50k --num-examples 16 --steps 32 --temperature 0.1     # the first recording, 2026-11-14
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
+    sudoku-hard --num-examples 128 --steps 256 --temperature 1     # 2026-11-16
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py --list   # the models
 ```
 
 It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` prefix, `shims/` on the path and CPU checkpoint loading (§7.2). Check that the GPU is free first.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--setting` | the main fine-tuned LAW script | Lab GSM8K script under `github/law/scripts/sample/`, without `.sh`. Its fixed Hydra overrides and default checkpoint are reused. |
-| `--ckpt` | `checkpoints/<that script's default>` | Checkpoint to load |
-| `--num-examples` | 16 | First N GSM8K test problems (same `data_cache/gsm8k_first<N>/` subset as `NUM_EXAMPLES` in §4.3) |
-| `--steps`, `--temperature` | 32, 0.1 | $N$ (= NFE) and $T$ |
-| `--batch-size` | 4 | Problems per batch. Peak GPU memory is about 2.5 GiB at 4. |
+| `model` | (required) | A model of `models.toml` (§3.1): lab script, checkpoint, `env` |
+| `--num-examples` | 16 | First N problems of the task's evaluation set (§4.7) |
+| `--steps`, `--temperature` | the lab script's steps (512 TinyGSM, 180 Sudoku), 1.0 | $N$ (= NFE) and $T$. Set both. |
+| `--batch-size` | per task: 4 (GSM8K), 64 (Sudoku) | Problems per batch. GSM8K peaks at about 3.2 GiB at 4. |
 | `--seed` | 1 | `config.seed`, as in the lab |
-| `--topk` | 16 | Tokens of $\hat p$ kept per step and slot |
-| `--workers`, `--timeout` | 8, 5.0 | Parallel sandbox processes; sandbox timeout |
-| `--tag`, `--out-dir` | `steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>`, `raw_data/<setting>/<tag>` | Where to write. An existing folder is never overwritten. |
+| `--topk` | 16 | Tokens of $\hat p$ kept per step and slot, at most $\lvert V\rvert$ (Sudoku: 12, so all of $\hat p$) |
+| `--ckpt` | the model's | Another checkpoint for the same lab script, e.g. a local training output |
+| `--workers`, `--timeout` | 8, 5.0 | GSM8K only: parallel sandbox processes; sandbox timeout |
+| `--tag`, `--out-dir` | `steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>`, `raw_data/<model>/<tag>` | Where to write. An existing folder is never overwritten. |
 
 **How it works.**
 
 1. It runs the lab's own `LAWSampler`, unmodified, one step at a time, exactly like `samplers.run_sampler`. A forward hook on the LM head (`backbone.output_layer`) reads the logits $g(h)$ of every pass.
-2. For each step and generated slot it computes, in float64 on the GPU, the entropy, the top-16 tokens with their log-probabilities, JS and TV against the previous step (whose $\log\hat p$ it keeps on the GPU), and one sampled decode ($\eta_{\mathrm{raw}}$). The decode draws from a private RNG stream, so the sampler's own random numbers are untouched.
-3. At the end it detokenizes every per-step decode, sampled and argmax, as `main._sample_gsm8k` does. Each distinct response is scored with the lab's sandbox in its own process ([`scripts/gsm8k_score.py`](scripts/gsm8k_score.py)), which is killed after 2 × timeout + 30 s. The sandbox's SIGALRM cannot stop a program stuck inside one C call, and intermediate decodes are much more likely to contain such programs than final ones. `correct` is exactly `sandbox_gsm8k.evaluate_samples`. The script also stores the program's returned value (`answer`) and a `status`.
+2. For each step and generated slot it computes, in float64 on the GPU, the entropy, the top-K tokens with their log-probabilities, JS and TV against the previous step (whose $\log\hat p$ it keeps on the GPU; in a numerically stable form, NOTATION.md §5 "Precision"), and one sampled decode ($\eta_{\mathrm{raw}}$). The decode draws from a private RNG stream, so the sampler's own random numbers are untouched.
+3. At the end it scores every per-step decode, sampled and argmax, the way the task's lab evaluation scores the final one (§4.7): GSM8K programs in the lab's sandbox, Sudoku grids by exact match, plus their wrong cells and violations.
+4. Everything task-specific is a class in the script (`TASKS`): which problems, the prompt of a batch (built as the lab's evaluation builds it, so the RNG use is the same), the Hydra overrides and the scoring. The lab script's fixed arguments are read by joining its `python -u -m main` command across line continuations and splitting it like the shell does; arguments with shell variables are set by the task. (Until 2026-11-16 a line-based parser dropped quoted arguments such as Sudoku's `'algo.pass_count_probabilities=[0.1,0.9]'`; no GSM8K script has one.)
 
-**Faithfulness check** (re-run it after changing the recorder or bumping `github/law`). The final responses must be identical to a §4.1 run with the same subset, steps, temperature and batch size:
+**Faithfulness check** (re-run it after changing the recorder or bumping a lab repo). The final decodes must be identical to the lab's evaluation of the same model with the same subset, steps, temperature and batch size:
 
 ```bash
 NUM_EXAMPLES=16 STEPS=32 TEMPERATURE=0.1 BATCH_SIZE=4 RUN_TAG=steps32_T0.1_n16_bs4_check-recorder \
-  experiments_pablo/scripts/run_lab_sample.sh github/law/scripts/sample/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512.sh
-# then compare results.json["records"][i]["response"] with raw_data/.../problems.jsonl "final_response"
+  experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k
+# compare results.json["records"][i]["response"] (Sudoku: ["generated"]) with problems.jsonl "final_response"
 ```
 
-On 2026-11-14 all 16 of 16 responses were identical, and both runs scored 8/16.
+| Date | Model, settings | Result |
+|---|---|---|
+| 2026-11-14 | `gsm8k-ft50k`, 16 problems, 32 steps, T=0.1, batch 4 | 16/16 responses identical; both 8/16 |
+| 2026-11-16 | `sudoku-hard`, 16 puzzles, 100 steps, T=0.3 | 16/16 grids identical; both 15/16 |
+| 2026-11-16 | `sudoku-hard`, 128 puzzles, 256 steps, T=1 | 128/128 grids identical; both 122/128 |
 
-**Runtime and memory** (measured on 2026-11-14: 16 problems, 32 steps, batch 4):
+After the restructuring of 2026-11-16 (tasks, registry), the first two recordings were re-recorded with the new script: every array of `metrics.npz` and `topk.npz` and every line of `decodes.jsonl` and `problems.jsonl` were identical.
 
-| Part | Value |
-|---|---|
-| Sampling | 0.22 s per step at batch 4, so 28 s in all |
-| Scoring 1024 decodes (202 distinct) | 3 s |
-| Total, including startup and the per-step metrics | 75 s |
-| GPU | 2.48 GiB allocated at peak (PyTorch), plus the desktop |
+**Runtime and memory:**
 
-Everything scales linearly with problems × steps: the full test set at 32 steps would be about 1.5 h.
+| Run | Sampling | Total | GPU peak | Written |
+|---|---|---|---|---|
+| `gsm8k-ft50k`, 16 problems × 32 steps, batch 4 | 0.22 s per step | 75–110 s (scoring 3 s) | 3.16 GiB (2.48 before JS/TV moved into the step loop, which keeps each problem's previous $\log\hat p$ on the GPU) | 6 MB |
+| `sudoku-hard`, 16 puzzles × 100 steps, batch 64 | 0.08 s per step | 16 s | 0.35 GiB | 6.4 MB |
+| `sudoku-hard`, 128 puzzles × 256 steps, 2 batches of 64 | 0.28 s per step | 203 s (GPU stage 170 s, scoring 12 s) | 0.60 GiB | 149 MB |
 
-After a recording, rebuild the dashboard data to see it (§5.3).
+Everything scales linearly with problems × steps: the full GSM8K test set at 32 steps would be about 1.5 h. After a recording, rebuild the dashboard data to see it (§5.3).
+
+### 4.7 Tasks, and adding a model or a task
+
+The task is the lab script's `mode=`. What differs between tasks lives in four places: a class in `record_trajectories.py` (`TASKS`), the "per task" block of `run_lab_sample.sh`, `TASK_REGIONS` / `TASK_INFO` in `build_dashboard.py`, and the task-specific views of `dashboard/app.js`.
+
+**GSM8K** (`gsm8k_eval`; TinyGSM checkpoints)
+- Problems: the 1319 GSM8K test problems in `github/law/data/gsm8k_test.json`. For each one the model writes a Python function `simple_math_problem()`; the scorer runs it and compares its return value with the reference answer (`sandbox_gsm8k.py`, §9).
+- First N: a subset JSON in `data_cache/gsm8k_first<N>/`, shared by both scripts. **Pitfall:** the tokenized GSM8K cache is keyed by tokenizer only, not by `data.data_path` (`dataloader.get_gsm8k_test_dataset`). If you point `data.data_path` at another file by hand, also use a fresh `CACHE_DIR`, or the old cached set is reused silently.
+- Batch size: `loader.eval_batch_size`, 8 for the evaluation and 4 for the recorder (6 GB).
+- Dashboard: slot regions content (the program, before the first EOS) / tail / all; the decoded text at each step.
+
+**Sudoku** (`sudoku_eval`; hard puzzles)
+- Problems: the lab's generated validation puzzles, not a file: 48,000 training and 2,000 validation puzzles with unique solutions, seed 42; hard means 30 clues. [`scripts/sudoku_data.py`](scripts/sudoku_data.py) generates them once with the lab's own function into `data_cache/sudoku_hard_train48000_valid2000_seed42/` (44 MB; 13 min on 16 processes), which the lab's evaluation and the recorder both read. Checked on 2026-11-16: every solution is a valid grid, every puzzle agrees with its solution and has exactly 30 clues, and no validation solution is in the training set.
+- First N: the first N of the full validation split. The evaluation reads a copy holding only those, `data_cache/sudoku_<difficulty>_first<N>/` (`sudoku_data.py --first N`); the recorder slices the full set. **Pitfall:** `data.num_valid=16` would give 16 other puzzles, because the split follows a shuffle of all 50,000.
+- Score: exact match of the 89 solution tokens (`main._sudoku_eval`); `results.json` has `accuracy`, `num_correct`, `num_total` and per puzzle `generated`, `ground_truth`, `correct`, with no bootstrap CI. The recorder also counts wrong cells and constraint violations (NOTATION.md §5, item 7).
+- Batch size: `sudoku.batch_size`, the lab's 64.
+- Paper: hard Sudoku is reported only at 180 NFE and T = 1 (Table 1; ablations in Tables 7–9, Suppl. D.1); there is no sweep over NFE or temperature. The lab script's comment "the paper sweeps 1, 2, 4, ..., 128, 180" has no counterpart in the paper (v3).
+- Dashboard: slot regions blank cells / clue cells / all; the decoded grid at each step (§5.3).
+
+**Adding a model.** Add a `[<name>]` table to `models.toml` (fields: §3.1, and the file's header). If its checkpoint is in a lab repo we don't have yet, first `scripts/lab.sh add <owner>/<name>` and commit the submodule. Then download it, audit it (§3.3), and run the faithfulness check (§4.6) on a few problems. Nothing else changes when the task is already supported.
+
+**Adding a task** (a model whose lab script has a new `mode=`, e.g. `maze_eval`):
+1. `record_trajectories.py`: a `Task` subclass registered in `TASKS`, with `default_batch_size`, `prepare` (data and Hydra overrides), `select`, `prefix` (built exactly as the lab's `_<task>_eval` builds a batch) and `score` (the lab's criterion for every per-step decode, plus `decodes.jsonl` and `problems.jsonl`).
+2. `run_lab_sample.sh`: a case in the "per task" block (batch-size override, `NUM_EXAMPLES` subset).
+3. `build_dashboard.py`: the task's label (`TASKS`), slot regions (`TASK_REGIONS`, `REGION_SPECS`) and wording (`TASK_INFO`); `dashboard/app.js`: a view of one decode, if text is not the right one (as the grid is for Sudoku).
+4. Validate as was done for Sudoku: the faithfulness check, an independent recomputation of the recorded arrays, the dashboard data against numpy, and a headless render (§5.3).
 
 ## 5. Reading results
 
 ### 5.1 Evaluation runs (`runs/`)
 
-Each run folder `experiments_pablo/runs/<setting>/<run>/<RUN_TAG>/` contains:
+Each run folder `experiments_pablo/runs/<model>/<RUN_TAG>/` (for a lab script given by path: `runs/<script path>/<RUN_TAG>/`) contains:
 
 | File | Content |
 |---|---|
@@ -239,7 +311,7 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <
 
 ### 5.2 Trajectory recordings (`raw_data/`)
 
-Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written by §4.6. About 6 MB per run of 16 problems at 32 steps, all committed.
+Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written by §4.6. About 6 MB per run of 16 problems at 32 steps, 149 MB for 128 Sudoku puzzles at 256 steps. **Not in git** (`raw_data/` is in `experiments_pablo/.gitignore` since 2026-11-16): share recordings with §5.4.
 
 | File | Content |
 |---|---|
@@ -263,17 +335,27 @@ Shapes use P problems, S steps, J slots and K top tokens. **Step axis:** index s
 | `top1_id`, `top2_id`, `top1_logp`, `top2_logp` | (P, S, J) | Top-1 and top-2 tokens and their log-probabilities. Log-gap = `top1_logp - top2_logp`. |
 | `margin` | (P, S, J) | $\hat p(\text{top-1}) - \hat p(\text{top-2})$. Saturates at 1.0 at $T = 0.1$; use the log-gap instead. |
 | `entropy` | (P, S, J) | Shannon entropy of $\hat p$, nats |
-| `js_prev`, `tv_prev` | (P, S, J) | JS and TV between steps s and s−1 (NaN at s = 0). |
+| `js_prev`, `tv_prev` | (P, S, J) | JS and TV between steps s and s−1 (NaN at s = 0). Recordings made before 2026-11-16 had TV up to 2× too low below ~1e-16; both existing recordings were corrected (see their `meta.json` `note`). |
 | `sample_id` | (P, S, J) | Tokens of the $\eta_{\mathrm{raw}}$ decode at each step |
 
 ```python
 import json, numpy as np
-run = 'experiments_pablo/raw_data/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps32_T0.1_n16_bs4_seed1_20261114-182823'
+run = 'experiments_pablo/raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823'
 m = np.load(f'{run}/metrics.npz')                 # m.files lists the arrays
 acc_per_step = m['correct_sample'].mean(0)        # (S,)
 H = np.where(m['gen_mask'][:, None, :], m['entropy'], np.nan)
 decodes = [json.loads(l) for l in open(f'{run}/decodes.jsonl')]
 ```
+
+**Sudoku recordings** (e.g. `raw_data/sudoku-hard/<tag>/`) have the same files and arrays, with $J = 89$ slots (all generated, so no padding) and $K = 12$, i.e. all of $\hat p$. Slot $j$ is cell $(\lfloor j/10 \rfloor, j \bmod 10)$ when $j \bmod 10 < 9$, and a row separator otherwise. In addition:
+
+| Array or field | Content |
+|---|---|
+| `wrong_cells_sample`, `wrong_cells_argmax` | (P, S) int16: cells of the decoded grid that differ from the solution |
+| `violations_sample`, `violations_argmax` | (P, S) int16: constraint violations of the decoded grid, computable without the solution; 0 exactly when correct (NOTATION.md §5, item 7) |
+| `decodes.jsonl` | `answer` is the decoded grid as 81 characters (`.` for a non-digit token); `status` is `ok` or `malformed` (a cell without a digit, or a separator slot without the separator); also `wrong_cells` and `violations`. `response` is `tokenizer.decode` of the 89 slots, the format of the lab's `results.json` field `generated`. |
+| `problems.jsonl` | `dataset_index` (validation index), `difficulty`, `n_clues`; `puzzle` and `solution` as 81 characters (`.` blank); `puzzle_tokens` and `solution_tokens`, the 89 tokens aligned with the slots; `final_correct`, `final_wrong_cells`, `final_violations`, `final_response` |
+| `meta.json` | `task: sudoku`, `difficulty`, `dataset` (sizes, seed, cache folder), `checkpoint_source` (HF repo, path, revision), `malformed_decodes`, and `violations_correct_inconsistencies`, which must be 0 |
 
 ### 5.3 Trajectory dashboard (`dashboard/`)
 
@@ -293,21 +375,35 @@ xdg-open experiments_pablo/dashboard/index.html                                 
 
 | Group | Plots |
 |---|---|
-| Overview | Headline numbers. Accuracy per step for both decoders, with "correct at some step ≤ $s$" and the paper's number. Correctness raster: problem × step, sortable; a bar marks the step from which the problem's top-1 tokens are final; click a row to open the problem. |
-| Top-1 token | Share of slots whose top-1 token changed since the previous step; share settled by each step; histogram of settling steps. The first two are pooled, plus one line per problem. |
+| Overview | Headline numbers. Accuracy per step for both decoders, with "correct at some step ≤ $s$" and the paper's number. Correctness raster: problem × step, sortable; a bar marks the step from which the problem's decoded tokens are final; click a row to open the problem. Sudoku only: wrong cells and constraint violations per step, one line per puzzle. |
+| Decoded tokens | Share of slots whose decoded token changed since the previous step; share settled by each step; histogram of settling steps. The first two are pooled, plus one line per problem. |
 | Metric distributions | Per metric: a step × value heatmap of the share of slots in each bin. Log bins for log-scale metrics, with exact zeros in their own row. The mean is drawn on top. |
 | Per-problem trajectories | Per metric: one line per problem (mean, max or min over its slots). Split by final correctness, with a dot at the step from which each problem stays correct. |
-| Problem explorer | The problem and its answer at every step, for both decoders. The decoded text at step $s$: slider and play, colored by settling or by any metric, hover a token for its top candidates. A top-1 map and one map per metric over slot × step. Slot detail: $\log p_s^\ell(v)$ of the candidate tokens and every metric over the steps. |
+| Problem explorer | The problem and its answer at every step, for both decoders. The decoded text at step $s$ (the program scored at that step; for Sudoku, the grid): slider and play, colored by settling or by any metric, hover a token for its top candidates. A decoded-token map and one map per metric over slot × step. Slot detail: $\log p_s^\ell(v)$ of the candidate tokens and every metric over the steps. |
 | Compare experiments | Accuracy and the mean of each metric per step, for up to 8 experiments, against step $s$ or progress $s/N$. |
 
-**Controls.** The sticky bar holds the experiment, the slot region, the per-problem aggregate, the decoder and the problem. It scopes every plot. The state lives in the URL hash (`#exp=…&p=3&slot=99&step=12…`), so a view can be bookmarked. Every chart has a table view with CSV download.
+**Controls.** The sticky bar holds the experiment, the slot region, the per-problem aggregate, the decoder and the problem. It scopes every plot.
+
+**One decoder for every plot.** The decoder switch chooses $y_s$, the tokens read out of $p_s$ at step $s$: $\eta_{\mathrm{raw}}$ (sampled, `sample_id`; the default, because it is what the lab's evaluation scores) or $\eta_{\max}$ (argmax, `top1_id`). Everything that depends on tokens follows it: per-step correctness, the decoded text and token map, token changes and settling steps, the bar on the raster, and the content/tail split (and so every per-region metric statistic). The two accuracy curves and the "answer at each step" rows still show both decoders side by side. Until 2026-11-16 the token plots always used argmax while correctness and the regions used $\eta_{\mathrm{raw}}$, so a step could look correct in one plot and unsettled in another. Under $\eta_{\mathrm{raw}}$ each intermediate step is a fresh draw from $p_s$, so part of its token changes is sampling noise, not a change in $p_s$. The state lives in the URL hash (`#exp=…&p=3&slot=99&step=12…`), so a view can be bookmarked. Every chart has a table view with CSV download.
+
+**Sudoku experiments** (`meta.task` is `sudoku`; since BUILD_VERSION 3, 2026-11-16) differ in five places. Everything else, every metric plot included, works as for GSM8K.
+
+- **Slot regions:** blank cells (default), clue cells, or all 89 slots. They come from the puzzle and are the same for both decoders. GSM8K's content/tail split would be wrong here, because the Sudoku tokenizer's EOS id is the row separator. The region menu lists each experiment's own regions.
+- **Decoded grid at step $s$** replaces the decoded text. It has the same slider, play, decoder switch, coloring (settling or any metric) and candidate tooltips. Clues are bold, a red digit with a corner mark differs from the solution, and cells outside the region are grey and uncolored. Beside the grid: solved or not, wrong cells, violations, and cells changed since $s - 1$, plus any separator slot holding another token.
+- **Problem card:** the puzzle and its solution as small grids, the number of clues, and the final wrong cells and violations.
+- **Answer at each step:** each cell shows the number of wrong cells (✓ when solved). The labels are drawn only where they fit, so at 100 steps they are in the tooltip and the table.
+- **Compare:** an experiment that lacks the chosen region (GSM8K under "blank cells", Sudoku under "content") uses its own default region, and the card says so.
+
+Checks (2026-11-16): 27 numpy recomputations of the Sudoku data, covering regions, correctness, wrong cells, violations, settling, token changes and per-region entropy statistics. The two GSM8K experiments' data are identical to the BUILD_VERSION 2 build except for four new summary keys. Headless Chrome rendered every plot with no console error under each region, both decoders, settling and metric coloring, the compare panel with mixed tasks, the dark theme and a 500 px window (headless Chrome's minimum), without horizontal scrolling.
+
+**Models and paper numbers.** Each experiment is labelled by its model (`meta.model`, or the model of `models.toml` whose checkpoint it used), and the "paper" line and column come from that model's `[<model>.paper]` table when the recording's temperature and NFE are in it. Editing `models.toml` rebuilds every experiment on the next build.
 
 **Derived quantities** (computed by `build_dashboard.py`; definitions in NOTATION.md §5):
 
-- Slot regions. **content** = the slots before the first EOS or `[PAD]` of the final $\eta_{\mathrm{raw}}$ decode, i.e. the program. **tail** = from there on. **all** = every generated slot. About 70% of the pilot's slots are tail, so the default region is content.
+- Per decoder (`DECODERS` in `build_dashboard.py`, each with its `tokens` array): slot regions, **content** = the slots before the first EOS or `[PAD]` of that decoder's final decode, i.e. the program; **tail** = from there on; **all** = every generated slot. About 70% of the pilot's slots are tail, so the default region is content. Sudoku: `TASK_REGIONS` (blank, clue, all), from the puzzle.
 - Log-gap = `top1_logp - top2_logp`.
-- Settling step of every slot, from `top1_id`. The page recomputes it for the sampled tokens.
-- Per step and region: mean, 5/25/50/75/95% quantiles, share of exact zeros, and a histogram. Per problem, step and region: mean, min and max over slots.
+- Per decoder: the settling step of every slot and the token changes between steps, from its own tokens.
+- Per decoder, step and region: mean, 5/25/50/75/95% quantiles, share of exact zeros, and a histogram. Per decoder, problem, step and region: mean, min and max over slots.
 - `top1_logp` and `top2_logp` are shown as surprisals $-\log p$ on a log axis. Their plots are off by default.
 
 **Differences between experiments** come from the data: number of problems, steps, slots and top-K, and which metrics and decoders exist. A plot whose data an experiment lacks is skipped, with the reason. Checked on synthetic recordings: 8 or 16 steps, 100 or 200 slots, an unknown metric, no correctness, no top-K, no tokenizer.
@@ -327,17 +423,32 @@ google-chrome --headless=new --window-size=1400,3000 --virtual-time-budget=10000
   --screenshot=/tmp/dashboard.png "file://$PWD/experiments_pablo/dashboard/index.html"
 ```
 
-## 6. Other lab sampling scripts
+### 5.4 Sharing recordings: export and import
 
-`run_lab_sample.sh` accepts any script in `github/law/scripts/sample/`. It derives the checkpoint path from the script's own default, so you only download the matching file (§3).
+`raw_data/` is local only. Recordings travel between teammates as `.tar.gz` archives made by `scripts/recordings.py` (standard library only: any `python3` runs it, no venv needed).
 
-- **Other TinyGSM runs** (`github/law/scripts/sample/tinygsm/**`): same procedure, timings and memory as §4. Notable checkpoints:
-  - `tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt`: LAW trained from scratch, the paper's main from-scratch result;
-  - `tinygsm/finetune/law/..._bs_512/0-15000.ckpt`: the same fine-tuning run at 15k steps, which the paper finds better at low NFE;
-  - `tinygsm/finetune/duo_original/duo-250000.ckpt`: the Duo starting point. It has no sampling script under `law/`; it would need the Duo sampler setup.
-- **Carry ablations and LDDM-style runs** (`hidden-replace`, `ee-add`) use `algo=law_carry_ablation`. They should work the same way. Not tested yet.
+```bash
+python3 experiments_pablo/scripts/recordings.py list                      # local recordings, size, id
+python3 experiments_pablo/scripts/recordings.py export --all              # every recording
+python3 experiments_pablo/scripts/recordings.py export steps256_T1_n128   # one (or several): path under raw_data/, unique part of it, or id prefix
+python3 experiments_pablo/scripts/recordings.py import FILE.tar.gz        # add what you don't have; -n = dry run
+experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py   # after an import
+```
+
+- **Archives** go to `experiments_pablo/exports/recordings_<name>_<date>.tar.gz` (ignored by git), or to `-o FILE`. Inside: `manifest.json` (each recording's path, id, and every file's sha256 and size) and `recordings/<path>/<files>`. All 4 recordings of 2026-11-16 (194 MB) make a 161 MB archive in about 3 s.
+- **Id of a recording** = sha256 over the sorted list of (file sha256, relative file name) of its folder, hidden files skipped. It does not depend on where the folder is or what it is called, so a renamed copy is still recognised as the same experiment.
+- **Import only adds; it never deletes or overwrites.** A recording whose id exists locally under any path is skipped. A new one goes to `raw_data/<its path>`; if that folder exists with different content, it goes to `raw_data/<path>__<id[:8]>`. Files are extracted to a hidden staging folder `raw_data/.import-*`, checked against the manifest's sha256, and moved in with one rename, so an interrupted import leaves no partial recording. Only regular files are extracted; paths with `..` or absolute paths are refused. Example: you have A, B, C, a teammate has A, B, D; after importing your `--all` archive they have A, B, C, D.
+- `--raw-dir DIR` points any command at another folder (used to test the script on copies).
+
+## 6. Lab sampling scripts without a model
+
+`run_lab_sample.sh` also accepts the path of any script in `github/law/scripts/sample/`, with the checkpoint the script defaults to under `checkpoints/` (download it by its path in `hf/law`, §3.3) or `CKPT_PATH`. To record trajectories, or to run it often, register it as a model instead (§4.7).
+
+- **Other TinyGSM runs** (`github/law/scripts/sample/tinygsm/**`): same procedure, timings and memory as §4. The main ones are registered (`gsm8k-ft15k`, `gsm8k-scratch`); `tinygsm/finetune/duo_original/duo-250000.ckpt`, the Duo starting point, has no sampling script under `law/` and would need the Duo sampler setup.
+- **Carry ablations and LDDM-style runs** (`hidden-replace`, `ee-add`) use `algo=law_carry_ablation`. They should work the same way through the wrapper. Not tested yet; the recorder supports `algo=law` only.
 - **OWT** (`github/law/scripts/sample/owt/**`): untested here, and expensive. These scripts generate 32 batches × 16 samples of length 1024 (`STEPS` default 1024) and score generative perplexity with GPT-2 Large (`eval.compute_generative_perplexity=True`; downloads about 3 GB and needs extra VRAM). Expect to lower the batch size and raise `sampler.num_sample_batches` to keep 512 samples, possibly to drop the perplexity step, and to add packages. Document the procedure here once it works.
-- **Maze / Sudoku**: no released checkpoints. They need training first.
+- **Maze**: no released checkpoints. It needs training first; a released one would also need the task (§4.7).
+- **Sudoku**: only the main run's hard-puzzle checkpoints are released (`sudoku-hard*`, §3.1); the other Sudoku runs and difficulties have none.
 
 ## 7. Local patches
 
@@ -392,8 +503,13 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | Dashboard math shows as plain text (`p_s`, `H_s^ℓ`) | No network: KaTeX comes from cdn.jsdelivr.net. Harmless. |
 | A dashboard plot says "Skipped for this experiment" | The experiment lacks the data the plot needs; the note names it. Expected for older or other-task recordings. |
 | A piped run (`... \| grep ...`) stops right after starting | If the filter fails (for example `ugrep` rejects the pattern), the run dies of a broken pipe. Write to a file or `/dev/null` and read `run.log` instead. |
+| Sudoku eval: `IndexError: list index out of range` in `datasets` (`concat_tables`) | A subset copy whose train split is empty (written before 2026-11-16 15:46): `datasets` cannot reload a 0-row split. Delete `data_cache/sudoku_<difficulty>_first<N>/` and rerun; `sudoku_data.py` now keeps one train row. |
+| Sudoku puzzles or accuracy differ from expectations | The dataset folder must be `sudoku_<difficulty>_train48000_valid2000_seed42` (§4.7: changing `data.num_valid` or `data.num_train` changes every puzzle). |
+| `This lab script has no default checkpoint under checkpoints/` | A lab script given by path whose default checkpoint is a training output (Maze, Sudoku). Use a model name (§3.1), register one (§4.7), or pass `CKPT_PATH`. |
+| `Unknown model '...'` | Not in `models.toml`; the message lists the models. `scripts/registry.py` shows them with their tasks and whether they are downloaded. |
+| `No lab repo hf/<name>` from `download.sh` | The model's checkpoint is in a lab repo that is not a submodule here: `scripts/lab.sh init` (after a fresh clone or a teammate's `add`), or `scripts/lab.sh add <owner>/<name>`. |
 
-## 9. Map of the lab code used by GSM8K evaluation
+## 9. Map of the lab code used by GSM8K and Sudoku evaluation
 
 | Step | Where (`github/law/`) |
 |---|---|
@@ -404,4 +520,6 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | Backbone with the expected-embedding carry | `models/dit_loop.py`: `LoopDiT.forward_law`, `forward_carry`, `_build_carry` |
 | DiT blocks, rotary embedding, bf16 autocast | `models/dit.py`: `DIT.forward`, `DDiTBlock` |
 | GSM8K data (prompt = `[BOS] question \n`) | `dataloader.py`: `get_gsm8k_test_dataset`; data in `data/gsm8k_test.json` |
+| Sudoku evaluation | `main.py`: `_sudoku_eval` (batches of `sudoku.batch_size`; the prompt is the first 91 tokens; exact match of the 89 solution tokens) |
+| Sudoku data and tokenizer | `dataloader.py`: `SudokuTokenizer` (12 tokens, sequence layout), `get_sudoku_dataset` (cache folder name, generation on first use); `sudoku_generator.py` (puzzles with unique solutions, each seeded by its index) |
 | Scoring | `sandbox_gsm8k.py`: `evaluate_samples` extracts the code, `exec`s it with a few whitelisted builtins plus `math`, under a 5 s alarm, calls `simple_math_problem()` and compares with the number after `####`. This is not a real sandbox. It is fine for these checkpoints, but keep in mind that it executes model-written code. |

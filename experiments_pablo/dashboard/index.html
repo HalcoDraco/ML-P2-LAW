@@ -22,7 +22,7 @@
 <body>
 <header class="top">
   <h1>LAW sampling trajectories</h1>
-  <p class="lede">Per-step signals of LAW sampling, read from $p_s = \hat p$ after every step $s = 1, \dots, N$: correctness of the decode, top-1 token, margin, entropy, and the JS and TV distances to the previous step. The question: when can sampling stop? Definitions are in <code>experiments_pablo/NOTATION.md</code> §5.</p>
+  <p class="lede">Per-step signals of LAW sampling, read from $p_s = \hat p$ after every step $s = 1, \dots, N$: correctness of the decode, the decoded tokens and when they settle, margin, entropy, and the JS and TV distances to the previous step. Every plot follows the decoder chosen in the bar: $\eta_{\mathrm{raw}}$ (sampled from $p_s$, the default, as in the lab's evaluation) or $\eta_{\max}$ (argmax). The question: when can sampling stop? Definitions are in <code>experiments_pablo/NOTATION.md</code> §5.</p>
 </header>
 <div class="controls" id="controls" role="toolbar" aria-label="Filters for every plot below"></div>
 <main id="main">

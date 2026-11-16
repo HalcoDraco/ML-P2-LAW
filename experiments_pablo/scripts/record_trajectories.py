@@ -1,38 +1,52 @@
 #!/usr/bin/env python
-"""Record the per-step trajectory of LAW sampling on GSM8K problems (raw data for the
-stopping-time study; RESEARCH_PLAN.md O5, definitions in NOTATION.md).
+"""Record the per-step trajectory of LAW sampling for a model of experiments_pablo/models.toml
+(raw data for the stopping-time study; RESEARCH_PLAN.md O5, definitions in NOTATION.md).
 
 What it records
   It runs the lab's own LAW sampler (github/law/samplers.py, LAWSampler) on the first N
-  GSM8K test problems with the lab's GSM8K evaluation settings and reads the denoiser
-  prediction p_hat = softmax(g(h)/T) after every pass s = 1..S, on the generated slots
-  only (prompt slots are never stored):
+  problems of the model's task, with the settings of the model's lab evaluation script, and
+  reads the denoiser prediction p_hat = softmax(g(h)/T) after every pass s = 1..S, on the
+  generated slots only (prompt slots are never stored):
     - during the run, per step and slot: entropy, the top-K tokens with their
       log-probabilities (so top-1 token and top-1 vs top-2 margin), and one sampled
       decode (the lab's raw decoder eta_raw, drawn from a private RNG stream);
     - per step and slot, also: Jensen-Shannon divergence and total variation between
       p_hat at this step and at the previous one;
-    - at the end, every per-step decode (sampled and argmax) is detokenized and scored
-      with the lab's sandbox, giving a 0/1 correctness per step and decoder.
+    - at the end, every per-step decode (sampled and argmax) is scored the way the lab's
+      evaluation scores the final one, giving a 0/1 correctness per step and decoder.
   All metrics are computed in float64 from the model's bf16 logits. The full p_hat vectors
-  are not stored (about 22 GB for 16 problems at 32 steps, NOTATION.md §6).
+  are not stored when |V| is large (about 22 GB for 16 GSM8K problems at 32 steps,
+  NOTATION.md §6); the top-K arrays hold all of p_hat when K = |V| (Sudoku: 12).
+
+Tasks
+  The task is the lab script's mode=. Everything that differs between tasks is a class below
+  (TASKS): which problems, the prompt of a batch, the Hydra overrides, and the scoring.
+    gsm8k   (gsm8k_eval)   the GSM8K test problems; the program is detokenized and run in the
+                           lab's sandbox (main._sample_gsm8k, sandbox_gsm8k.evaluate_samples)
+    sudoku  (sudoku_eval)  the lab's generated validation puzzles (scripts/sudoku_data.py);
+                           exact match of the 89 solution tokens (main._sudoku_eval), plus the
+                           wrong cells and constraint violations of the grid (NOTATION.md §5,
+                           item 7)
+  A model with another mode needs a new class here (AGENT_DOCUMENTATION.md §4.7).
 
 Faithfulness
   The sampler is not modified. A forward hook on the LM head (backbone.output_layer) reads
   the logits g(h), and the loop below is samplers.run_sampler unrolled. Extra random draws
   use a private torch.Generator, so the global CUDA RNG stream (prior draw and final decode)
-  is the one `main.py mode=gsm8k_eval` uses with the same seed and batch size. The final
-  responses are therefore identical to a scripts/run_lab_sample.sh run with the same
-  NUM_EXAMPLES, STEPS, TEMPERATURE and BATCH_SIZE (checked in RESEARCH_NOTEBOOK.md).
+  is the one the lab's evaluation uses with the same seed and batch size. The final decodes
+  are therefore identical to a scripts/run_lab_sample.sh run of the same model with the same
+  NUM_EXAMPLES, STEPS, TEMPERATURE and BATCH_SIZE (AGENT_DOCUMENTATION.md §4.6).
 
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
-  experiments_pablo/raw_data/<lab setting>/<tag>/
-    meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  run.log
+  experiments_pablo/raw_data/<model>/<tag>/
+    meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  config.yaml  run.log
   scripts/build_dashboard.py turns these into the dashboard's data (AGENT_DOCUMENTATION.md §5.3).
 
-Usage (from the repo root; about 1 minute for 16 problems at 32 steps)
+Usage (from the repo root; the models: scripts/registry.py, or --list)
   experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
-      --num-examples 16 --steps 32 --temperature 0.1
+      gsm8k-ft50k --num-examples 16 --steps 32 --temperature 0.1      # about 1.5 min
+  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+      sudoku-hard --num-examples 16 --steps 100 --temperature 0.3     # about 16 s
 """
 import argparse
 import datetime
@@ -41,6 +55,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -59,9 +74,9 @@ os.environ.setdefault('TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD', '1')  # as in the lab'
 os.environ.setdefault('WANDB_MODE', 'offline')
 sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
 sys.path[:0] = [str(HERE / 'shims'), str(LAB)]  # flash-attn stand-in, then the lab's modules
+sys.path.append(str(HERE / 'scripts'))           # registry, sudoku_data
 
-DEFAULT_SETTING = ('tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-'
-                   'last-only-temperature-rng-3-bs-512')
+import registry  # noqa: E402  (experiments_pablo/scripts/registry.py: the models of models.toml)
 
 
 class Tee:
@@ -83,43 +98,54 @@ class Tee:
 def parse_args():
   p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                               formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument('--setting', default=DEFAULT_SETTING,
-                 help='lab GSM8K script under github/law/scripts/sample/, without .sh '
-                      '(its Hydra overrides and default checkpoint are used)')
-  p.add_argument('--ckpt', help='checkpoint path (default: experiments_pablo/checkpoints/'
-                                '<the lab script default>)')
-  p.add_argument('--num-examples', type=int, default=16, help='first N GSM8K test problems')
-  p.add_argument('--steps', type=int, default=32, help='sampling steps = NFE')
-  p.add_argument('--temperature', type=float, default=0.1, help='sampling temperature T')
-  p.add_argument('--batch-size', type=int, default=4,
-                 help='problems per batch (4 fits in 6 GB of VRAM with room to spare)')
+  p.add_argument('model', nargs='?', help='model of experiments_pablo/models.toml (see --list)')
+  p.add_argument('--list', action='store_true', help='list the models and exit')
+  p.add_argument('--num-examples', type=int, default=16,
+                 help='first N problems of the task: GSM8K test problems, Sudoku validation puzzles')
+  p.add_argument('--steps', type=int, help="sampling steps = NFE (default: the lab script's, "
+                                           '512 for TinyGSM, 180 for Sudoku)')
+  p.add_argument('--temperature', type=float, default=1.0, help='sampling temperature T (default 1)')
+  p.add_argument('--batch-size', type=int,
+                 help='problems per batch (default: 4 for GSM8K, which fits 6 GB of VRAM with room '
+                      "to spare; the lab script's sudoku.batch_size, 64, for Sudoku)")
   p.add_argument('--seed', type=int, default=1, help='config.seed (the lab default is 1)')
-  p.add_argument('--topk', type=int, default=16, help='tokens kept per step and slot')
-  p.add_argument('--timeout', type=float, default=5.0, help='sandbox timeout (lab default 5 s)')
-  p.add_argument('--workers', type=int, default=8, help='parallel sandbox processes')
+  p.add_argument('--topk', type=int, default=16,
+                 help='tokens kept per step and slot (at most |V|: 12 for Sudoku)')
+  p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
+  p.add_argument('--timeout', type=float, default=5.0, help='GSM8K: sandbox timeout (lab default 5 s)')
+  p.add_argument('--workers', type=int, default=8, help='GSM8K: parallel sandbox processes')
   p.add_argument('--tag', help='run folder name (default steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>)')
-  p.add_argument('--out-dir', help='output folder (default experiments_pablo/raw_data/<setting>/<tag>)')
+  p.add_argument('--out-dir', help='output folder (default experiments_pablo/raw_data/<model>/<tag>)')
   return p.parse_args()
 
 
-def lab_script_settings(setting):
-  """Fixed Hydra overrides and default checkpoint of a lab sampling script."""
-  path = LAB / 'scripts' / 'sample' / f'{setting}.sh'
+def lab_script_overrides(path):
+  """Fixed Hydra overrides of a lab sampling script.
+
+  The `python -u -m main ...` command is joined across its line continuations and split
+  like the shell does, so quoted arguments ('algo.pass_count_probabilities=[0.1,0.9]')
+  are kept. Arguments that use shell variables (paths, steps, temperature, difficulty,
+  nodes, devices) and hydra.* are left out: main() and the task set them.
+  """
   text = path.read_text()
-  match = re.search(r'CKPT_PATH:-\$\{REPO_ROOT\}/checkpoints/([^}]*)\}', text)
-  ckpt_rel = match.group(1) if match else None
+  command = re.search(r'^\s*python\s+-u\s+-m\s+main\s+(.*)$', re.sub(r'\\\n', ' ', text), re.M)
+  if not command:
+    raise SystemExit(f'{path}: no `python -u -m main ...` command')
   overrides = []
-  for line in text.splitlines():
-    match = re.match(r'\s+([A-Za-z_][\w.]*)=(\S+?)\s*\\?$', line)
-    if not match:
-      continue
-    key, value = match.group(1), match.group(2).strip('"')
-    if '$' in value or key.startswith('hydra.'):
-      continue  # paths, steps, temperature, nodes, devices: set below
-    overrides.append(f'{key}={value}')
-  if 'mode=gsm8k_eval' not in overrides or 'algo=law' not in overrides:
-    raise SystemExit(f'{path} is not a LAW GSM8K evaluation script')
-  return path, ckpt_rel, overrides
+  for arg in shlex.split(command.group(1)):
+    key, eq, value = arg.partition('=')
+    if eq and '$' not in value and not key.startswith('hydra.'):
+      overrides.append(arg)
+  if 'algo=law' not in overrides:
+    raise SystemExit(f'{path} is not a LAW evaluation script (algo=law)')
+  return overrides
+
+
+def lab_default_steps(path):
+  match = re.search(r'STEPS="\$\{STEPS:-(\d+)\}"', path.read_text())
+  if not match:
+    raise SystemExit(f'{path}: no default STEPS; pass --steps')
+  return int(match.group(1))
 
 
 def git_head(path):
@@ -133,61 +159,407 @@ def git_head(path):
     return None
 
 
-def score_response(response, ground_truth, timeout):
-  """Run gsm8k_score.py on one response in a fresh process with a hard limit."""
-  env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
-  request = json.dumps({'response': response, 'ground_truth': ground_truth, 'timeout': timeout})
-  try:
-    proc = subprocess.run([sys.executable, str(SCORER)], input=request, capture_output=True,
-                          text=True, timeout=2 * timeout + 30, env=env)
-    result = json.loads(proc.stdout)
-  except subprocess.TimeoutExpired:
-    result = {'correct': False, 'answer': None, 'gold': None, 'status': 'killed',
-              'consistent': True}
-  except (json.JSONDecodeError, ValueError):
-    result = {'correct': False, 'answer': None, 'gold': None, 'status': 'scorer_error',
-              'consistent': True}
-  return result
+def _js_kernel(d):
+  """f(d) = (1+d) log(1+d) + (1-d) log(1-d) for d in [-1, 1], accurate down to d -> 0
+  (series below |d| = 1e-2, where the closed form cancels to first order)."""
+  import torch
+  d2 = d * d
+  series = d2 * (1 + d2 * (1 / 6 + d2 * (1 / 15 + d2 / 28)))
+  closed = torch.special.xlogy(1 + d, 1 + d) + torch.special.xlogy(1 - d, 1 - d)
+  return torch.where(d.abs() < 1e-2, series, closed)
 
 
-def consecutive_js_tv(logp, prev_logp):
+def consecutive_js_tv(logp, prev_logp, chunk=128):
   """JS divergence (nats) and TV distance between two steps' p_hat, per slot.
 
   logp, prev_logp: (slots, |V|) float64 log-probabilities on the GPU.
+
+  Numerically stable form (NOTATION.md §5, "Precision"). p_hat is close to one-hot, and
+  once the mass off the top token a falls below ~1e-16, p(a) and q(a) both round to 1.0:
+  the naive 0.5 * sum |p - q| then drops the top token's term and is up to 2x too low,
+  and the naive JS gets an absolute noise floor of ~1e-17. Here the top token's terms use
+  the exact identity p(a) - q(a) = tau_q - tau_p, with tau = sum_{v != a} of the mass,
+  and every JS term is written as m_v f(d_v) / 2 with m = (p + q)/2 and
+  d = (p - q)/(p + q) = tanh((log p - log q)/2), so it stays accurate when p ~ q.
   """
   import torch
-  p, q = logp.exp(), prev_logp.exp()
-  log_m = torch.logaddexp(logp, prev_logp) - math.log(2.0)          # log of the mixture m
-  js = (0.5 * ((logp - log_m) * p + (prev_logp - log_m) * q).sum(-1)).clamp_(min=0.0)
-  tv = 0.5 * (p - q).abs_().sum(-1)
-  return js, tv
+  js_out, tv_out = [], []
+  for r0 in range(0, logp.shape[0], chunk):
+    lp, lq = logp[r0:r0 + chunk], prev_logp[r0:r0 + chunk]
+    a = lp.argmax(-1, keepdim=True)                                  # top token at step s
+    p, q = lp.exp(), lq.exp()
+    p.scatter_(-1, a, 0.0)
+    q.scatter_(-1, a, 0.0)
+    tau_p, tau_q = p.sum(-1), q.sum(-1)                              # mass off token a
+    diff = q - p
+    top_diff = diff.sum(-1)                         # = tau_q - tau_p = p(a) - q(a), no cancellation
+    tv = 0.5 * (diff.abs_().sum(-1) + top_diff.abs())
+    del p, q, diff
+    m = (torch.logaddexp(lp, lq) - math.log(2.0)).exp_()             # (p + q) / 2
+    d = torch.tanh(0.5 * (lp - lq))                                  # (p - q) / (p + q)
+    m.scatter_(-1, a, (1.0 - 0.5 * (tau_p + tau_q)).unsqueeze(-1))
+    d.scatter_(-1, a, (top_diff / (2.0 - tau_p - tau_q)).unsqueeze(-1))
+    d.clamp_(-1.0, 1.0)                    # rounding can push |d| past 1 when the top token switches
+    js = 0.5 * (m * _js_kernel(d)).sum(-1)
+    js_out.append(js)
+    tv_out.append(tv)
+    del m, d
+  return torch.cat(js_out), torch.cat(tv_out)
 
 
+# ============================================================================== tasks
+DECODERS = ('sample', 'argmax')
+
+
+class Task:
+  """What differs between tasks. A subclass per lab evaluation mode, registered in TASKS.
+
+  prepare()  runs before the model is loaded and returns the task's Hydra overrides;
+  select()   picks the first N problems of the lab's evaluation dataset;
+  prefix()   builds one batch's prompt as the lab's evaluation does (same RNG use);
+  score()    scores every per-step decode, writes decodes.jsonl and problems.jsonl, and
+             returns the correctness per decoder, extra arrays and extra meta.json fields.
+  """
+  name = None
+  scoring = None
+
+  def __init__(self, model, lab_values, args):
+    self.model, self.lab_values, self.args = model, lab_values, args
+
+  def default_batch_size(self):
+    raise NotImplementedError
+
+  files_doc = {}
+  conventions = {}
+
+
+class Gsm8kTask(Task):
+  name = 'gsm8k'
+  scoring = "the lab's sandbox (sandbox_gsm8k.evaluate_samples) on the detokenized program"
+
+  def default_batch_size(self):
+    return 4
+
+  def prepare(self, n_examples, steps, temperature, batch_size, out):
+    # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache).
+    cache_dir = HERE / 'data_cache' / f'gsm8k_first{n_examples}'
+    subset_json = cache_dir / 'gsm8k_test.json'
+    if not subset_json.exists():
+      cache_dir.mkdir(parents=True, exist_ok=True)
+      records = json.load(open(LAB / 'data' / 'gsm8k_test.json'))[:n_examples]
+      json.dump(records, open(subset_json, 'w'))
+    return [f'data.data_path={subset_json}', f'data.cache_dir={cache_dir}',
+            f'sampler.steps={steps}', f'sampler.temperature_schedule=constant-{temperature:g}',
+            f'loader.eval_batch_size={batch_size}', f'gsm8k.output_dir={out}']
+
+  def select(self, dataset, n_examples, tokenizer):
+    import numpy as np
+    n = len(dataset)  # the subset JSON holds exactly the first n_examples
+    return n, np.array([len(dataset[i]['input_ids']) for i in range(n)], dtype=np.int32)
+
+  def prefix(self, dataset, batch, device, tokenizer, lab_main):  # as main._sample_gsm8k
+    import torch
+    ids = [torch.tensor(dataset[i]['input_ids']) for i in batch]
+    return lab_main._pad_prefix_batch(ids, device)
+
+  @staticmethod
+  def _score_one(response, ground_truth, timeout):
+    """Run gsm8k_score.py on one response in a fresh process with a hard limit."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    request = json.dumps({'response': response, 'ground_truth': ground_truth, 'timeout': timeout})
+    try:
+      proc = subprocess.run([sys.executable, str(SCORER)], input=request, capture_output=True,
+                            text=True, timeout=2 * timeout + 30, env=env)
+      result = json.loads(proc.stdout)
+    except subprocess.TimeoutExpired:
+      result = {'correct': False, 'answer': None, 'gold': None, 'status': 'killed',
+                'consistent': True}
+    except (json.JSONDecodeError, ValueError):
+      result = {'correct': False, 'answer': None, 'gold': None, 'status': 'scorer_error',
+                'consistent': True}
+    return result
+
+  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens):
+    import numpy as np
+    import sandbox_gsm8k
+    args = self.args
+    # Detokenize every per-step decode exactly as main._sample_gsm8k does, then score.
+    questions = [dataset[i]['prompt'] for i in range(n)]
+    truths = [dataset[i]['response_ground_truth'] for i in range(n)]
+    responses = {}
+    for i in range(n):
+      g = int(gen_len[i])
+      for k in range(steps):
+        for decoder in DECODERS:
+          responses[(i, k, decoder)] = tokenizer.decode(dec_tokens[decoder][i, k, :g].tolist(),
+                                                        skip_special_tokens=True)
+    unique = sorted({(i, text) for (i, _, _), text in responses.items()})
+    print(f'[record] scoring {len(unique)} distinct responses '
+          f'({len(responses)} decodes) with the lab sandbox, {args.workers} processes...')
+    start = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+      scored = list(pool.map(lambda item: self._score_one(item[1], truths[item[0]], args.timeout),
+                             unique))
+    results = dict(zip(unique, scored))
+    inconsistent = sum(not r['consistent'] for r in scored)
+    print(f'[record] scored in {time.perf_counter() - start:.0f} s; statuses: '
+          + ', '.join(f'{s} {c}' for s, c in sorted(
+              {s: sum(r["status"] == s for r in scored) for s in {r["status"] for r in scored}}.items()))
+          + f'; answer/correct inconsistencies: {inconsistent}')
+    correct = {d: np.zeros((n, steps), dtype=np.int8) for d in DECODERS}
+    with open(out / 'decodes.jsonl', 'w') as f:
+      for i in range(n):
+        for k in range(steps):
+          for decoder in DECODERS:
+            text = responses[(i, k, decoder)]
+            r = results[(i, text)]
+            correct[decoder][i, k] = int(r['correct'])
+            f.write(json.dumps({'problem': i, 'step': k + 1, 'decoder': decoder,
+                                'correct': int(r['correct']), 'answer': r['answer'],
+                                'status': r['status'], 'response': text}) + '\n')
+    with open(out / 'problems.jsonl', 'w') as f:
+      for i in range(n):
+        final = results[(i, responses[(i, steps - 1, 'sample')])]
+        f.write(json.dumps({
+          'problem': i, 'gsm8k_test_index': i, 'prompt_len': int(prompt_len[i]),
+          'gen_len': int(gen_len[i]), 'gold_answer': sandbox_gsm8k._extract_gold_answer(truths[i]),
+          'final_correct': int(final['correct']), 'final_answer': final['answer'],
+          'final_response': responses[(i, steps - 1, 'sample')],
+          'question': questions[i], 'response_ground_truth': truths[i]}) + '\n')
+    meta = {'gsm8k_test_indices': list(range(n)), 'sandbox_timeout_s': args.timeout,
+            'distinct_responses_scored': len(unique),
+            'answer_correct_inconsistencies': inconsistent}
+    return correct, {}, meta
+
+
+# Sudoku solution layout (dataloader.SudokuTokenizer): 9 rows of 9 cells with a row
+# separator between consecutive rows, so slot 10 r + c is cell (r, c) and slot 10 r + 9
+# (r < 8) is a separator.
+SUDOKU_CELL_SLOTS = [10 * r + c for r in range(9) for c in range(9)]
+SUDOKU_SEP_SLOTS = [10 * r + 9 for r in range(8)]
+
+
+def sudoku_scores(tokens, puzzle, solution, sep_id):
+  """Score decoded Sudoku solutions at every step (NOTATION.md §5, item 7).
+
+  tokens: (P, S, 89) decoded solution slots; puzzle, solution: (P, 89), the prompt's puzzle
+  and the reference solution, aligned with the same slots. Returns (P, S) arrays:
+    correct      all 89 tokens equal the solution (main._sudoku_eval's exact match)
+    wrong_cells  cells (of 81) whose decoded token differs from the solution
+    violations   what a sampler could check without the solution: over the 27 rows,
+                 columns and 3x3 boxes, the sum of (9 - distinct digits 1-9 in the unit);
+                 plus the clue cells whose digit differs from the puzzle; plus the
+                 separator slots without the separator. It is 0 exactly when the grid is
+                 the puzzle's unique solution, i.e. when `correct`.
+    malformed    some cell holds a non-digit token or some separator slot another token
+  """
+  import numpy as np
+  P, S = tokens.shape[:2]
+  cells = tokens[..., SUDOKU_CELL_SLOTS].reshape(P, S, 9, 9)
+  sol = solution[:, SUDOKU_CELL_SLOTS].reshape(P, 1, 9, 9)
+  puz = puzzle[:, SUDOKU_CELL_SLOTS].reshape(P, 1, 9, 9)
+  correct = (tokens == solution[:, None, :]).all(-1)
+  wrong_cells = (cells != sol).sum((-2, -1))
+  digit = (cells >= 1) & (cells <= 9)
+  onehot = (cells[..., None] == np.arange(1, 10)) & digit[..., None]      # (P, S, row, col, d)
+  rows = onehot.any(3).sum(-1)                                            # distinct digits per row
+  cols = onehot.any(2).sum(-1)
+  boxes = onehot.reshape(P, S, 3, 3, 3, 3, 9).any((3, 5)).sum(-1)         # (P, S, 3, 3)
+  unit_missing = (9 - rows).sum(-1) + (9 - cols).sum(-1) + (9 - boxes).sum((-2, -1))
+  clue_changed = ((puz != 0) & (cells != puz)).sum((-2, -1))
+  wrong_seps = (tokens[..., SUDOKU_SEP_SLOTS] != sep_id).sum(-1)
+  violations = unit_missing + clue_changed + wrong_seps
+  malformed = ~digit.all((-2, -1)) | (wrong_seps > 0)
+  return {'correct': correct, 'wrong_cells': wrong_cells.astype(np.int16),
+          'violations': violations.astype(np.int16), 'malformed': malformed}
+
+
+def sudoku_grid_text(slots):
+  """The 81 cells of an 89-token solution as a string: digits, '.' for any other token."""
+  return ''.join(str(int(t)) if 1 <= t <= 9 else '.' for t in (slots[j] for j in SUDOKU_CELL_SLOTS))
+
+
+class SudokuTask(Task):
+  name = 'sudoku'
+  scoring = 'exact match of the 89 solution tokens with the unique solution (main._sudoku_eval)'
+  files_doc = {
+    'metrics.npz': {
+      'wrong_cells_sample, wrong_cells_argmax': '(P, S) cells (of 81) whose decoded token differs '
+                                                'from the solution',
+      'violations_sample, violations_argmax': '(P, S) constraint violations of the decoded grid, '
+                                              'checkable without the solution: sum over the 27 rows, '
+                                              'columns and boxes of (9 - distinct digits), + clue cells '
+                                              'changed, + separator slots wrong; 0 iff correct',
+    },
+    'topk.npz': {'note': 'K = |V| = 12: the whole of p_hat, sorted'},
+    'decodes.jsonl': ('one line per (problem, step 1..S, decoder): correct, answer (the 81 '
+                      "cells, '.' for a non-digit token), status (ok, or malformed: a cell "
+                      'without a digit or a separator slot without the separator), '
+                      'wrong_cells, violations, response (tokenizer.decode of the 89 slots, '
+                      "as the lab's results.json 'generated')"),
+    'problems.jsonl': ('one line per problem: validation index, difficulty, number of clues, '
+                       "puzzle and solution (81 cells, '.' blank) and their 89 tokens aligned "
+                       'with the slots, final response, correctness, wrong cells, violations'),
+  }
+  conventions = {'sudoku_slots': ('slot 10 r + c is cell (r, c) for r, c in 0..8; slot 10 r + 9 '
+                                  '(r = 0..7) is the row separator (token 10); tokens 1-9 are digits, '
+                                  '0 the empty cell, 11 BOS')}
+
+  def __init__(self, model, lab_values, args):
+    super().__init__(model, lab_values, args)
+    self.difficulty = model.env.get('DIFFICULTY', 'hard')  # the lab scripts default to hard
+
+  def default_batch_size(self):
+    return int(self.lab_values.get('sudoku.batch_size', 64))
+
+  def prepare(self, n_examples, steps, temperature, batch_size, out):
+    # The full validation set, as the lab's sudoku_eval reads it; the first N are recorded.
+    # Generated on first use with every CPU (scripts/sudoku_data.py; ~13 min for hard).
+    import sudoku_data
+    self.cache_dir = sudoku_data.CACHE
+    sudoku_data.full_dataset(self.difficulty)
+    return [f'data.difficulty={self.difficulty}', f'data.cache_dir={self.cache_dir}',
+            f'sampler.steps={steps}', f'sampler.temperature_schedule=constant-{temperature:g}',
+            f'sudoku.batch_size={batch_size}', f'sudoku.output_dir={out}']
+
+  def select(self, dataset, n_examples, tokenizer):
+    import numpy as np
+    n = min(n_examples, len(dataset))
+    return n, np.full(n, tokenizer.prompt_len, dtype=np.int32)
+
+  def prefix(self, dataset, batch, device, tokenizer, lab_main):  # as main._sudoku_eval
+    import torch
+    full = torch.stack([dataset[i]['input_ids'] for i in batch])
+    padded = full[:, :tokenizer.prompt_len].to(device)
+    return padded, torch.full((len(batch),), tokenizer.prompt_len, device=device)
+
+  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens):
+    import numpy as np
+    import torch
+    import sudoku_data
+    start = time.perf_counter()
+    seq = torch.stack([dataset[i]['input_ids'] for i in range(n)]).numpy().astype(np.int64)
+    p0 = tokenizer.prompt_len
+    puzzle = seq[:, 1:1 + tokenizer.seq_len]                        # [BOS] puzzle [BOS] solution
+    solution = seq[:, p0:]
+    sep = tokenizer.row_separator_id
+    scores = {d: sudoku_scores(dec_tokens[d].astype(np.int64), puzzle, solution, sep) for d in DECODERS}
+    correct = {d: np.zeros((n, steps), dtype=np.int8) for d in DECODERS}
+    inconsistent = 0
+    with open(out / 'decodes.jsonl', 'w') as f:
+      for i in range(n):
+        for k in range(steps):
+          for decoder in DECODERS:
+            sc, toks = scores[decoder], dec_tokens[decoder][i, k]
+            correct[decoder][i, k] = int(sc['correct'][i, k])
+            inconsistent += int(bool(sc['correct'][i, k]) != (sc['violations'][i, k] == 0))
+            f.write(json.dumps({
+              'problem': i, 'step': k + 1, 'decoder': decoder, 'correct': int(sc['correct'][i, k]),
+              'answer': sudoku_grid_text(toks), 'status': 'malformed' if sc['malformed'][i, k] else 'ok',
+              'wrong_cells': int(sc['wrong_cells'][i, k]), 'violations': int(sc['violations'][i, k]),
+              'response': tokenizer.decode(toks)}) + '\n')
+    with open(out / 'problems.jsonl', 'w') as f:
+      for i in range(n):
+        fin = dec_tokens['sample'][i, -1]
+        f.write(json.dumps({
+          'problem': i, 'dataset_index': i, 'split': 'validation', 'difficulty': self.difficulty,
+          'prompt_len': int(prompt_len[i]), 'gen_len': int(gen_len[i]),
+          'n_clues': int((puzzle[i, SUDOKU_CELL_SLOTS] != 0).sum()),
+          'puzzle': ''.join(str(int(t)) if t else '.' for t in puzzle[i, SUDOKU_CELL_SLOTS]),
+          'solution': sudoku_grid_text(solution[i]),
+          'puzzle_tokens': puzzle[i].tolist(), 'solution_tokens': solution[i].tolist(),
+          'final_correct': int(scores['sample']['correct'][i, -1]),
+          'final_wrong_cells': int(scores['sample']['wrong_cells'][i, -1]),
+          'final_violations': int(scores['sample']['violations'][i, -1]),
+          'final_response': tokenizer.decode(fin),
+          'question': tokenizer.decode(puzzle[i]),
+          'response_ground_truth': tokenizer.decode(solution[i])}) + '\n')
+    arrays = {}
+    for d in DECODERS:
+      arrays[f'wrong_cells_{d}'] = scores[d]['wrong_cells']
+      arrays[f'violations_{d}'] = scores[d]['violations']
+    n_malformed = sum(int(scores[d]['malformed'].sum()) for d in DECODERS)
+    print(f'[record] scored {n * steps * len(DECODERS)} decodes by exact match in '
+          f'{time.perf_counter() - start:.1f} s; malformed grids: {n_malformed}; '
+          f'violations/correct inconsistencies: {inconsistent}')
+    meta = {
+      'difficulty': self.difficulty, 'dataset_indices': list(range(n)),
+      'dataset': {'name': 'sudoku', 'split': 'validation', 'difficulty': self.difficulty,
+                  'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
+                  'data_seed': int(config.data.data_seed),
+                  'cache': str((self.cache_dir / sudoku_data.dataset_dir_name(config)).relative_to(HERE))},
+      'row_separator_id': sep, 'empty_cell_id': tokenizer.empty_token_id,
+      'malformed_decodes': n_malformed, 'violations_correct_inconsistencies': inconsistent,
+    }
+    return correct, arrays, meta
+
+
+TASKS = {t.name: t for t in (Gsm8kTask, SudokuTask)}
+
+FILES_DOC = {
+  'metrics.npz': {
+    'problem, prompt_len, gen_len': '(P,) problem index, prompt length, generated slots',
+    'gen_mask': '(P, J) True where slot j is generated (j < gen_len)',
+    't': '(S,) diffusion time of each pass (1 -> 1/S)',
+    'correct_sample': '(P, S) 1 if the eta_raw decode of p_hat at step s is correct; '
+                      'the last step is the run\'s own decode',
+    'correct_argmax': '(P, S) 1 if the argmax (eta_max) decode at step s is correct',
+    'top1_id, top2_id': '(P, S, J) most and second most likely token',
+    'top1_logp, top2_logp': '(P, S, J) their log-probabilities',
+    'margin': '(P, S, J) p_hat(top1) - p_hat(top2)',
+    'entropy': '(P, S, J) Shannon entropy of p_hat, nats',
+    'js_prev, tv_prev': '(P, S, J) JS divergence (nats) and TV distance between steps s '
+                        'and s-1; NaN at s = 0',
+    'sample_id': '(P, S, J) tokens of the eta_raw decode at step s',
+  },
+  'topk.npz': {'topk_logp, topk_id': '(P, S, J, K) top-K log-probabilities and tokens'},
+  'decodes.jsonl': 'one line per (problem, step 1..S, decoder): correct, answer, status, '
+                   'response text',
+  'problems.jsonl': 'one line per problem: question, ground truth, gold answer, prompt '
+                    'length, final response, answer and correctness',
+}
+CONVENTIONS = {
+  'step': 'array index s = 0..S-1 is pass s+1 of S; in the paper it is the pass at time '
+          't_n with n = S - s (input c_{t_n}); t[s] is that time',
+  'slot': 'array index j = 0..gen_len-1 is sequence position prompt_len + j; '
+          'entries with j >= gen_len are padding (NaN or -1; see gen_mask)',
+  'units': 'natural log (nats) for entropy, log-probabilities and JS; TV in [0, 1]',
+  'precision': 'metrics computed in float64 from the bf16 logits g(h) after the '
+               "sampler's bf16 division by T; stored as float32",
+}
+
+
+# ============================================================================== main
 def main():
   args = parse_args()
+  if args.list or not args.model:
+    registry.print_list(sys.stdout if args.list else sys.stderr)
+    sys.exit(0 if args.list else 'record_trajectories.py: give a model (see the list above)')
+  model = registry.get(args.model)
   start = datetime.datetime.now()
-  lab_script, ckpt_rel, lab_overrides = lab_script_settings(args.setting)
-  ckpt = Path(args.ckpt) if args.ckpt else HERE / 'checkpoints' / ckpt_rel
+  if model.task not in TASKS:
+    raise SystemExit(f'Model {model.name}: task {model.task!r} (mode= of {model.script.name}) is '
+                     f'not supported yet; tasks: {", ".join(TASKS)} (AGENT_DOCUMENTATION.md §4.7)')
+  lab_overrides = lab_script_overrides(model.script)
+  lab_values = dict(o.split('=', 1) for o in lab_overrides)
+  task = TASKS[model.task](model, lab_values, args)
+  ckpt = Path(args.ckpt).resolve() if args.ckpt else model.checkpoint
   if not ckpt.is_file():
-    raise SystemExit(f'Missing checkpoint {ckpt}; download it with experiments_pablo/scripts/'
-                     f'download.sh {ckpt_rel}')
-  n_examples, steps, temperature = args.num_examples, args.steps, args.temperature
-  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{args.batch_size}_'
+    raise SystemExit(f'Missing checkpoint {ckpt}; download it with '
+                     f'experiments_pablo/scripts/download.sh {model.name}')
+  ckpt_source = None if args.ckpt else model.source()
+  n_examples, temperature = args.num_examples, args.temperature
+  steps = args.steps or lab_default_steps(model.script)
+  batch_size = args.batch_size or task.default_batch_size()
+  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{batch_size}_'
                      f'seed{args.seed}_{start:%Y%m%d-%H%M%S}')
-  out = Path(args.out_dir) if args.out_dir else HERE / 'raw_data' / args.setting / tag
+  out = Path(args.out_dir) if args.out_dir else HERE / 'raw_data' / model.name / tag
   out.mkdir(parents=True, exist_ok=False)
   log_file = open(out / 'run.log', 'w')
   sys.stdout = Tee(sys.__stdout__, log_file)
   sys.stderr = Tee(sys.__stderr__, log_file)
-  print(f'[record] {start:%Y-%m-%d %H:%M:%S} -> {out}')
-
-  # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache).
-  cache_dir = HERE / 'data_cache' / f'gsm8k_first{n_examples}'
-  subset_json = cache_dir / 'gsm8k_test.json'
-  if not subset_json.exists():
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    records = json.load(open(LAB / 'data' / 'gsm8k_test.json'))[:n_examples]
-    json.dump(records, open(subset_json, 'w'))
+  print(f'[record] {start:%Y-%m-%d %H:%M:%S} {model.name} -> {out}')
+  task_overrides = task.prepare(n_examples, steps, temperature, batch_size, out)
 
   import numpy as np
   import torch
@@ -198,28 +570,17 @@ def main():
   import algo
   import dataloader
   import samplers
-  import sandbox_gsm8k
   from models.dit_loop import apply_temperature
 
-  overrides = lab_overrides + [
-    f'eval.checkpoint_path={ckpt}',
-    f'data.data_path={subset_json}',
-    f'data.cache_dir={cache_dir}',
-    f'sampler.steps={steps}',
-    f'sampler.temperature_schedule=constant-{temperature:g}',
-    f'loader.eval_batch_size={args.batch_size}',
-    f'gsm8k.output_dir={out}',
-    'trainer.num_nodes=1',
-    'trainer.devices=1',
-    f'seed={args.seed}',
-  ]
+  overrides = lab_overrides + [f'eval.checkpoint_path={ckpt}'] + task_overrides + [
+    'trainer.num_nodes=1', 'trainer.devices=1', f'seed={args.seed}']
   with initialize_config_dir(config_dir=str(LAB / 'configs'), version_base=None):
     config = compose(config_name='config', overrides=overrides)
   if config.sampler.predictor != 'law' or config.sampler.steps_policy != 'full':
     raise SystemExit('expected the LAW sampler with steps_policy=full')
   (out / 'config.yaml').write_text(OmegaConf.to_yaml(config, resolve=False))
 
-  # The order of main.main() then main._gsm8k_eval() and _sample_gsm8k(), so that the
+  # The order of main.main() then main._gsm8k_eval() (or _sudoku_eval()), so that the
   # global RNG streams match the lab's evaluation.
   if config.allow_tf32:
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -229,25 +590,24 @@ def main():
   torch.set_grad_enabled(False)
   L.seed_everything(config.seed)
   tokenizer = dataloader.get_tokenizer(config)
-  L.seed_everything(config.seed)  # _gsm8k_eval: seed + global_rank (0)
+  L.seed_everything(config.seed)  # _gsm8k_eval / _sudoku_eval: seed + global_rank (0)
   device = torch.device('cuda')
-  model = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
-                                        strict=config.eval.strict_loading, map_location='cpu')
+  model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
+                                         strict=config.eval.strict_loading, map_location='cpu')
   gc.collect()  # CPU loading + gc: see shims/law_local_main.py
-  model.to(device)
+  model_.to(device)
   if config.eval.disable_ema:
-    model.ema = None
-  model._eval_mode()  # EMA weights into the backbone, eval mode
+    model_.ema = None
+  model_._eval_mode()  # EMA weights into the backbone, eval mode
   dataset = dataloader.get_dataset(config, tokenizer, mode='valid')
 
-  n = len(dataset)
-  ctx = model.num_tokens
-  vocab = model.vocab_size
-  topk = args.topk
-  prompt_len = np.array([len(dataset[i]['input_ids']) for i in range(n)], dtype=np.int32)
+  n, prompt_len = task.select(dataset, n_examples, tokenizer)
+  ctx = model_.num_tokens
+  vocab = model_.vocab_size
+  topk = min(args.topk, vocab)
   gen_len = ctx - prompt_len
   slots = int(gen_len.max())
-  print(f'[record] {n} problems, {steps} steps, T={temperature:g}, batch {args.batch_size}, '
+  print(f'[record] {task.name}: {n} problems, {steps} steps, T={temperature:g}, batch {batch_size}, '
         f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
@@ -263,20 +623,19 @@ def main():
   nfe = []
 
   captured = []
-  hook = model.backbone.output_layer.register_forward_hook(
+  hook = model_.backbone.output_layer.register_forward_hook(
     lambda module, inputs, output: captured.append(output))
   private_rng = torch.Generator(device=device)
   private_rng.manual_seed(1_000_003 + config.seed)  # intermediate decodes only
 
   sampling_start = time.perf_counter()
-  for b0 in range(0, n, args.batch_size):
-    batch = list(range(b0, min(n, b0 + args.batch_size)))
-    ids = [torch.tensor(dataset[i]['input_ids']) for i in batch]
-    padded, lengths = lab_main._pad_prefix_batch(ids, device)
+  for b0 in range(0, n, batch_size):
+    batch = list(range(b0, min(n, b0 + batch_size)))
+    padded, lengths = task.prefix(dataset, batch, device, tokenizer, lab_main)
     prev_logp = [None] * len(batch)                                # log p_hat at step k-1
     # == model.generate_samples(...) == samplers.run_sampler(...), unrolled.
-    state = model.sampler.init_state(model, len(batch), num_steps=config.sampler.steps,
-                                     eps=1e-5, prefix_tokens=padded, prefix_lengths=lengths)
+    state = model_.sampler.init_state(model_, len(batch), num_steps=config.sampler.steps,
+                                      eps=1e-5, prefix_tokens=padded, prefix_lengths=lengths)
     if len(state.timesteps) - 1 != steps:
       raise SystemExit('unexpected number of sampling steps')
     t_grid = state.timesteps[:steps].double().cpu().numpy()
@@ -285,7 +644,7 @@ def main():
       captured.clear()
       torch.cuda.synchronize()
       tick = time.perf_counter()
-      state = model.sampler.step(model, state)
+      state = model_.sampler.step(model_, state)
       torch.cuda.synchronize()
       step_seconds.append(time.perf_counter() - tick)
       if len(captured) != 1:
@@ -319,8 +678,8 @@ def main():
         del lg, scaled, top_lp, top_id
       del logits
       k += 1
-    nfe.append(model.sampler.metadata(state)['nfe'])
-    print(f'[record] batch {b0 // args.batch_size + 1}: problems {batch[0]}..{batch[-1]} sampled, '
+    nfe.append(model_.sampler.metadata(state)['nfe'])
+    print(f'[record] batch {b0 // batch_size + 1}: problems {batch[0]}..{batch[-1]} sampled, '
           f'{np.mean(step_seconds[-steps:]):.2f} s/step')
     del prev_logp, state, padded, lengths
     gc.collect()
@@ -330,52 +689,11 @@ def main():
   peak_gib = torch.cuda.max_memory_allocated() / 2**30
   print(f'[record] GPU stage done in {gpu_seconds:.0f} s, peak {peak_gib:.2f} GiB allocated')
 
-  # Detokenize every per-step decode exactly as main._sample_gsm8k does, then score.
-  questions = [dataset[i]['prompt'] for i in range(n)]
-  truths = [dataset[i]['response_ground_truth'] for i in range(n)]
-  responses = {}
-  for i in range(n):
-    g = int(gen_len[i])
-    for k in range(steps):
-      responses[(i, k, 'sample')] = tokenizer.decode(sample_id[i, k, :g].tolist(),
-                                                     skip_special_tokens=True)
-      responses[(i, k, 'argmax')] = tokenizer.decode(topk_id[i, k, :g, 0].tolist(),
-                                                     skip_special_tokens=True)
-  unique = sorted({(i, text) for (i, _, _), text in responses.items()})
-  print(f'[record] scoring {len(unique)} distinct responses '
-        f'({len(responses)} decodes) with the lab sandbox, {args.workers} processes...')
   scoring_start = time.perf_counter()
-  with ThreadPoolExecutor(max_workers=args.workers) as pool:
-    scored = list(pool.map(lambda item: score_response(item[1], truths[item[0]], args.timeout),
-                           unique))
-  results = dict(zip(unique, scored))
+  dec_tokens = {'sample': sample_id, 'argmax': topk_id[..., 0]}
+  correct, extra_arrays, extra_meta = task.score(out, dataset, tokenizer, config, n, steps,
+                                                 prompt_len, gen_len, dec_tokens)
   scoring_seconds = time.perf_counter() - scoring_start
-  inconsistent = sum(not r['consistent'] for r in scored)
-  print(f'[record] scored in {scoring_seconds:.0f} s; statuses: '
-        + ', '.join(f'{s} {c}' for s, c in sorted(
-            {s: sum(r["status"] == s for r in scored) for s in {r["status"] for r in scored}}.items()))
-        + f'; answer/correct inconsistencies: {inconsistent}')
-
-  correct = {d: np.zeros((n, steps), dtype=np.int8) for d in ('sample', 'argmax')}
-  with open(out / 'decodes.jsonl', 'w') as f:
-    for i in range(n):
-      for k in range(steps):
-        for decoder in ('sample', 'argmax'):
-          text = responses[(i, k, decoder)]
-          r = results[(i, text)]
-          correct[decoder][i, k] = int(r['correct'])
-          f.write(json.dumps({'problem': i, 'step': k + 1, 'decoder': decoder,
-                              'correct': int(r['correct']), 'answer': r['answer'],
-                              'status': r['status'], 'response': text}) + '\n')
-  with open(out / 'problems.jsonl', 'w') as f:
-    for i in range(n):
-      final = results[(i, responses[(i, steps - 1, 'sample')])]
-      f.write(json.dumps({
-        'problem': i, 'gsm8k_test_index': i, 'prompt_len': int(prompt_len[i]),
-        'gen_len': int(gen_len[i]), 'gold_answer': sandbox_gsm8k._extract_gold_answer(truths[i]),
-        'final_correct': int(final['correct']), 'final_answer': final['answer'],
-        'final_response': responses[(i, steps - 1, 'sample')],
-        'question': questions[i], 'response_ground_truth': truths[i]}) + '\n')
 
   gen_mask = np.arange(slots)[None, :] < gen_len[:, None]
   np.savez_compressed(
@@ -386,71 +704,50 @@ def main():
     top1_id=topk_id[..., 0], top2_id=topk_id[..., 1],
     top1_logp=topk_logp[..., 0], top2_logp=topk_logp[..., 1],
     margin=margin.astype(np.float32), entropy=entropy.astype(np.float32),
-    js_prev=js_prev, tv_prev=tv_prev, sample_id=sample_id)
+    js_prev=js_prev, tv_prev=tv_prev, sample_id=sample_id, **extra_arrays)
   np.savez_compressed(out / 'topk.npz', topk_logp=topk_logp, topk_id=topk_id)
 
   end = datetime.datetime.now()
   acc_sample = correct['sample'].mean(0)
   acc_argmax = correct['argmax'].mean(0)
+  files_doc = {k: (dict(v) if isinstance(v, dict) else v) for k, v in FILES_DOC.items()}
+  for k, v in task.files_doc.items():
+    if isinstance(v, dict):
+      files_doc[k].update(v)
+    else:
+      files_doc[k] = v
   meta = {
-    'description': 'Per-step LAW sampling trajectories on GSM8K (stopping-time study). '
-                   'Definitions: experiments_pablo/NOTATION.md; file layout: '
+    'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}; stopping-time '
+                   'study). Definitions: experiments_pablo/NOTATION.md; file layout: '
                    'experiments_pablo/AGENT_DOCUMENTATION.md §5.2.',
     'started': f'{start:%Y-%m-%d %H:%M:%S}', 'finished': f'{end:%Y-%m-%d %H:%M:%S}',
     'duration_s': round((end - start).total_seconds(), 1),
     'gpu_stage_s': round(gpu_seconds, 1), 'scoring_s': round(scoring_seconds, 1),
     'mean_sampler_step_s': round(float(np.mean(step_seconds)), 4),
     'command': ' '.join([sys.executable] + sys.argv),
-    'task': 'gsm8k', 'setting': args.setting, 'lab_script': str(lab_script.relative_to(REPO)),
+    'model': model.name, 'task': task.name, 'setting': model.lab_script,
+    'lab_script': str(model.script.relative_to(REPO)),
     'checkpoint': str(ckpt.relative_to(HERE)) if ckpt.is_relative_to(HERE) else str(ckpt),
-    'checkpoint_bytes': ckpt.stat().st_size,
+    'checkpoint_bytes': ckpt.stat().st_size, 'checkpoint_source': ckpt_source,
     'hydra_overrides': overrides,
-    'num_problems': n, 'gsm8k_test_indices': list(range(n)),
-    'steps': steps, 'temperature': temperature, 'batch_size': args.batch_size,
+    'num_problems': n,
+    'steps': steps, 'temperature': temperature, 'batch_size': batch_size,
     'seed': int(config.seed), 'topk': topk, 'context_length': ctx, 'vocab_size': vocab,
     'eos_id': tokenizer.eos_token_id, 'pad_id': tokenizer.pad_token_id,
     'bos_id': tokenizer.bos_token_id,
     'decoder_final': config.sampler.noise_removal, 'ema': not config.eval.disable_ema,
     'nfe_per_batch': nfe, 'peak_gpu_gib': round(peak_gib, 2),
-    'sandbox_timeout_s': args.timeout, 'distinct_responses_scored': len(unique),
-    'answer_correct_inconsistencies': inconsistent,
+    **extra_meta,
+    'scoring': task.scoring,
     'accuracy_final': float(correct['sample'][:, -1].mean()),
     'accuracy_per_step_sample': [round(float(a), 4) for a in acc_sample],
     'accuracy_per_step_argmax': [round(float(a), 4) for a in acc_argmax],
     'versions': {'python': sys.version.split()[0], 'torch': torch.__version__,
                  'cuda': torch.version.cuda, 'gpu': torch.cuda.get_device_name(0)},
-    'git': {'repo': git_head(REPO), 'github/law': git_head(LAB)},
-    'conventions': {
-      'step': 'array index s = 0..S-1 is pass s+1 of S; in the paper it is the pass at time '
-              't_n with n = S - s (input c_{t_n}); t[s] is that time',
-      'slot': 'array index j = 0..gen_len-1 is sequence position prompt_len + j; '
-              'entries with j >= gen_len are padding (NaN or -1; see gen_mask)',
-      'units': 'natural log (nats) for entropy, log-probabilities and JS; TV in [0, 1]',
-      'precision': 'metrics computed in float64 from the bf16 logits g(h) after the '
-                   "sampler's bf16 division by T; stored as float32",
-    },
-    'files': {
-      'metrics.npz': {
-        'problem, prompt_len, gen_len': '(P,) problem index, prompt length, generated slots',
-        'gen_mask': '(P, J) True where slot j is generated (j < gen_len)',
-        't': '(S,) diffusion time of each pass (1 -> 1/S)',
-        'correct_sample': '(P, S) 1 if the eta_raw decode of p_hat at step s is correct; '
-                          'the last step is the run\'s own decode',
-        'correct_argmax': '(P, S) 1 if the argmax (eta_max) decode at step s is correct',
-        'top1_id, top2_id': '(P, S, J) most and second most likely token',
-        'top1_logp, top2_logp': '(P, S, J) their log-probabilities',
-        'margin': '(P, S, J) p_hat(top1) - p_hat(top2)',
-        'entropy': '(P, S, J) Shannon entropy of p_hat, nats',
-        'js_prev, tv_prev': '(P, S, J) JS divergence (nats) and TV distance between steps s '
-                            'and s-1; NaN at s = 0',
-        'sample_id': '(P, S, J) tokens of the eta_raw decode at step s',
-      },
-      'topk.npz': {'topk_logp, topk_id': '(P, S, J, K) top-K log-probabilities and tokens'},
-      'decodes.jsonl': 'one line per (problem, step 1..S, decoder): correct, answer, status, '
-                       'response text',
-      'problems.jsonl': 'one line per problem: question, ground truth, gold answer, prompt '
-                        'length, final response, answer and correctness',
-    },
+    'git': {'repo': git_head(REPO), 'github/law': git_head(LAB),
+            **({ckpt_source['submodule']: ckpt_source['revision']} if ckpt_source else {})},
+    'conventions': {**CONVENTIONS, **task.conventions},
+    'files': files_doc,
   }
   json.dump(meta, open(out / 'meta.json', 'w'), indent=1)
   print(f'[record] final accuracy (eta_raw, last step): {int(correct["sample"][:, -1].sum())}/{n}')

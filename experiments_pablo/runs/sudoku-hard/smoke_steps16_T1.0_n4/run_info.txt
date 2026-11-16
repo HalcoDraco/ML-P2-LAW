@@ -1,0 +1,15 @@
+start:        2026-11-16 15:46:31 CET
+lab_script:   github/law/scripts/sample/sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2.sh
+checkpoint:   /home/pablo/ML-P2-LAW/experiments_pablo/checkpoints/aerdna/LAW-cs433/seed1/81-15385.ckpt
+steps:        16
+temperature:  1.0
+batch_size:   64
+num_examples: 4
+difficulty:   hard
+extra_args:   
+github/law:   3055c55
+hf/law:       f9162fc
+gpu:          NVIDIA GeForce RTX 2060, 6144 MiB
+end:          2026-11-16 15:46:39 CET
+duration:     0h 0m 8s
+exit_status:  0

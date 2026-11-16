@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-14.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-16.**
 
 ## Index
 
@@ -25,24 +25,28 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 - **Project:** research with the lab on LAW, *Loopholing All the Way: Language Modeling with pure Self-Conditioning* ([arXiv 2610.30068](https://arxiv.org/abs/2610.30068); code in `github/law/`, checkpoints in `hf/law/`). LAW is a continuous generative model built purely on self-conditioning. Each sampling step feeds the next one the *expected embedding* under the denoiser's prediction, and tokens are decoded once, at the end.
 - **Main objective of the project** (shared with the team, [../AGENTS.md](../AGENTS.md#research-objective)): **find out when to stop reasoning in LAW.** LAW refines its state for a fixed $N$ steps and decodes once at the end. The question is when the refinement can stop without losing accuracy, judged from signals visible during sampling. Ideas to borrow come from `related_work/`: Prophet's top-1 vs top-2 gap, SchED's progress-dependent threshold, and the temporal stability of answers from *Time Is a Feature*.
-- **This folder:** my own experiments, run locally on an RTX 2060 (6 GB), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. OWT has checkpoints but is scored by perplexity and is much more expensive; Maze and Sudoku have no checkpoints.
+- **This folder:** my own experiments, run locally on an RTX 2060 (6 GB), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. Since 2026-11-16, also **hard Sudoku** (exact match): the lab released its main Sudoku checkpoints separately, in `aerdna/LAW-cs433`. OWT has checkpoints but is scored by perplexity and is much more expensive; Maze has no checkpoints.
 - **Approach:** record what the model predicts at every step (`raw_data/`, AGENT_DOCUMENTATION.md §4.6), plot it, then derive and test stopping rules. Notation and metric definitions: [NOTATION.md](NOTATION.md).
 
 ## 3. Current status
 
-*As of 2026-11-14 20:50.*
+*As of 2026-11-16 17:10.*
+
+- ✅ **Models are first-class** (2026-11-16). Every run is a model of `models.toml`: a lab script plus a released checkpoint (`gsm8k-ft50k`, `gsm8k-ft15k`, `gsm8k-scratch`, `sudoku-hard` and seeds 2–3). Every script takes the model's name, and outputs go to `runs/<model>/` and `raw_data/<model>/`. The lab's Hugging Face repos are submodules `hf/<name>`: `hf/law` and, since today, `hf/LAW-cs433` (hard Sudoku). New checkpoints are added as described in AGENT_DOCUMENTATION.md §4.7.
+- ✅ **Hard Sudoku is a second task** (2026-11-16). The model is `sudoku-hard`, seed 1 of the paper's main Sudoku configuration (sha256 and pickle audit OK). The lab's 2,000 validation puzzles were generated locally and checked. The recorder and the dashboard handle Sudoku: grid view, wrong cells, violations (AGENT_DOCUMENTATION.md §4.7).
+- ✅ **Sudoku recordings:** 16 puzzles at 100 NFE, T=0.3 (Pablo's fallback, since the paper reports only 180 NFE at T=1): 15/16. Then **128 puzzles at 256 NFE, T=1: 122/128 = 95.3%** (paper 96.5% at 180 NFE; seed-1 README 95.7%). Both have final grids identical to the lab's evaluation (16/16 and 128/128). Folders: `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742/` and `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_20261116-164937/` (notebook 15:48 and 17:00; H7).
 
 - ✅ Local environment (Python 3.12, torch 2.7.0, lab pins) and pipeline work on the RTX 2060. Two local patches were needed, both outside the lab code: a flash-attn stand-in and CPU checkpoint loading (AGENT_DOCUMENTATION.md §7).
 - ✅ Downloaded and verified (sha256) the main fine-tuned checkpoint: `tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt`.
 - ✅ Notation fixed and checked against the paper and the code. Pablo's 7-step sampling description is correct; its one omission is the time conditioning, $h = f_\theta(c_n, t_n)$. The diagram in `related_work/` is right on mechanics but needs a few fixes (NOTATION.md §3–4).
-- ✅ **First trajectory recording** (O5): 16 problems, 32 NFE, T=0.1. Folder: `raw_data/tinygsm/finetune/law/finetune-...-bs-512/steps32_T0.1_n16_bs4_seed1_20261114-182823/`.
-- ✅ **Second trajectory recording** (O5): 32 problems, 64 NFE, T=0.3; 18/32 at the last step. Folder: `raw_data/tinygsm/finetune/law/finetune-...-bs-512/steps64_T0.3_n32_bs4_seed1_20261114-220954/` (notebook 22:14).
+- ✅ **First trajectory recording** (O5): 16 problems, 32 NFE, T=0.1. Folder: `raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823/`.
+- ✅ **Second trajectory recording** (O5): 32 problems, 64 NFE, T=0.3; 18/32 at the last step. Folder: `raw_data/gsm8k-ft50k/steps64_T0.3_n32_bs4_seed1_20261114-220954/` (notebook 22:14).
   - Final accuracy is **8/16** (paper: 46.6% at this setting).
   - The final responses are identical (16/16) to the lab's own evaluation with the same seed and batch size.
   - First observations: every problem that ends correct is already correct by step 2–7 of 32 and stays correct. Top-1 tokens stop changing by about step 15 (notebook 18:40).
 - ✅ **Trajectory dashboard** (O6 tooling): `dashboard/index.html` plots every recording in `raw_data/`. It shows accuracy per step, correctness per problem, top-1 changes and settling, the per-step distribution and per-problem trajectories of every metric, a problem explorer down to single slots, and comparisons across experiments. Its data are built by `scripts/build_dashboard.py` and match numpy recomputations from the raw arrays (AGENT_DOCUMENTATION.md §5.3).
-- ⏹ The full GSM8K run (1319 problems, 64 steps, T=1) was **stopped on request** after 62/165 batches. It produced no accuracy, because the lab code only writes and scores samples after the last batch. Folder: `runs/.../steps64_T1.0_nall_20261114-154223/` (logs only). Paper reference for that setting: **39.9%**.
-- Measured accuracies so far are all on 16-problem subsets (§8).
+- ⏹ The full GSM8K run (1319 problems, 64 steps, T=1) was **stopped on request** after 62/165 batches. It produced no accuracy, because the lab code only writes and scores samples after the last batch. Folder: `runs/gsm8k-ft50k/steps64_T1.0_nall_20261114-154223/` (logs only). Paper reference for that setting: **39.9%**.
+- Measured GSM8K accuracies so far are all on 16-problem subsets; Sudoku on up to 128 puzzles (§8).
 
 ## 4. Objectives
 
@@ -54,6 +58,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | O4 | *(proposed)* Reproduce the from-scratch LAW result and the low-NFE trends of Table 10 (T=0.1; the 15k- vs 50k-step fine-tuning checkpoints) | open |
 | O5 | Record, at every sampling step, what LAW predicts: per-step decode correctness, top-1 token, top-1 vs top-2 margin, entropy, JS and TV between steps (definitions: NOTATION.md §5). Pilot: 16 problems, fine-tuned 50k checkpoint, T=0.1, 32 NFE. | done for the pilot (2026-11-14 18:33). Recorder: `scripts/record_trajectories.py`; data: `raw_data/.../steps32_T0.1_n16_bs4_seed1_20261114-182823/` |
 | O6 | Plot the O5 metrics: per-step accuracy, top-1 changes and settling steps, entropy, margin and log-gap, JS/TV between consecutive steps (list: NOTATION.md §5) | plots done (2026-11-14 20:50): the dashboard in `dashboard/` covers every metric, for every recording (AGENT_DOCUMENTATION.md §5.3). Reading them: Pablo, next. |
+| O8 | *(proposed)* Stopping on hard Sudoku, where a decoded grid can be checked without the solution: compare the exact rule "stop at the first grid with 0 violations" with the signal-based rules of O7 (TV/JS, log-gap, settling), to calibrate the latter where the truth is known. | open: recordings at T=0.3 (16 puzzles) and T=1 (128 puzzles, 256 NFE), 2026-11-16 |
 | O7 | *(proposed)* Design and test stopping rules for LAW: Prophet-style log-gap threshold, SchED-style threshold that relaxes with progress, stability of top-1 tokens or of the decoded answer over k steps. Measure accuracy against NFE saved, offline on recorded trajectories. | open |
 
 ## 5. Hypotheses
@@ -66,6 +71,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | H4 | *(proposed, from Prophet)* **Early answer convergence in LAW:** the decode of the intermediate prediction $\hat p$ is already correct long before the last step, and stays correct. | supported in the pilot and at T=0.3 (n=32; needs T=1) | O5 pilot: all 8 problems that end correct are correct from step 2–7 of 32 onwards. Per-step accuracy reaches its final 50% at step 7. (Notebook 18:40.) T=0.3, 64 NFE, n=32: no correct answer is lost; the argmax answers settle at step 3–23 (median 8), with 2 of 18 oscillating first; final 56% reached at step 23. (Notebook 22:16.) |
 | H5 | *(proposed)* Stability signals visible during sampling detect when the answer has settled: no top-1 changes, JS/TV ≈ 0, a large log-gap, low entropy. A stopping rule built on them saves most of the NFE without losing accuracy. | open | Pilot: pooled over problems, top-1 changes fall from 5.3% of slots (step 1→2) to 0 by about step 15, later than the answers settle (step ≤ 7). Per problem the picture is sharper (notebook 20:50): for each of the 8 problems that end correct, the step after which no top-1 token changes is within one step of the step from which its answer stays correct. The 8 that end wrong keep changing until step 6–32 (median 14.5). To be tested in O7, on more problems and at T=1. |
 | H6 | *(proposed, from Time Is a Feature)* Temporal oscillation, a correct answer later overwritten, is rare in LAW at T=0.1. | open | Pilot: 0 of 16 problems were correct at some step and wrong at the end. Check at T=1 and on more problems. |
+| H7 | *(proposed)* On hard Sudoku, LAW's answer is final as soon as it is correct. The first step whose decoded grid has 0 violations is the step from which the grid stays correct and its blank-cell tokens stop changing. Stopping there keeps the accuracy and saves most NFE. | supported at T=0.3 (n=16, 100 NFE) and T=1 (n=128, 256 NFE); test on the other seeds and on all 2,000 puzzles | All 15 solved puzzles stay solved from their first correct step: steps 1–5 for 14, step 30 for #13. Their blank-cell tokens are final from exactly that step (both decoders), and the max TV over blank cells is below 1e-6 one to two steps later. Stopping at 0 violations would spend 174 NFE instead of 1600, with the same 15/16. The unsolved puzzle (#11) never reaches 0 violations, and its mean TV over blank cells stays at 0.04–0.28. (Notebook 15:58.) Keeping the accuracy is guaranteed: 0 violations means the unique solution. **T=1, 128 puzzles, 256 NFE** (notebook 17:00): 122 solved, each stays solved from its first correct step (median 3, 114 by step 5, max 88), with its blank-cell tokens final from exactly that step (122/122); the max TV over blank cells is below 1e-6 from 2 steps later (median). Stopping at 0 violations: 2,004 NFE instead of 32,768 (−94%), the same 122/128. The 6 unsolved keep 2–30 violations and never reach max TV < 1e-6. |
 
 ## 6. Open questions
 
@@ -74,6 +80,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - At T=0.1 the sampler rounds $g(h)/T$ to bf16, which makes the tempered logits mostly whole numbers (NOTATION.md §3, item 8). Does that rounding affect accuracy or the stopping signals?
 - Is the T=1 vs T=0.1 gap at low NFE (39.9% vs 50.7% at 64 NFE) worth studying, e.g. carry temperature vs. prediction temperature? The sampler uses one temperature for both.
 - How much of the remaining runtime is the bf16 emulation versus the 49k-vocabulary softmax and carry matmul? Worth profiling before optimizing (O3).
+- Sudoku: does the immediate settling of H7 hold at T=1, the paper's setting? Is a step-to-step TV that never collapses (puzzle #11) a usable failure signal, for example to restart or to keep sampling?
 
 ## 7. Next steps
 
@@ -84,6 +91,8 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 5. *(proposed)* Same checkpoint at 64 NFE with T=0.1 (paper 50.7%): another 1.5 h, a second check of H1.
 6. *(proposed)* O3/H2: add an opt-in fp16 (or fp32) backbone path in our launcher. First compare logits against bf16 on a few batches, then run a 64-NFE GSM8K evaluation and compare accuracy with step 4.
 7. *(proposed)* Download the from-scratch main checkpoint (`tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt`, 2.7 GB) and the 15k fine-tuning checkpoint (H3).
+8. *(proposed)* Sudoku against the paper at its setting: 180 NFE, T=1, on all 2,000 validation puzzles (about 25 min with the lab's evaluation) and the three seeds. 128 puzzles at 256 NFE, T=1 gave 95.3% (seed-1 README: 95.7% at 180).
+9. *(proposed)* O8: simulate the 0-violations rule and the signal rules (TV/JS, log-gap, settling) offline on the 128-puzzle T=1 recording, and check whether the signal rules stop as early without any solution-free verifier.
 
 ## 8. Reference numbers
 
@@ -103,17 +112,35 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 All values checked against the PDF (`related_work/2610.30068.pdf`). The 1–64 NFE values are from Table 10. The 1024-NFE values are from the text: 48.1 / 54.0 (50k fine-tune), 58.7 / 53.1 (15k fine-tune), and Duo's 17.2 / 36.0 from the abstract and Conclusion; 42.2 (from scratch) and 34.5 (LDDM-U) from the abstract and §4.3; 48.8 (from scratch, T=0.1) from the temperature-regularization ablation (§4.3 Ablations, Figure 7, the ρ=3 run).
 
+**Paper, hard Sudoku:** exact-match accuracy (%) on the 2,000 validation puzzles at 180 NFE, T=1, the only setting reported (Table 1; ablations in Tables 7–9, Suppl. D.1; checked against the PDF):
+
+| Model (run) | Paper | Released checkpoints (`aerdna/LAW-cs433` README, 8 sampling seeds) |
+|---|---|---|
+| LAW CE reg. ($\rho = 2$, $p = 0.9$): `sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2` | **96.5** | seed 1: 95.7; seed 2: 95.9; seed 3: 94.4 (mean 95.3) |
+| LAW CE no reg., $p = 0.9$ / $p = 0.75$ | 92.2 / 94.5 | – |
+| LAW NELBO no reg., $p = 0.9$ | 85.3 | – |
+| LDDM-U / Duo / MDLM | 91.0 / 58.4 / 30.2 | – |
+
 **Ours** (regenerate with `experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py`):
 
-| Run (under `runs/tinygsm/finetune/law/finetune-...-bs-512/`) | NFE | T | n | Accuracy | 95% CI | Paper | Duration |
+| Run (under `runs/gsm8k-ft50k/`) | NFE | T | n | Accuracy | 95% CI | Paper | Duration |
 |---|---|---|---|---|---|---|---|
 | `smoke_steps8_n16` | 8 | 1 | 16 | 12.5% (2/16) | [0.0, 31.2] | 8.1 | 17 s |
 | `steps64_T1.0_nall_20261114-154223` | 64 | 1 | 1319 | *stopped at 496/1319, no result* | | 39.9 | 34 min |
 | `steps32_T0.1_n16_bs4_check-recorder` (batch 4) | 32 | 0.1 | 16 | 50.0% (8/16) | [25.0, 75.0] | 46.6 | 42 s |
-| `raw_data/.../steps32_T0.1_n16_bs4_seed1_20261114-182823` (trajectory recorder; same samples as the row above) | 32 | 0.1 | 16 | 50.0% (8/16) | | 46.6 | 4.3 min |
+| `raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823` (trajectory recorder; same samples as the row above) | 32 | 0.1 | 16 | 50.0% (8/16) | | 46.6 | 4.3 min |
+
+Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
+
+| Run | NFE | T | n | Accuracy | Paper | Duration |
+|---|---|---|---|---|---|---|
+| `smoke_steps16_T1.0_n4` | 16 | 1 | 4 | 4/4 | – (96.5 at 180 NFE) | 8 s |
+| `steps100_T0.3_n16_bs64_check-recorder` (= the recording `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742`, identical grids) | 100 | 0.3 | 16 | 93.8% (15/16) | – | 14 s |
+| `steps256_T1_n128_bs64_check-recorder` (= the recording `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_20261116-164937`, identical grids) | 256 | 1 | 128 | 95.3% (122/128) | 96.5 at 180 NFE (README seed 1: 95.7) | 2 min 34 s |
 
 ## 9. Constraints and resources
 
 - **GPU:** RTX 2060 6 GB (Turing): no flash-attn, emulated bf16. GSM8K costs about **75 s × NFE** for the full test set, so 64 NFE ≈ 1.4 h and 1024 NFE ≈ 21 h. One run at a time.
 - **CPU/RAM/disk:** Ryzen 7 5800X (8 cores / 16 threads), 30 GB RAM, about 760 GB free. Every checkpoint is about 2.7 GB.
-- **Released checkpoints:** OWT (LAW, LDDM, baselines) and TinyGSM (LAW from scratch with ablations, fine-tuned from Duo, LDDM). Full list: `find hf/law -name '*.ckpt'`. TinyGSM baselines are in [`jdeschena/s-flm`](https://huggingface.co/jdeschena/s-flm).
+- **Released checkpoints:** OWT (LAW, LDDM, baselines) and TinyGSM (LAW from scratch with ablations, fine-tuned from Duo, LDDM). Full list: `find hf/law -name '*.ckpt'`. TinyGSM baselines are in [`jdeschena/s-flm`](https://huggingface.co/jdeschena/s-flm). Hard Sudoku: three training seeds of the main run in [`aerdna/LAW-cs433`](https://huggingface.co/aerdna/LAW-cs433), 457 MB each.
+- **Sudoku is cheap here:** recording 16 puzzles at 100 steps takes 16 s (0.08 s per step for one batch of 16, 0.35 GiB).

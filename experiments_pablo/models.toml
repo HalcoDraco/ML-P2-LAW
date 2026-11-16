@@ -1,0 +1,75 @@
+# Runnable models: one of the lab's sampling scripts plus a released checkpoint. Every script
+# in experiments_pablo/scripts/ takes a model name from this file:
+#   scripts/download.sh <model>              download its checkpoint
+#   scripts/run_lab_sample.sh <model>        the lab's own evaluation (final answers)
+#   scripts/record_trajectories.py <model>   per-step trajectories into raw_data/<model>/
+# and scripts/build_dashboard.py reads the paper's numbers from it. List the models with
+#   experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py
+#
+# Adding a model (AGENT_DOCUMENTATION.md §4.7): add a [<name>] table below. If the checkpoint
+# is in a new Hugging Face repo of the lab, first add that repo as a submodule:
+# scripts/lab.sh add <owner>/<name>. If the lab script has a mode= that no model has yet
+# (a new task, e.g. maze_eval), the recorder and the dashboard need that task too (§4.7).
+#
+#   description  one line
+#   lab_script   the lab's sampling script, under github/law/scripts/sample/, without .sh.
+#                Its mode= is the task (gsm8k_eval -> gsm8k, sudoku_eval -> sudoku).
+#   checkpoint   "<lab repo>:<path>", the file hf/<lab repo>/<path>. It is downloaded to
+#                experiments_pablo/checkpoints/<path> for hf/law and to
+#                experiments_pablo/checkpoints/<lab repo>/<path> for any other lab repo.
+#   env          (optional) environment for the lab script, e.g. DIFFICULTY for Sudoku
+#   [<name>.paper]  (optional) accuracy (%) the paper reports: "<T>" = { <NFE> = accuracy }
+
+# --- GSM8K (TinyGSM checkpoints); paper Table 10 for 1-64 NFE, main text for 1024 NFE ------
+
+[gsm8k-ft50k]
+description = "LAW fine-tuned from Duo, batch 512, 50k steps: the paper's main fine-tuning result"
+lab_script = "tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512"
+checkpoint = "law:tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt"
+[gsm8k-ft50k.paper]
+"1" = { 8 = 8.1, 16 = 21.4, 32 = 33.6, 64 = 39.9, 1024 = 48.1 }
+"0.1" = { 8 = 34.2, 16 = 43.1, 32 = 46.6, 64 = 50.7, 1024 = 54.0 }
+
+[gsm8k-ft15k]
+description = "The same fine-tuning run at 15k steps, which the paper finds better at low NFE"
+lab_script = "tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512"
+checkpoint = "law:tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/0-15000.ckpt"
+[gsm8k-ft15k.paper]
+"1" = { 8 = 30.3, 16 = 50.1, 32 = 56.2, 64 = 57.4, 1024 = 58.7 }
+"0.1" = { 8 = 29.6, 16 = 39.2, 32 = 44.7, 64 = 47.4, 1024 = 53.1 }
+
+[gsm8k-scratch]
+description = "LAW trained from scratch on TinyGSM, temperature range 3: the paper's main from-scratch result"
+lab_script = "tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3"
+checkpoint = "law:tinygsm/pretrain/law/02_temperature_x_mode_embedding/tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3/9-192000.ckpt"
+[gsm8k-scratch.paper]
+"1" = { 8 = 4.3, 16 = 12.7, 32 = 21.4, 64 = 27.2, 1024 = 42.2 }
+"0.1" = { 8 = 26.4, 16 = 35.4, 32 = 40.8, 64 = 44.0, 1024 = 48.8 }
+
+# --- Hard Sudoku: three training seeds of the main run (CE, M = 2, p = 0.9, rho = 2,
+# 15,385 steps). Paper Table 1 reports only 180 NFE at T = 1, for this configuration; the
+# repo's README reports 95.7, 95.9 and 94.4% for seeds 1, 2 and 3. -------------------------
+
+[sudoku-hard]
+description = "LAW on hard Sudoku, training seed 1 of the paper's main Sudoku configuration"
+lab_script = "sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:seed1/81-15385.ckpt"
+env = { DIFFICULTY = "hard" }
+[sudoku-hard.paper]
+"1" = { 180 = 96.5 }
+
+[sudoku-hard-seed2]
+description = "The same configuration, training seed 2"
+lab_script = "sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:seed2/81-15385.ckpt"
+env = { DIFFICULTY = "hard" }
+[sudoku-hard-seed2.paper]
+"1" = { 180 = 96.5 }
+
+[sudoku-hard-seed3]
+description = "The same configuration, training seed 3"
+lab_script = "sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:seed3/81-15385.ckpt"
+env = { DIFFICULTY = "hard" }
+[sudoku-hard-seed3.paper]
+"1" = { 180 = 96.5 }
