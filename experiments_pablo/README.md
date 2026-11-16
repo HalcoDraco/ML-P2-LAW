@@ -49,10 +49,11 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories
 | `--steps` | sampling steps (= NFE) | the lab script's: 512 GSM8K, 180 Sudoku |
 | `--temperature` | sampling temperature T | 1 |
 | `--batch-size` | problems per batch | 4 GSM8K (fits the 6 GB GPU), 64 Sudoku |
-| `--seed` | random seed: the random starting tokens and the sampling noise, not the problems | 1 |
+| `--seed` | random seed: the random starting state and the sampling noise, not the problems | 1 |
 | `--state-update` | how the state moves between steps: `law` (the lab's sampler) or `flow` (a flow-matching step that moves only part of the way; NOTATION.md §3) | `law` |
+| `--init` | the starting state: `tokens` (the lab's random tokens) or `gauss` (random mixtures of tokens, $\mathrm{softmax}(\varepsilon/T)\,E$ with Gaussian $\varepsilon$; NOTATION.md §3) | `tokens` |
 
-The output goes to a new folder `experiments_pablo/raw_data/<model>/steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>/` (with `_flow` before the date for `--state-update flow`). Time grows with problems × steps: 16 GSM8K problems × 32 steps take about 1.5 min, and 128 Sudoku puzzles × 256 steps about 3.5 min.
+The output goes to a new folder `experiments_pablo/raw_data/<model>/steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>/` (with `_gaussinit` and `_flow` before the date for `--init gauss` and `--state-update flow`). Time grows with problems × steps: 16 GSM8K problems × 32 steps take about 1.5 min, and 128 Sudoku puzzles × 256 steps about 3.5 min.
 
 A GSM8K problem is correct when the program the model writes returns the right answer. A Sudoku puzzle is correct when the whole grid equals its unique solution.
 

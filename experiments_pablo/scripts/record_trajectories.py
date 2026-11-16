@@ -28,6 +28,14 @@ State update (--state-update; NOTATION.md §3, "Variants of the state update")
   unmodified (STATE_UPDATES below). At every pass the transformer's actual input is checked
   against the intended state (meta.json "state_check").
 
+Initial state (--init; NOTATION.md §3, "Variants of the initial state")
+  The input c_N of the first pass (t = 1), at the generated slots.
+    tokens  (default) the lab's prior: random tokens z, uniform over the vocabulary; c_N = E(z)
+    gauss   random soft tokens: c_N = softmax(eps / T) E, eps ~ N(0, I) over the vocabulary
+            at every slot, T the sampling temperature
+  A variant is injected as the first pass's carry (INITS below); z is still drawn, and unused.
+  It combines with any --state-update: the flow update starts from this c_N.
+
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
   (TASKS): which problems, the prompt of a batch, the Hydra overrides, and the scoring.
@@ -49,6 +57,8 @@ Faithfulness
   run of the same model with the same NUM_EXAMPLES, STEPS, TEMPERATURE and BATCH_SIZE
   (AGENT_DOCUMENTATION.md §4.6). Another update starts from the same z and uses the same
   final-decode noise; it has no lab counterpart, and the per-pass state check covers it.
+  Another --init draws its noise from a second private generator, so z and the final-decode
+  noise stay the lab's too, and runs that differ only in --state-update share their c_N.
 
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
   experiments_pablo/raw_data/<model>/<tag>/
@@ -62,6 +72,8 @@ Usage (from the repo root; the models: scripts/registry.py, or --list)
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3     # about 16 s
   experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --state-update flow
+  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+      sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --init gauss
 """
 import argparse
 import dataclasses
@@ -129,6 +141,10 @@ def parse_args():
                  help="how the soft state moves between passes: 'law' = the lab's sampler, "
                       "c_s = p_hat E (default); 'flow' = a flow-matching Euler step, "
                       'c_s = (s/t) c_t + (1 - s/t) p_hat E (NOTATION.md §3)')
+  p.add_argument('--init', choices=list(INITS), default='tokens',
+                 help="the first pass's input at the generated slots: 'tokens' = the lab's prior, "
+                      "c_N = E(z) with z random tokens (default); 'gauss' = random soft tokens, "
+                      'c_N = softmax(eps/T) E with eps ~ N(0, I) over the vocabulary (NOTATION.md §3)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
@@ -259,6 +275,52 @@ def updated_state(fn, c_t, c0_hat, valid_tokens, t, s):
   if valid_tokens is None:
     return c_s
   return torch.where(valid_tokens.bool().unsqueeze(-1), c_s, c0_hat)
+
+
+# ============================================================================== initial states
+# The input c_N of the first pass (t = 1; NOTATION.md §3, "Variants of the initial state"). The
+# lab's sampler draws random tokens z (model.prior_sample: uniform over the vocabulary) and the
+# first pass reads E(z). A variant gives every generated slot weights q over the vocabulary and
+# hands c_N = q E to the first pass as its carry: with replace injection the transformer reads
+# the carry instead of E(z) (dit.py _inject_carry). The prompt slots keep their clean
+# embeddings. The noise comes from its own private generator: z is still drawn (and unused),
+# so the global RNG stream, and with it the final-decode noise, is the one of the lab's
+# evaluation, and runs that differ only in --state-update share their c_N.
+
+def gauss_weights(shape, temperature, generator):
+  """Random soft tokens: q = softmax(eps / T), eps ~ N(0, I) i.i.d. over the vocabulary."""
+  import torch
+  eps = torch.randn(shape, generator=generator, device=generator.device, dtype=torch.float32)
+  return torch.softmax(eps.double() / temperature, dim=-1)
+
+
+INITS = {  # name: (weights fn or None for the lab's E(z), formula for meta.json)
+  'tokens': (None, "c_N = E(z), z random tokens uniform over the vocabulary: the lab's prior"),
+  'gauss': (gauss_weights, 'c_N = softmax(eps / T) E, eps ~ N(0, I) i.i.d. over the |V| tokens '
+                           'of every generated slot, T the sampling temperature: random soft tokens'),
+}
+
+
+def initial_state(fn, embed, xt, valid_tokens, temperature, generator):
+  """c_N = q E at the generated slots (q = fn(...) per slot, one draw per problem row of
+  context x |V|) and E(x) at the prompt slots. Returns c_N in the carry's dtype, its float64
+  recomputation for the state check, and the entropy and top weight of q at the generated slots."""
+  import torch
+  e64 = embed.double()
+  c_n, c_n64, entropy, top = [], [], [], []
+  for b in range(xt.shape[0]):
+    q = fn((xt.shape[1], embed.shape[0]), temperature, generator)  # (context, |V|), float64
+    gen = (torch.ones(xt.shape[1], dtype=torch.bool, device=xt.device) if valid_tokens is None
+           else valid_tokens[b].bool())
+    clean = embed[xt[b]]
+    c_n.append(torch.where(gen[:, None], q.to(embed.dtype) @ embed, clean))  # as _build_carry
+    c_n64.append(torch.where(gen[:, None], q @ e64, clean.double()))
+    q = q[gen]
+    entropy.append(torch.special.entr(q).sum(-1).cpu())
+    top.append(q.max(-1).values.cpu())
+    del q
+  del e64
+  return torch.stack(c_n), torch.stack(c_n64), torch.cat(entropy), torch.cat(top)
 
 
 # ============================================================================== tasks
@@ -606,7 +668,9 @@ def main():
   steps = args.steps or lab_default_steps(model.script)
   batch_size = args.batch_size or task.default_batch_size()
   update_fn, update_formula = STATE_UPDATES[args.state_update]
-  variant = '' if args.state_update == 'law' else f'_{args.state_update}'
+  init_fn, init_formula = INITS[args.init]
+  variant = (('' if args.init == 'tokens' else f'_{args.init}init')
+             + ('' if args.state_update == 'law' else f'_{args.state_update}'))
   tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{batch_size}_'
                      f'seed{args.seed}{variant}_{start:%Y%m%d-%H%M%S}')
   out = Path(args.out_dir) if args.out_dir else HERE / 'raw_data' / model.name / tag
@@ -655,6 +719,10 @@ def main():
   if config.eval.disable_ema:
     model_.ema = None
   model_._eval_mode()  # EMA weights into the backbone, eval mode
+  if init_fn is not None and getattr(model_.backbone, 'loop_mode_embed', None) is not None:
+    # A carry at the first pass also flips the adaLN loop-mode flag (dit.py forward).
+    raise SystemExit(f'--init {args.init}: this model has model.mode_embedding, so a carry at '
+                     'the first pass would also change its loop-mode conditioning')
   dataset = dataloader.get_dataset(config, tokenizer, mode='valid')
 
   n, prompt_len = task.select(dataset, n_examples, tokenizer)
@@ -665,7 +733,7 @@ def main():
   slots = int(gen_len.max())
   print(f'[record] {task.name}: {n} problems, {steps} steps, T={temperature:g}, batch {batch_size}, '
         f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}, '
-        f'state update {args.state_update}')
+        f'state update {args.state_update}, init {args.init}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
   entropy = np.full((n, steps, slots), np.nan)
@@ -690,6 +758,9 @@ def main():
   embed = model_.backbone.vocab_embed.matrix                      # E, |V| x d
   private_rng = torch.Generator(device=device)
   private_rng.manual_seed(1_000_003 + config.seed)  # intermediate decodes only
+  init_rng = torch.Generator(device=device)
+  init_rng.manual_seed(2_000_003 + config.seed)     # --init noise only
+  init_entropy, init_top = [], []                   # of the initial weights q, per generated slot
 
   sampling_start = time.perf_counter()
   for b0 in range(0, n, batch_size):
@@ -704,8 +775,15 @@ def main():
     t_grid = state.timesteps[:steps].double().cpu().numpy()
     times = state.timesteps.double().cpu().tolist()                # t of pass k = times[k]
     valid = state.trajectory.valid_tokens                           # (B, ctx), 1 = generated
-    c_t = embed[state.trajectory.xt]                                # c_N = E(z), first input
-    intended = c_t.double()
+    if init_fn is None:
+      c_t = embed[state.trajectory.xt]                              # c_N = E(z), first input
+      intended = c_t.double()
+    else:                                                           # c_N = q E, as a carry
+      c_t, intended, ent, top = initial_state(init_fn, embed, state.trajectory.xt, valid,
+                                              temperature, init_rng)
+      state.trajectory = dataclasses.replace(state.trajectory, carry=c_t)
+      init_entropy.append(ent)
+      init_top.append(top)
     k = 0
     while not state.done:
       captured.clear()
@@ -773,8 +851,26 @@ def main():
   gpu_seconds = time.perf_counter() - sampling_start
   peak_gib = torch.cuda.max_memory_allocated() / 2**30
   print(f'[record] GPU stage done in {gpu_seconds:.0f} s, peak {peak_gib:.2f} GiB allocated')
-  print(f'[record] state check ({args.state_update}): every pass got the intended state, max '
-        f'relative deviation {max(state_dev):.1e} over {len(state_dev)} passes')
+  print(f'[record] state check ({args.init} init, {args.state_update} update): every pass got '
+        f'the intended state, max relative deviation {max(state_dev):.1e} over '
+        f'{len(state_dev)} passes')
+  init_stats = None
+  if init_fn is not None:
+    ent, top = torch.cat(init_entropy).numpy(), torch.cat(init_top).numpy()
+    init_stats = {
+      'slots': int(ent.size),
+      'entropy_nats_mean': round(float(ent.mean()), 4),
+      'entropy_nats_median': round(float(np.median(ent)), 4),
+      'effective_tokens_mean': round(float(np.exp(ent).mean()), 2),
+      'top_weight_mean': round(float(top.mean()), 4),
+      'top_weight_median': round(float(np.median(top)), 4),
+      'top_weight_p10_p90': [round(float(v), 4) for v in np.percentile(top, [10, 90])],
+      'what': ('over the generated slots of all problems: entropy H(q) in nats of the initial '
+               'weights q, exp(H) as an effective number of tokens, and the largest weight max q'),
+    }
+    print(f'[record] initial weights q: entropy {init_stats["entropy_nats_mean"]:.2f} nats '
+          f'(about {init_stats["effective_tokens_mean"]:.1f} tokens), top weight '
+          f'{init_stats["top_weight_mean"]:.3f} on average, over {init_stats["slots"]} slots')
 
   scoring_start = time.perf_counter()
   dec_tokens = {'sample': sample_id, 'argmax': topk_id[..., 0]}
@@ -805,6 +901,7 @@ def main():
       files_doc[k] = v
   meta = {
     'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
+                   + ('' if init_fn is None else f', {args.init} initial state')
                    + ('' if update_fn is None else f', {args.state_update} state update')
                    + '; stopping-time study). Definitions: experiments_pablo/NOTATION.md; file '
                    'layout: experiments_pablo/AGENT_DOCUMENTATION.md §5.2.',
@@ -827,12 +924,14 @@ def main():
     'state_update': args.state_update, 'state_update_formula': update_formula,
     'state_update_ratio': (None if update_fn is None else
                            [round(times[k + 1] / times[k], 8) for k in range(steps - 1)]),
+    'init': args.init, 'init_formula': init_formula, 'init_stats': init_stats,
     'state_check': {
       'max_rel_dev': max(state_dev), 'passes': len(state_dev),
       'what': ('per pass, max |input of the first transformer block - intended state| / '
-               'max |intended state|; the intended state is E(z) at the first pass, then the '
-               'update recomputed in float64 from the previous pass\'s actual input and the '
-               "lab's carry p_hat E"),
+               'max |intended state|; the intended state is c_N at the first pass (E(z), or '
+               'the --init state recomputed in float64 from its weights), then the update '
+               'recomputed in float64 from the previous pass\'s actual input and the lab\'s '
+               'carry p_hat E'),
     },
     'nfe_per_batch': nfe, 'peak_gpu_gib': round(peak_gib, 2),
     **extra_meta,

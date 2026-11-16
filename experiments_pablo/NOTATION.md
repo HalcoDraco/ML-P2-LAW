@@ -1,12 +1,12 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update (§3) were added on 2026-11-16 against the same versions.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions.
 
 ## Index
 
 1. [How to use this file](#1-how-to-use-this-file)
 2. [Symbols: Pablo, paper, code](#2-symbols-pablo-paper-code)
-3. [LAW sampling, step by step](#3-law-sampling-step-by-step), and [variants of the state update](#variants-of-the-state-update) (`flow`)
+3. [LAW sampling, step by step](#3-law-sampling-step-by-step), [variants of the state update](#variants-of-the-state-update) (`flow`) and [of the initial state](#variants-of-the-initial-state) (`gauss`)
 4. [Check of the diagram `related_work/Diffusion_Loopholing_LAW.html`](#4-check-of-the-diagram)
 5. [Trajectory metrics (what `raw_data/` holds)](#5-trajectory-metrics)
 6. [What the recorder stores, and why not the full $\hat p$](#6-what-the-recorder-stores-and-why-not-the-full-p)
@@ -100,6 +100,29 @@ $$c_s = \frac st\,c_t + \Big(1 - \frac st\Big)\,\hat c_0 .$$
 
   a mixture of the initial noise (weight $n/N$) and every past prediction, weighted towards the recent ones ($\tfrac1{n+1}$ for $\hat p_{n+1}$). The last pass still sees $1/N$ of $E(z)$, and half of its input is $\hat p_2 E$.
 - LAW never sees such inputs in training: its second pass gets $\hat p E$ of the first pass, with no noise mixed in.
+
+### Variants of the initial state
+
+Step 1 starts from the embeddings of random tokens, the vertices of the simplex image. The recorder can replace that start (`record_trajectories.py --init`, AGENT_DOCUMENTATION.md §4.6). It hands $c_N$ to the first pass as its carry; with replace injection the transformer then reads $c_N$ instead of $E(z)$ (`DIT._inject_carry`). $z$ is still drawn, so the global RNG stream and the final-decode noise stay the lab's, and is otherwise unused.
+
+| `--init` | Step 1 becomes | Origin |
+|---|---|---|
+| `tokens` (default) | $c_N = E(z)$, with $z^\ell \sim \mathrm{Uniform}(V)$ | the lab's sampler (Algorithm 1) |
+| `gauss` | $c^\ell_N = q^\ell E$, with $q^\ell = \mathrm{softmax}(\varepsilon^\ell / T)$ and $\varepsilon^\ell \sim \mathcal N(0, I_{\lvert V\rvert})$ | Pablo, 2026-11-16 |
+
+**`gauss`** ("random combinations of tokens"): every generated slot $\ell \ge P$ starts from a random point $q^\ell$ inside the simplex, so $c^\ell_N$ is a random convex combination of all the embeddings instead of a single one. Prompt slots keep $E(z^\ell)$.
+
+- $\varepsilon$ has unit variance, and $T$ is the run's temperature, the one of step 3. So $\varepsilon / T$ has standard deviation $1/T$, and $T$ alone sets how concentrated $q$ is. At the settings run so far (the recorder stores these statistics in `meta.json`, `init_stats`):
+
+  | Setting | Largest weight $\max_v q^\ell_v$, mean | Entropy $H(q^\ell)$, mean | About |
+  |---|---|---|---|
+  | GSM8K, $\lvert V\rvert = 49153$, $T = 0.1$ | 0.69 | 0.99 nats (at most 10.80) | 3.4 tokens per slot, one of them dominant |
+  | Sudoku, $\lvert V\rvert = 12$, $T = 1$ | 0.29 | 2.09 nats (at most 2.48) | 8 of the 12 tokens |
+
+  For GSM8K at $T = 1$, $q$ would be nearly uniform (entropy 10.30 nats) and $c_N$ close to the mean embedding $\tfrac1{\lvert V\rvert}\mathbf 1^\top E$.
+- With `--state-update flow` the flow starts from this $c_N$: in the unrolled formula above, $q_N = \mathrm{softmax}(\varepsilon / T)$ instead of $\delta_z$, so every later state keeps a share $n/N$ of the random mixture.
+- The first pass still runs at $t_N = 1$, where training showed the model only token embeddings $z_t E$. A mixture of embeddings is what the later passes see ($\hat p E$), but never at $t = 1$, and the time conditioning is unchanged.
+- A carry at the first pass also sets the "looped" flag of `CarryContext`. It has no effect here, because `model.mode_embedding=False` (§3, item 7); the recorder refuses `--init` for a model with a mode embedding.
 
 ## 4. Check of the diagram
 
