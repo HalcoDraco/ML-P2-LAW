@@ -77,6 +77,7 @@
       series: [1, 2, 3, 4, 5, 6, 7, 8].map(i => v('--s' + i)),
       good: v('--good'), critical: v('--critical'), warning: v('--warning'), serious: v('--serious'),
       cellNeutral: v('--cell-neutral'), cellZero: v('--cell-zero'), hl: v('--hl'),
+      types: ['--type-prompt', '--type-content', '--type-copy', '--type-tail'].map(v),  // slot types (app.js TYPES)
       onFill: '#ffffff', seq, seqFn: ramp(seq),
     };
     return themeCache;
@@ -678,7 +679,12 @@
     const nx = spec.nx, ny = spec.ny;
     const gapPx = spec.rowGapBefore != null ? 8 : 0;
     const plotH = spec.height != null ? spec.height : spec.rowH * ny + gapPx;
-    const f = frame(container, {height: plotH, margin: Object.assign({l: 48, r: 14, t: 24, b: 34}, spec.margin || {}), xTitle: spec.x.title, yTitle: spec.y.title, canvas: true, label: spec.label});
+    // spec.band(ix): a color per column, drawn as a thin strip above the plot (the type of each
+    // slot), so that it never mixes with the colors of the cells.
+    const bandH = spec.band ? 5 : 0;
+    const margin = Object.assign({l: 48, r: 14, t: 24, b: 34}, spec.margin || {});
+    if (bandH) margin.t += bandH + 4;
+    const f = frame(container, {height: plotH, margin, xTitle: spec.x.title, yTitle: spec.y.title, canvas: true, label: spec.label});
     const pw = f.x1 - f.x0, cw = pw / nx, rh = (plotH - gapPx) / ny;
     const gb = spec.rowGapBefore;
     const rowY = r => f.y0 + r * rh + (gb != null && r >= gb ? gapPx : 0);   // r in row units (float)
@@ -709,6 +715,16 @@
             ctx.fillText(text, (xA + xB - gx) / 2, (yA + yB - gy) / 2 + 0.5);
           }
         }
+      }
+    }
+    if (bandH) {
+      const yA = Math.round(f.y0 - bandH - 3);
+      for (let ix = 0; ix < nx; ix++) {
+        const col = spec.band(ix);
+        if (!col) continue;
+        const xA = Math.round(colX(ix)), xB = Math.round(colX(ix + 1));
+        ctx.fillStyle = col;
+        ctx.fillRect(xA, yA, Math.max(1, xB - xA), bandH);   // no gaps: runs of one type read as one bar
       }
     }
     // axes

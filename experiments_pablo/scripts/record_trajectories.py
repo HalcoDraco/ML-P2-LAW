@@ -6,7 +6,8 @@ What it records
   It runs the lab's own LAW sampler (github/law/samplers.py, LAWSampler) on the first N
   problems of the model's task, with the settings of the model's lab evaluation script, and
   reads the denoiser prediction p_hat = softmax(g(h)/T) after every pass s = 1..S, on the
-  generated slots only (prompt slots are never stored):
+  generated slots only (the prompt slots hold the clean prompt at every step, so only their
+  token ids are stored, as problems.jsonl prompt_tokens):
     - during the run, per step and slot: entropy, the top-K tokens with their
       log-probabilities (so top-1 token and top-1 vs top-2 margin), and one sampled
       decode (the lab's raw decoder eta_raw, drawn from a private RNG stream);
@@ -494,7 +495,8 @@ class Gsm8kTask(Task):
           'gen_len': int(gen_len[i]), 'gold_answer': sandbox_gsm8k._extract_gold_answer(truths[i]),
           'final_correct': int(final['correct']), 'final_answer': final['answer'],
           'final_response': responses[(i, steps - 1, 'sample')],
-          'question': questions[i], 'response_ground_truth': truths[i]}) + '\n')
+          'question': questions[i], 'response_ground_truth': truths[i],
+          'prompt_tokens': [int(t) for t in dataset[i]['input_ids']]}) + '\n')
     meta = {'gsm8k_test_indices': list(range(n)), 'sandbox_timeout_s': args.timeout,
             'distinct_responses_scored': len(unique),
             'answer_correct_inconsistencies': inconsistent}
@@ -568,7 +570,8 @@ class SudokuTask(Task):
                       "as the lab's results.json 'generated')"),
     'problems.jsonl': ('one line per problem: validation index, difficulty, number of clues, '
                        "puzzle and solution (81 cells, '.' blank) and their 89 tokens aligned "
-                       'with the slots, final response, correctness, wrong cells, violations'),
+                       'with the slots, prompt_tokens (the prompt as fed: [BOS] puzzle [BOS]), '
+                       'final response, correctness, wrong cells, violations'),
   }
   conventions = {'sudoku_slots': ('slot 10 r + c is cell (r, c) for r, c in 0..8; slot 10 r + 9 '
                                   '(r = 0..7) is the row separator (token 10); tokens 1-9 are digits, '
@@ -638,6 +641,7 @@ class SudokuTask(Task):
           'puzzle': ''.join(str(int(t)) if t else '.' for t in puzzle[i, SUDOKU_CELL_SLOTS]),
           'solution': sudoku_grid_text(solution[i]),
           'puzzle_tokens': puzzle[i].tolist(), 'solution_tokens': solution[i].tolist(),
+          'prompt_tokens': seq[i, :p0].tolist(),
           'final_correct': int(scores['sample']['correct'][i, -1]),
           'final_wrong_cells': int(scores['sample']['wrong_cells'][i, -1]),
           'final_violations': int(scores['sample']['violations'][i, -1]),
@@ -756,7 +760,7 @@ class MazeTask(Task):
                       'wrong_cells, violations and its terms structure_errors, path_cells, breaks'),
     'problems.jsonl': ('one line per problem: validation index, grid size, maze and labelled solution '
                        "(side^2 characters) and their tokens aligned with the slots (puzzle_tokens = the "
-                       'maze), start and goal cells, shortest path length, final response (the lab\'s '
+                       'maze; prompt_tokens, the prompt as fed, is the maze too), start and goal cells, shortest path length, final response (the lab\'s '
                        "'generated' format), and the final decode's scores"),
   }
   conventions = {'maze_slots': ("slot side * r + c is cell (r, c), rows from the top, side = 20; tokens "
@@ -826,6 +830,7 @@ class MazeTask(Task):
           'prompt_len': int(prompt_len[i]), 'gen_len': int(gen_len[i]),
           'maze': grid_text(maze[i]), 'solution': grid_text(solution[i]),
           'puzzle_tokens': maze[i].tolist(), 'solution_tokens': solution[i].tolist(),
+          'prompt_tokens': maze[i].tolist(),
           'start': cell(tokenizer.start_id), 'goal': cell(tokenizer.goal_id),
           'shortest_path_moves': int(shortest[i]), 'shortest_path_cells': int(shortest[i]) + 1,
           'n_walls': int((maze[i] == tokenizer.wall_id).sum()),
@@ -906,7 +911,8 @@ FILES_DOC = {
                    'response text',
   'decodes_step0.jsonl': 'the same as decodes.jsonl for the decodes of step 0 (step: 0)',
   'problems.jsonl': 'one line per problem: question, ground truth, gold answer, prompt '
-                    'length, final response, answer and correctness',
+                    'length and prompt_tokens (the prompt as fed: [BOS] question separator), final '
+                    'response, answer and correctness',
 }
 # Counts of a task's scoring kept in meta.json "step0" for the step-0 decodes.
 STEP0_SCORING_KEYS = ('distinct_responses_scored', 'answer_correct_inconsistencies', 'malformed_decodes',

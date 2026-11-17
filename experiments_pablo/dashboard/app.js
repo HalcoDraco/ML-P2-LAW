@@ -173,12 +173,23 @@
   // (index.regions_spec, e.g. Sudoku's blank and clue cells, Maze's open and path cells), and
   // each experiment lists its own. `one` is the singular.
   const REGION = {
-    content: {label: 'Content slots', short: 'content slots', one: 'content slot', desc: 'the slots before the first EOS of the final decode, i.e. the program'},
-    tail: {label: 'Tail slots', short: 'tail slots', one: 'tail slot', desc: 'the final EOS and the [PAD] slots after it'},
+    content: {label: 'Generated content (the program)', short: 'content slots', one: 'content slot', desc: 'the generated slots before the first EOS of the final decode, i.e. the program'},
+    tail: {label: 'Tail (EOS, [PAD])', short: 'tail slots', one: 'tail slot', desc: 'the final EOS and the [PAD] slots after it'},
     all: {label: 'All generated slots', short: 'generated slots', one: 'generated slot', desc: 'every generated slot'},
+    seq: {label: 'Whole sequence (prompt + generated)', short: 'generated slots', one: 'generated slot',
+      desc: 'the problem views show the prompt (fixed, clean at every step: no per-step data) before every generated slot; plots over all problems use every generated slot'},
   };
   const DEFAULT_REGIONS = ['content', 'tail', 'all'];
-  const regionsOfExp = e => (e && e.regions && e.regions.length ? e.regions : DEFAULT_REGIONS);
+  // The slot options of an experiment: its regions, plus the whole sequence when its problem
+  // files carry the prompt (BUILD_VERSION 6).
+  const regionsOfExp = e => {
+    const base = e && e.regions && e.regions.length ? e.regions : DEFAULT_REGIONS;
+    return e && e.has && e.has.prompt ? [...base, 'seq'] : base;
+  };
+  // The region whose data the plots read: the whole sequence only adds the prompt, which has no
+  // per-step data, so it reads every generated slot.
+  const dataRegion = () => (state.region === 'seq' ? 'all' : state.region);
+  const wholeSeq = Pd => state.region === 'seq' && !!(Pd && Pd.prompt);
   const AGG = {mean: 'Mean', max: 'Maximum', min: 'Minimum'};
   // Lower-case a label inside a sentence, but keep acronyms ("JS divergence").
   const lc = s => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
@@ -362,6 +373,10 @@
   // cells of the puzzle for Sudoku.
   function regionSlots(S, Pd) {
     const G = Pd.G, out = [];
+    if (state.region === 'seq' || state.region === 'all') {  // the prompt, if shown, comes on top
+      for (let j = 0; j < G; j++) out.push(j);
+      return out;
+    }
     const mask = Pd.region_mask ? Pd.region_mask[streamKey(S)] : null, bit = (S.regions || []).indexOf(state.region);
     if (mask && bit >= 0) {
       for (let j = 0; j < G; j++) if ((mask[j] >> bit) & 1) out.push(j);
@@ -377,6 +392,43 @@
     for (let j = a; j < b; j++) out.push(j);
     return out;
   }
+
+  // Slot types, marked by a thin strip on every token, cell or map column of a view that shows
+  // more than one: the prompt (fixed: the sampler writes it back at every step), the generated
+  // content (what the model has to produce), a generated copy of the prompt (Sudoku's clues and
+  // row separators, Maze's walls, start and goal: the solution repeats the prompt there) and the
+  // tail (GSM8K: the final EOS and the [PAD] after it, from the chosen decoder's final decode).
+  const TYPES = ['prompt', 'content', 'copy', 'tail'];  // codes 0..3; colors C.theme().types
+  function slotTypes(S, Pd) {
+    const G = Pd.G, out = new Uint8Array(G).fill(1);
+    if (Pd.grid) { for (let j = 0; j < G; j++) if (Pd.grid.kind[j] !== 2) out[j] = 2; return out; }
+    const cl = Pd.content_len ? Pd.content_len[streamKey(S)] : G;
+    for (let j = cl; j < G; j++) out[j] = 3;
+    return out;
+  }
+  function typeLabel(Pd, code) {
+    const g = Pd.grid, maze = g && isMaze(g);
+    return [
+      `prompt (fixed at every step): ${maze ? 'the maze' : g ? '[BOS] puzzle [BOS]' : '[BOS] question separator'}`,
+      `generated content: ${maze ? 'open cells, path or not' : g ? 'blank cells' : 'the program'}`,
+      `generated copy of the prompt: ${maze ? 'walls, start and goal' : 'clues and row separators'}`,
+      'generated tail: the final EOS and [PAD]',
+    ][code];
+  }
+  // The types among `slots` (plus the prompt, when shown); null when there is only one.
+  function typesShown(S, Pd, slots, withPrompt) {
+    const types = slotTypes(S, Pd), present = new Set(slots.map(j => types[j]));
+    if (withPrompt) present.add(0);
+    return present.size > 1 ? {types, present: [...present].sort()} : null;
+  }
+  function typeLegend(legendEl, Pd, ts) {
+    if (ts) C.legend(legendEl, ts.present.map(c => ({label: typeLabel(Pd, c), swatch: h('span', {class: 'key strip', dataset: {type: TYPES[c]}})})));
+  }
+  // The prompt: token k at sequence position k, the same at every step.
+  const promptTok = (Pd, k) => (Pd.prompt.bos.includes(k) ? '⟨bos⟩' : Pd.tok(Pd.prompt.tokens[k]));
+  const promptTip = (Pd, k) => ({title: `Prompt, position ${k} · every step`,
+    rows: [{value: `“${showTok(promptTok(Pd, k))}”`, label: 'token'}],
+    note: 'The sampler writes the clean prompt back at every step: it is never random and never sampled, and has no per-step data.'});
 
   // ======================================================================= 3. plot catalog
   const GROUPS = [
@@ -584,7 +636,7 @@
     els.theme.addEventListener('click', cycleTheme);
     document.getElementById('controls').append(h('div', {class: 'controls-inner'},
       h('label', {class: 'ctl'}, 'Experiment', els.exp),
-      h('label', {class: 'ctl', title: 'Which slots the experiment-level plots aggregate, and which slots the problem plots show'}, 'Slots', els.region),
+      h('label', {class: 'ctl', title: 'Which slots the experiment-level plots aggregate, and which slots the problem plots show. Whole sequence: the problem plots also show the prompt, which is the same at every step; a strip marks each slot type (prompt, generated content, generated copy of the prompt, tail) wherever a plot mixes several.'}, 'Slots', els.region),
       h('label', {class: 'ctl', title: 'How the per-problem trajectories reduce the slots of one step to a number'}, 'Per problem', els.agg),
       h('label', {class: 'ctl', title: 'Decoder that every plot follows: per-step correctness, the decoded tokens, their changes and settling steps, and the content/tail split. η_raw samples from p_s, as the lab\'s evaluation does; η_max takes the top-1 token.'}, 'Decoder', els.dec),
       h('span', {class: 'ctl'}, 'Problem', h('span', {class: 'ctl-problem'}, els.prev, els.problem, els.next)),
@@ -825,8 +877,8 @@
   const stepTicks = S => C.intTicks(S.s0, S.last).map(s => ({c: s - S.s0 + 0.5, label: String(s)}));
   const slotTicks = (j0, j1) => C.intTicks(j0, Math.max(j0, j1 - 1)).map(j => ({c: j - j0 + 0.5, label: String(j)}));
   const xSteps = S => ({title: 'Step $s$', ticks: 'int', min: S.s0, max: S.last});
-  const plainRegion = () => REGION[state.region].short;
-  const plainOne = () => REGION[state.region].one || plainRegion().replace(/s$/, '');
+  const plainRegion = () => REGION[dataRegion()].short;
+  const plainOne = () => REGION[dataRegion()].one || plainRegion().replace(/s$/, '');
 
   // ---------------------------------------------------------------- overview
   function renderKpis(card, {S, entry: e}) {
@@ -851,7 +903,7 @@
       add('Problems that oscillate', String(osc), `correctness changes more than once over steps 1–${S.last}`);
     }
     if (tokSum(S)) {
-      const last = Array.from(tokSum(S)[state.region].last_settle).filter(v => v >= 0);
+      const last = Array.from(tokSum(S)[dataRegion()].last_settle).filter(v => v >= 0);
       if (last.length) add('Tokens final from step (median)', `s = ${median(last)}`, `per problem, the step after which no ${plainOne()} changes its ${dsym(streamKey(S))} token (range ${minOf(last)}–${maxOf(last)})`);
     }
     card.body.append(tiles);
@@ -891,7 +943,7 @@
 
   function renderRaster(card, {S}) {
     const T = C.theme(), N = S.N, P = S.P, d = S.dec[state.decoder];
-    const last = tokSum(S) ? tokSum(S)[state.region].last_settle : null;
+    const last = tokSum(S) ? tokSum(S)[dataRegion()].last_settle : null;
     card.sub(`One row per problem, one column per step, for the ${dsym(state.decoder)} decode.${last ? ` The black bar marks the step from which every one of the problem's ${plainRegion()} has its final ${dsym(streamKey(S))} token.` : ''} Click a row to open that problem below.`);
     const order = range(0, P - 1);
     const orInf = v => (v >= 0 ? v : 1e9);
@@ -957,14 +1009,14 @@
   }
   function renderChange(card, {S}) {
     card.sub(String.raw`Share of ${plainRegion()} whose ${dsym(streamKey(S))} token changed since the previous step, $y^\ell_s \ne y^\ell_{s-1}$. Thick line: all problems pooled; thin lines: one problem each (click one to open it).`);
-    spaghetti(card, S, tokSum(S)[state.region], {pp: 'pp_change', pooled: 'change'}, {what: `of its ${plainRegion()} changed`});
+    spaghetti(card, S, tokSum(S)[dataRegion()], {pp: 'pp_change', pooled: 'change'}, {what: `of its ${plainRegion()} changed`});
   }
   function renderSettled(card, {S}) {
     card.sub(`Share of ${plainRegion()} whose settling step is at most $s$, i.e. whose ${dsym(streamKey(S))} token is already the final one and stays so. Thick line: all problems pooled; thin lines: one problem each.`);
-    spaghetti(card, S, tokSum(S)[state.region], {pp: 'pp_settled', pooled: 'settled'}, {what: `of its ${plainRegion()} settled`, y: {max: 1}});
+    spaghetti(card, S, tokSum(S)[dataRegion()], {pp: 'pp_settled', pooled: 'settled'}, {what: `of its ${plainRegion()} settled`, y: {max: 1}});
   }
   function renderSettleHist(card, {S}) {
-    const T = C.theme(), N = S.N, R = tokSum(S)[state.region], ys = Array.from(R.settle_hist);
+    const T = C.theme(), N = S.N, R = tokSum(S)[dataRegion()], ys = Array.from(R.settle_hist);
     const total = ys.reduce((a, b) => a + b, 0);
     card.sub(`Number of ${plainRegion()} (all ${S.P} problems) per settling step. A slot settles at step ${S.s0} if its ${dsym(streamKey(S))} token never changes${S.s0 === 0 ? ', i.e. the input already holds its final token' : ''}.`);
     C.barChart(card.body, {
@@ -976,7 +1028,7 @@
 
   // ---------------------------------------------------------------- distributions
   function renderDist(card, {S}, m) {
-    const T = C.theme(), N = S.N, M = S.metrics[m], R = regionsOf(S, m)[state.region];
+    const T = C.theme(), N = S.N, M = S.metrics[m], R = regionsOf(S, m)[dataRegion()];
     const log = M.scale === 'log', E = M.edges, B = E.length - 1, w = E[1] - E[0], ny = B + (log ? 1 : 0);
     const sp = mspec(m);
     card.sub(`How ${msym(m)} is spread over the ${plainRegion()} of all ${S.P} problems: one column per step, colored by the share of that step's slots in each bin${log ? ' (bottom row: exactly 0)' : ''}. Orange line: the mean.${sp.note ? ' ' + sp.note : ''}`);
@@ -1043,13 +1095,13 @@
         if (d) C.svg('path', {d, class: 'overlay-line', stroke: T.series[1]}, g);
       },
     });
-    card.setTable(() => ({name: `${m}_per_step_${state.region}`, columns: ['step', 'slots', 'mean', 'q05', 'q25', 'median', 'q75', 'q95', 'share exactly 0'],
+    card.setTable(() => ({name: `${m}_per_step_${dataRegion()}`, columns: ['step', 'slots', 'mean', 'q05', 'q25', 'median', 'q75', 'q95', 'share exactly 0'],
       rows: S.steps.map((s, k) => [s, R.n[k], R.mean[k], R.q05[k], R.q25[k], R.q50[k], R.q75[k], R.q95[k], R.zero[k]])}));
   }
 
   // ---------------------------------------------------------------- per-problem trajectories
   function renderTraj(card, {S}, m) {
-    const T = C.theme(), N = S.N, P = S.P, M = S.metrics[m], R = regionsOf(S, m)[state.region], A = R['pp_' + state.agg];
+    const T = C.theme(), N = S.N, P = S.P, M = S.metrics[m], R = regionsOf(S, m)[dataRegion()], A = R['pp_' + state.agg];
     const sp = mspec(m), log = M.scale === 'log', xs = S.steps, d = S.dec[state.decoder] || null;
     card.sub(`${AGG[state.agg]} of ${msym(m)} over each problem's ${plainRegion()}, at every step.` +
       (d ? ` Left: problems whose final ${dsym(state.decoder)} decode is correct; a dot marks the step from which each stays correct.` : '') +
@@ -1104,7 +1156,7 @@
         tip: q => ({title: `Step s = ${xs[q]}`, rows: series.map(s => ({value: fmt(s.ys[q]), label: s.name, color: s.color}))}),
       });
     });
-    card.setTable(() => ({name: `${m}_${state.agg}_${state.region}_per_problem`, columns: ['problem', 'final correct', ...xs.map(s => 's' + s)],
+    card.setTable(() => ({name: `${m}_${state.agg}_${dataRegion()}_per_problem`, columns: ['problem', 'final correct', ...xs.map(s => 's' + s)],
       rows: lines.map(l => [l.key, d ? d.correct[l.key * N + N - 1] : null, ...l.ys])}));
   }
 
@@ -1148,7 +1200,7 @@
       fact('Correct from', d.stable[i] >= 0 ? `s = ${d.stable[i]}` : '–');
       fact('Correctness changes', String(d.flips[i]));
     }
-    if (tokSum(S)) { const ls = tokSum(S)[state.region].last_settle[i]; fact(`${dplain(streamKey(S))} tokens of the ${plainRegion()} final from`, ls >= 0 ? `s = ${ls}` : '–'); }
+    if (tokSum(S)) { const ls = tokSum(S)[dataRegion()].last_settle[i]; fact(`${dplain(streamKey(S))} tokens of the ${plainRegion()} final from`, ls >= 0 ? `s = ${ls}` : '–'); }
     card.body.append(facts);
     const sizes = h('div', {class: 'facts'});
     const fact2 = (label, value) => sizes.append(h('span', null, `${label} `, h('b', null, value)));
@@ -1323,11 +1375,12 @@
     const N = Pd.N, G = Pd.G;
     const {key: src, tokens, settle} = streamOf(S, Pd);
     if (!tokens || !settle) { card.skip('it has no tokens for this decoder'); return; }
-    const slots = regionSlots(S, Pd);
+    const slots = regionSlots(S, Pd), seq = wholeSeq(Pd), ts = typesShown(S, Pd, slots, seq);
     const eos = S.meta.eos_id, pad = S.meta.pad_id;
-    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} of the ${plainRegion()} at step $s$, as text: the program that is scored at that step. Move the slider or press play to watch the program form; hover a token for its top candidates, click it to inspect the slot.`);
+    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} of the ${plainRegion()} at step $s$, as text: the program that is scored at that step${seq ? ', after the prompt, which is the same at every step (gray text)' : ''}.${ts ? ' The strip on top of each token gives its type.' : ''} Move the slider or press play to watch the program form; hover a token for its top candidates, click it to inspect the slot.`);
     const ctl = stepControls(card, S, Pd, src, slots), norm = ctl.norm, colorBy = ctl.colorBy;
-    const box = h('div', {class: 'tokens'});
+    typeLegend(card.legend, Pd, ts);
+    const box = h('div', {class: `tokens${ts ? ' typed' : ''}`});
     card.body.append(ctl.bar, box);
     function tokenTip(j) {
       const s = stepOf(S), k = (s - S.s0) * G + j;
@@ -1344,12 +1397,23 @@
       rows.push({sep: true});
       rows.push({value: `“${showTok(Pd.tok(tokens[(N - 1) * G + j]))}”`, label: 'final token'});
       rows.push({value: `s = ${settle[j]}`, label: 'settling step'});
+      rows.push({value: typeLabel(Pd, slotTypes(S, Pd)[j]).replace(/:.*/, ''), label: 'type'});
       return {title: `Slot ℓ = ${j} (position ${Pd.prompt_len + j}) · step ${s}`, rows, note: Pd.K ? 'Candidates: probability, then token. Click to inspect this slot.' : 'Click to inspect this slot.'};
     }
     function draw() {
       const s = ctl.sync();
       const row = (s - S.s0) * G, last = (N - 1) * G;
       const frag = document.createDocumentFragment();
+      if (seq) {
+        for (let k = 0; k < Pd.prompt_len; k++) {
+          const sp = document.createElement('span'), str = promptTok(Pd, k);
+          sp.className = 'tok prompt';
+          sp.dataset.p = k;
+          sp.dataset.type = 'prompt';
+          sp.textContent = str === '' ? '∅' : str.replace(/\n/g, '↵\n');
+          frag.append(sp);
+        }
+      }
       for (const j of slots) {
         const id = tokens[row + j], str = Pd.tok(id);
         const sp = document.createElement('span');
@@ -1361,11 +1425,12 @@
           else if (settle[j] > s) cls += ' pending';
         } else {
           const t = norm(Pd.metrics[colorBy][row + j]);
-          if (t != null && t >= 0) sp.style.background = norm.tint(t);
+          if (t != null && t >= 0) sp.style.backgroundColor = norm.tint(t);  // not `background`: it would drop the type strip
         }
         if (j === state.slot) cls += ' sel';
         sp.className = cls;
         sp.dataset.j = j;
+        if (ts) sp.dataset.type = TYPES[ts.types[j]];
         sp.textContent = str === '' ? '∅' : str.replace(/\n/g, '↵\n');
         frag.append(sp);
       }
@@ -1374,10 +1439,10 @@
     box.addEventListener('pointermove', e => {
       const t = e.target.closest('.tok');
       if (!t) { tip.hide(); return; }
-      tip.show(e, tokenTip(+t.dataset.j));
+      tip.show(e, t.dataset.p != null ? promptTip(Pd, +t.dataset.p) : tokenTip(+t.dataset.j));
     });
     box.addEventListener('pointerleave', () => tip.hide());
-    box.addEventListener('click', e => { const t = e.target.closest('.tok'); if (t) set({slot: +t.dataset.j}); });
+    box.addEventListener('click', e => { const t = e.target.closest('.tok'); if (t && t.dataset.j != null) set({slot: +t.dataset.j}); });
     card.marks = draw;
     draw();
   }
@@ -1390,25 +1455,41 @@
     if (!tokens || !settle) { card.skip('it has no tokens for this decoder'); return; }
     const d = S.dec[src] || null, slots = regionSlots(S, Pd), inRegion = new Uint8Array(G);
     for (const j of slots) inRegion[j] = 1;
+    const seq = wholeSeq(Pd), ts = typesShown(S, Pd, slots, seq);
     card.title('Decoded grid at step $s$');
-    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} at step $s$, laid out as the grid that is scored at that step. Bold digits are the puzzle's clues; a red digit with a corner mark differs from the solution${state.region !== 'all' ? `; cells outside the ${plainRegion()} are grey and not colored` : ''}. Move the slider or press play to watch the grid form; hover a cell for its candidates, click it to inspect the slot.`);
+    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} at step $s$, laid out as the grid that is scored at that step. Bold digits are the puzzle's clues; a red digit with a corner mark differs from the solution${dataRegion() !== 'all' ? `; cells outside the ${plainRegion()} are grey and not colored` : ''}.${seq ? ' On the left, the prompt: the puzzle as the model reads it, the same at every step.' : ''}${ts ? ' The strip on top of each cell gives its type.' : ''} Move the slider or press play to watch the grid form; hover a cell for its candidates, click it to inspect the slot.`);
     const ctl = stepControls(card, S, Pd, src, slots), norm = ctl.norm;
     C.legend(card.legend, [
       {label: 'bold: clue given in the puzzle', swatch: h('span', {class: 'key sk'}, h('b', null, '7'))},
       {label: 'red with a corner mark: differs from the solution', swatch: h('span', {class: 'key sk wrong'}, '7')},
-      state.region !== 'all' ? {label: `grey: not one of the ${plainRegion()}`, swatch: h('span', {class: 'key sk out'}, '7')} : null,
+      dataRegion() !== 'all' ? {label: `grey: not one of the ${plainRegion()}`, swatch: h('span', {class: 'key sk out'}, '7')} : null,
     ].filter(Boolean));
-    const gridEl = h('div', {class: 'sgrid', role: 'grid', 'aria-label': 'Decoded grid'});
+    typeLegend(card.legend, Pd, ts);
+    const gridEl = h('div', {class: `sgrid${ts ? ' typed' : ''}`, role: 'grid', 'aria-label': 'Decoded grid'});
     const cells = [];
     for (let r = 0; r < 9; r++) {
       for (let c = 0; c < 9; c++) {
-        const j = 10 * r + c, el = h('div', {role: 'gridcell', dataset: {j: String(j)}});
+        const j = 10 * r + c, el = h('div', {role: 'gridcell', dataset: ts ? {j: String(j), type: TYPES[ts.types[j]]} : {j: String(j)}});
         cells.push({el, j, base: `scell r${r} c${c}${g.kind[j] === 1 ? ' clue' : ''}`});
         gridEl.append(el);
       }
     }
     const statusEl = h('div', {class: 'sgrid-status'});
-    card.body.append(ctl.bar, h('div', {class: 'sudoku-wrap'}, gridEl, statusEl));
+    let promptBox = null;
+    if (seq) {  // the prompt is [BOS] puzzle [BOS]: cell slot j is prompt position 1 + j
+      const pg = h('div', {class: 'sgrid typed prompt', role: 'img', 'aria-label': 'Prompt: the puzzle'});
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const k = 1 + 10 * r + c, t = Pd.prompt.tokens[k], digit = t >= 1 && t <= 9;
+          pg.append(h('div', {class: `scell r${r} c${c}${digit ? ' clue' : ' pblank'}`, dataset: {p: String(k), type: 'prompt'}}, digit ? String(t) : showTok(Pd.tok(t))));
+        }
+      }
+      pg.addEventListener('pointermove', e => { const t = e.target.closest('.scell'); if (t) tip.show(e, promptTip(Pd, +t.dataset.p)); else tip.hide(); });
+      pg.addEventListener('pointerleave', () => tip.hide());
+      promptBox = h('div', {class: 'sgrid-box'}, h('div', {class: 'sgrid-title'}, `Prompt (positions 0–${Pd.prompt_len - 1}: [BOS], puzzle, [BOS])`), pg);
+    }
+    card.body.append(ctl.bar, h('div', {class: 'sudoku-wrap'}, promptBox,
+      seq ? h('div', {class: 'sgrid-box'}, h('div', {class: 'sgrid-title'}, `Generated (positions ${Pd.prompt_len}–${Pd.prompt_len + G - 1}), at step s`), gridEl) : gridEl, statusEl));
     const shown = t => (t >= 1 && t <= 9 ? String(t) : t === 0 ? '_' : t === g.sep_id ? '|' : t === 11 ? 'B' : '?');
     function cellTip(j) {
       const s = stepOf(S), k = (s - S.s0) * G + j, rows = [];
@@ -1426,6 +1507,7 @@
       rows.push({value: `“${showTok(Pd.tok(tokens[(N - 1) * G + j]))}”`, label: 'final token'});
       rows.push({value: `s = ${settle[j]}`, label: 'settling step'});
       rows.push({value: String(g.solution[j]), label: g.kind[j] === 1 ? 'solution (a clue of the puzzle)' : 'solution'});
+      rows.push({value: typeLabel(Pd, slotTypes(S, Pd)[j]).replace(/:.*/, ''), label: 'type'});
       const x = cellOf(j);
       return {title: `Row ${x.r + 1}, column ${x.c + 1} (slot ℓ = ${j}) · step ${s}`, rows,
         note: Pd.K ? 'Candidates: probability, then token. Click to inspect this slot.' : 'Click to inspect this slot.'};
@@ -1439,13 +1521,13 @@
         if (!inRegion[j]) cls += ' out';
         if (id !== g.solution[j]) { cls += ' wrong'; wrong++; }
         if (s > S.s0 && tokens[row - G + j] !== id) { cls += ' changed'; changed++; }
-        el.style.background = '';
+        el.style.backgroundColor = '';
         if (inRegion[j] && !norm) {
           if (id !== tokens[last + j]) cls += ' differs';
           else if (settle[j] > s) cls += ' pending';
         } else if (inRegion[j]) {
           const t = norm(Pd.metrics[ctl.colorBy][row + j]);
-          if (t != null && t >= 0) el.style.background = norm.tint(t);
+          if (t != null && t >= 0) el.style.backgroundColor = norm.tint(t);  // not `background`: it would drop the type strip
         }
         if (j === state.slot) cls += ' sel';
         el.className = cls;
@@ -1503,8 +1585,9 @@
     if (!tokens || !settle) { card.skip('it has no tokens for this decoder'); return; }
     const d = S.dec[src] || null, slots = regionSlots(S, Pd), inRegion = new Uint8Array(G);
     for (const j of slots) inRegion[j] = 1;
+    const seq = wholeSeq(Pd), ts = typesShown(S, Pd, slots, seq);
     card.title('Decoded maze at step $s$');
-    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} at step $s$, laid out as the ${side}×${side} grid that is scored at that step. Walls are dark squares, S and G the start and the goal. A dot is a cell marked as path: blue on the labelled shortest path, pink off it (another shortest path is also correct). A blue ring is a cell of the labelled path left unmarked, and a red corner a cell that does not copy the maze${state.region !== 'all' ? `; cells outside the ${plainRegion()} are grey and not colored` : ''}. Move the slider or press play to watch the path form; hover a cell for its candidates, click it to inspect the slot.`);
+    card.sub(`The ${src === 'argmax' ? `top-1 tokens $v^{(1)}_s$ (${dsym(src)} decode)` : src === 'sample' ? `tokens sampled from $p_s$ by ${dsym(src)}` : `${dsym(src)} tokens`} at step $s$, laid out as the ${side}×${side} grid that is scored at that step. Walls are dark squares, S and G the start and the goal. A dot is a cell marked as path: blue on the labelled shortest path, pink off it (another shortest path is also correct). A blue ring is a cell of the labelled path left unmarked, and a red corner a cell that does not copy the maze${dataRegion() !== 'all' ? `; cells outside the ${plainRegion()} are grey and not colored` : ''}.${seq ? ' On the left, the prompt: the maze as the model reads it, the same at every step.' : ''}${ts ? ' The strip on top of each cell gives its type.' : ''} Move the slider or press play to watch the path form; hover a cell for its candidates, click it to inspect the slot.`);
     const ctl = stepControls(card, S, Pd, src, slots), norm = ctl.norm;
     C.legend(card.legend, [
       {label: 'wall', swatch: h('span', {class: 'key mk wall'})},
@@ -1512,17 +1595,31 @@
       {label: 'path, off the labelled path', swatch: h('span', {class: 'key mk pth off'})},
       {label: 'labelled path, not marked', swatch: h('span', {class: 'key mk ring'})},
       {label: 'red corner: does not copy the maze', swatch: h('span', {class: 'key mk wrong'})},
-      state.region !== 'all' ? {label: `grey: not one of the ${plainRegion()}`, swatch: h('span', {class: 'key mk out'})} : null,
+      dataRegion() !== 'all' ? {label: `grey: not one of the ${plainRegion()}`, swatch: h('span', {class: 'key mk out'})} : null,
     ].filter(Boolean));
-    const gridEl = h('div', {class: 'mgrid', role: 'grid', 'aria-label': 'Decoded maze', style: `--side: ${side}`});
+    typeLegend(card.legend, Pd, ts);
+    const gridEl = h('div', {class: `mgrid${ts ? ' typed' : ''}`, role: 'grid', 'aria-label': 'Decoded maze', style: `--side: ${side}`});
     const cells = [];
     for (let j = 0; j < G; j++) {
-      const el = h('div', {role: 'gridcell', dataset: {j: String(j)}});
+      const el = h('div', {role: 'gridcell', dataset: ts ? {j: String(j), type: TYPES[ts.types[j]]} : {j: String(j)}});
       cells.push(el);
       gridEl.append(el);
     }
     const statusEl = h('div', {class: 'sgrid-status'});
-    card.body.append(ctl.bar, h('div', {class: 'sudoku-wrap'}, gridEl, statusEl));
+    let promptBox = null;
+    if (seq) {  // the prompt is the maze itself: cell slot j is prompt position j
+      const pg = h('div', {class: 'mgrid typed prompt', role: 'img', 'aria-label': 'Prompt: the maze', style: `--side: ${side}`});
+      for (let k = 0; k < Pd.prompt_len; k++) {
+        const t = Pd.prompt.tokens[k];
+        pg.append(h('div', {class: `mcell${t === 1 ? ' wall' : t === PATH ? ' pth' : ''}`, dataset: {p: String(k), type: 'prompt'}},
+          t === 3 ? 'S' : t === 4 ? 'G' : t === 1 || t === 2 || t === PATH ? '' : '?'));
+      }
+      pg.addEventListener('pointermove', e => { const t = e.target.closest('.mcell'); if (t) tip.show(e, promptTip(Pd, +t.dataset.p)); else tip.hide(); });
+      pg.addEventListener('pointerleave', () => tip.hide());
+      promptBox = h('div', {class: 'sgrid-box'}, h('div', {class: 'sgrid-title'}, `Prompt (positions 0–${Pd.prompt_len - 1}: the maze)`), pg);
+    }
+    card.body.append(ctl.bar, h('div', {class: 'sudoku-wrap'}, promptBox,
+      seq ? h('div', {class: 'sgrid-box'}, h('div', {class: 'sgrid-title'}, `Generated (positions ${Pd.prompt_len}–${Pd.prompt_len + G - 1}), at step s`), gridEl) : gridEl, statusEl));
     const unmark = t => (t === PATH ? 2 : t);  // a path cell is an open cell of the maze
     function cellTip(j) {
       const s = stepOf(S), k = (s - S.s0) * G + j, rows = slotCandidateRows(S, Pd, k);
@@ -1532,6 +1629,7 @@
       rows.push({value: `s = ${settle[j]}`, label: 'settling step'});
       rows.push({value: MAZE_CELL[g.puzzle[j]] || '?', label: 'in the maze'});
       rows.push({value: MAZE_CELL[g.solution[j]] || '?', label: 'in the labelled solution'});
+      rows.push({value: typeLabel(Pd, slotTypes(S, Pd)[j]).replace(/:.*/, ''), label: 'type'});
       return {title: `Row ${Math.floor(j / side) + 1}, column ${j % side + 1} (slot ℓ = ${j}) · step ${s}`, rows,
         note: Pd.K ? 'Candidates: probability, then token. Click to inspect this slot.' : 'Click to inspect this slot.'};
     }
@@ -1551,13 +1649,13 @@
         if (id !== g.solution[j]) wrong++;
         if (!inRegion[j]) cls += ' out';
         if (s > S.s0 && tokens[row - G + j] !== id) { cls += ' changed'; changed++; }
-        el.style.background = '';
+        el.style.backgroundColor = '';
         if (inRegion[j] && !norm) {
           if (id !== tokens[last + j]) cls += ' differs';
           else if (settle[j] > s) cls += ' pending';
         } else if (inRegion[j]) {
           const t = norm(Pd.metrics[ctl.colorBy][row + j]);
-          if (t != null && t >= 0) el.style.background = norm.tint(t);
+          if (t != null && t >= 0) el.style.backgroundColor = norm.tint(t);  // not `background`: it would drop the type strip
         }
         if (j === state.slot) cls += ' sel';
         el.className = cls;
@@ -1594,24 +1692,33 @@
     return C.intTicks(0, n - 1).map(ix => ({c: ix + 0.5, label: String(slots[ix])}));
   }
   const slotTitle = (Pd, j, s) => `Slot ℓ = ${j}${Pd.grid ? ` (${slotWhere(Pd, j)})` : ''} · step ${s}`;
+  // What the map views add with the whole sequence or a mix of slot types, for their subtitles.
+  function mapNote(S, Pd) {
+    const np = wholeSeq(Pd), ts = typesShown(S, Pd, regionSlots(S, Pd), np);
+    return (np ? ' The prompt comes first, in blank columns: it is the same at every step and has no per-step data.' : '') +
+      (ts ? ' The strip above the columns gives the type of each one.' : '');
+  }
+  // A map of one problem: a column per slot of the chosen region (with the whole sequence, the
+  // prompt's positions first, blank), a row per step; a strip above the columns marks their
+  // types when there is more than one.
   function slotHeatmap(card, S, Pd, opts) {
-    const N = Pd.N, slots = regionSlots(S, Pd), nx = slots.length;
-    if (!nx) { card.body.append(h('p', {class: 'skip'}, `This problem has no ${plainRegion()}.`)); return null; }
-    const col = new Map(slots.map((j, ix) => [j, ix]));
+    const T = C.theme(), N = Pd.N, slots = regionSlots(S, Pd);
+    if (!slots.length) { card.body.append(h('p', {class: 'skip'}, `This problem has no ${plainRegion()}.`)); return null; }
+    const np = wholeSeq(Pd) ? Pd.prompt_len : 0, nx = np + slots.length;
+    const ts = typesShown(S, Pd, slots, np > 0);
+    typeLegend(card.legend, Pd, ts);
+    const col = new Map(slots.map((j, ix) => [j, np + ix]));
     const rowH = Math.max(3, Math.min(9, 300 / N));
-    const cl = Pd.content_len[streamKey(S)];
+    const slotAxis = Pd.grid ? `Slot $\\ell$ (cell in row $r$, column $c$ is slot $${isMaze(Pd.grid) ? Pd.grid.side : 10}(r-1) + c - 1$)` : 'Slot $\\ell$ (generated position)';
     const hm = C.heatmap(card.body, {
       nx, ny: N, rowH, margin: {l: 40},
-      color: (ix, iy) => opts.color(slots[ix], iy),
-      x: {ticks: slotTicksOf(slots), title: Pd.grid ? `Slot $\\ell$ (cell in row $r$, column $c$ is slot $${isMaze(Pd.grid) ? Pd.grid.side : 10}(r-1) + c - 1$)` : 'Slot $\\ell$ (generated position)'},
+      color: (ix, iy) => (ix < np ? null : opts.color(slots[ix - np], iy)),
+      band: ts ? ix => T.types[ix < np ? 0 : ts.types[slots[ix - np]]] : null,
+      x: {ticks: np ? slotTicks(0, nx) : slotTicksOf(slots),
+        title: np ? `Sequence position: the prompt at 0 to ${np - 1}, then slot $\\ell$ at ${np} + $\\ell$` : slotAxis},
       y: {ticks: stepTicks(S), title: 'Step $s$'},
-      tip: (ix, iy) => opts.tip(slots[ix], iy + S.s0),
-      onClick: (ix, iy) => set({slot: slots[ix], step: iy + S.s0}),
-      overlay: state.region === 'all' && cl < Pd.G && col.has(cl) ? (g, geom) => {
-        const x = Math.round(geom.colX(col.get(cl))) - 0.5;
-        C.svg('line', {x1: x, x2: x, y1: geom.y0 - 4, y2: geom.y1, class: 'boundary'}, g);
-        C.svg('text', {x: x + 4, y: geom.y0 - 6, class: 'boundary-label'}, g).textContent = 'final EOS';
-      } : null,
+      tip: (ix, iy) => (ix < np ? promptTip(Pd, ix) : opts.tip(slots[ix - np], iy + S.s0)),
+      onClick: (ix, iy) => { if (ix >= np) set({slot: slots[ix - np], step: iy + S.s0}); },
     });
     card.marks = () => hm.setMarks({cols: state.slot != null && col.has(state.slot) ? [col.get(state.slot)] : [], rows: [rowOfStep(S)]});
     card.marks();
@@ -1621,7 +1728,7 @@
   function renderTop1Map(card, {S, Pd}) {
     const T = C.theme(), N = Pd.N, G = Pd.G, {key: src, tokens: top1, settle} = streamOf(S, Pd), argmax = Pd.tokens.top1;
     if (!top1 || !settle) { card.skip('it has no tokens for this decoder'); return; }
-    card.sub(String.raw`Columns are slots $\ell$, rows are steps $s$ (step ${S.s0} at the top). Color says whether the ${dsym(src)} token $y^\ell_s$ is already the final one. Click a cell to inspect that slot.`);
+    card.sub(String.raw`Columns are slots $\ell$, rows are steps $s$ (step ${S.s0} at the top). Color says whether the ${dsym(src)} token $y^\ell_s$ is already the final one.${mapNote(S, Pd)} Click a cell to inspect that slot.`);
     const cDiff = T.series[1], cPend = C.mix(T.surface, T.series[1], 0.3), cSet = T.cellZero;
     C.legend(card.legend, [{label: 'differs from the final token', color: cDiff, kind: 'rect'}, {label: 'final token, changes again later', color: cPend, kind: 'rect'},
       {label: 'settled: final token from here on', color: cSet, kind: 'rect'}, {label: 'selected slot and step', swatch: h('span', {class: 'key rect', style: {background: 'transparent', boxShadow: `inset 0 0 0 1.5px ${T.hl}`}})}]);
@@ -1652,7 +1759,7 @@
     if (!V) { card.skip(`this problem has no ${lc(sp.label)} data`); return; }
     const slots = regionSlots(S, Pd);
     const norm = metricNorm(Pd, m, slots);
-    card.sub(`${msym(m)} for every ${plainOne()} $\\ell$ (columns) and step $s$ (rows) of problem ${state.problem}${norm.log ? ', on a log color scale; exact zeros in gray, undefined values blank' : ''}.${sp.note ? ' ' + sp.note : ''}`);
+    card.sub(`${msym(m)} for every ${plainOne()} $\\ell$ (columns) and step $s$ (rows) of problem ${state.problem}${norm.log ? ', on a log color scale; exact zeros in gray, undefined values blank' : ''}.${sp.note ? ' ' + sp.note : ''}${mapNote(S, Pd)}`);
     let nZero = 0, nNaN = 0;
     for (let s = 0; s < N; s++) for (const j of slots) { const v = V[s * G + j]; if (!Number.isFinite(v)) nNaN++; else if (v === 0) nZero++; }
     const extras = [];
@@ -1810,9 +1917,9 @@
       if (!M) { skipped.push(c); continue; }
       // Regions differ by task (GSM8K: content, tail; Sudoku: blank, clue cells). An experiment
       // without the chosen one uses its own default region.
-      const R = regionsOf(c.S, m), reg = R[state.region] ? state.region : regionsOfExp(c.entry).find(r => R[r]);
+      const R = regionsOf(c.S, m), reg = R[dataRegion()] ? dataRegion() : regionsOfExp(c.entry).find(r => R[r]);
       if (!reg) { skipped.push(c); continue; }
-      if (reg !== state.region) other.push(`${expShort(c.entry)}: ${REGION[reg] ? REGION[reg].short : reg}`);
+      if (reg !== dataRegion()) other.push(`${expShort(c.entry)}: ${REGION[reg] ? REGION[reg].short : reg}`);
       series.push({key: c.id, name: expShort(c.entry), color: T.series[c.slot], xs: cmpX(c), ys: Array.from(R[reg].mean)});
     }
     card.sub(`Mean of ${msym(m)} over the ${plainRegion()} of all problems, per step.`);

@@ -14,6 +14,10 @@
   --border: rgba(11, 11, 11, 0.10);
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  /* Slot types (app.js TYPES), drawn as a thin strip on each token, cell or map column: hues
+     that no metric, settling or correctness color uses (aqua, violet, yellow of the palette),
+     the prompt in neutral gray. Validated as a set, all pairs, in both modes. */
+  --type-prompt: #898781; --type-content: #1baf7a; --type-copy: #6250d6; --type-tail: #eda100;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
   --good-text: #006300;
   --cell-neutral: #d3d2cb;
@@ -39,6 +43,7 @@
     --border: rgba(255, 255, 255, 0.10);
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --type-content: #199e70; --type-copy: #9085e9; --type-tail: #c98500;
     --good-text: #0ca30c;
     --cell-neutral: #4a4945;
     --cell-zero: #2a2a28;
@@ -61,6 +66,7 @@
   --border: rgba(255, 255, 255, 0.10);
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --type-content: #199e70; --type-copy: #9085e9; --type-tail: #c98500;
   --good-text: #0ca30c;
   --cell-neutral: #4a4945;
   --cell-zero: #2a2a28;
@@ -244,8 +250,6 @@ dl.meta dd { margin: 0; overflow-wrap: anywhere; }
 .chart-svg .hit:focus-visible { stroke: var(--s1); stroke-width: 2; }
 .chart-svg .overlay-line { fill: none; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
 .chart-svg .settle-mark { fill: var(--ink-1); pointer-events: none; }
-.chart-svg .boundary { stroke: var(--ink-1); stroke-width: 1.5; pointer-events: none; }
-.chart-svg .boundary-label { fill: var(--ink-1); font-size: 11px; }
 .axis-title { position: absolute; font-size: 12px; color: var(--ink-2); white-space: nowrap; line-height: 1.2; }
 .axis-title.y { top: 0; }
 .axis-title.x { bottom: 0; }
@@ -399,6 +403,23 @@ details.gt pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12p
 }
 .key.mk.wrong::after { border-width: 0 5px 5px 0; }
 
+/* Slot types: a strip along the top of each token or cell of a view that mixes several types
+   (the class `typed` on its container), above the settling or metric tint, which keeps the
+   background color. The map views draw the same strip above their columns (charts.js band). */
+[data-type="prompt"] { --type-c: var(--type-prompt); }
+[data-type="content"] { --type-c: var(--type-content); }
+[data-type="copy"] { --type-c: var(--type-copy); }
+[data-type="tail"] { --type-c: var(--type-tail); }
+.typed .tok[data-type], .typed .scell[data-type], .typed .mcell[data-type], .key.strip {
+  background-image: linear-gradient(var(--type-c), var(--type-c));
+  background-repeat: no-repeat; background-position: left top; background-size: 100% 3px;
+}
+.typed .mcell[data-type] { background-size: 100% 2px; }  /* the gap above a wall square */
+.key.strip { width: 16px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--axis); background-size: 100% 4px; }
+.tok.prompt { color: var(--ink-2); cursor: default; }
+.scell.pblank { color: var(--muted); }
+.sgrid.prompt .scell, .mgrid.prompt .mcell { cursor: default; }
+
 @media (max-width: 980px) {
   .grid, .facets { grid-template-columns: minmax(0, 1fr); }
   .card[data-size] { grid-column: auto; }
@@ -414,4 +435,5 @@ details.gt pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12p
 }
 @media (forced-colors: active) {
   .tok.differs, .tok.pending, .scell.differs, .scell.pending, .mcell.differs, .mcell.pending { forced-color-adjust: none; }
+  .typed .tok[data-type], .typed .scell[data-type], .typed .mcell[data-type], .key.strip { forced-color-adjust: none; }
 }

@@ -64,7 +64,7 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories
 
 The output goes to a new folder `experiments_pablo/raw_data/<model>/steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>/` (with `_gaussinit` and `_flow` before the date for `--init gauss` and `--state-update flow`). Time grows with problems × steps: 16 GSM8K problems × 32 steps take about 1.5 min, 128 Sudoku puzzles × 256 steps about 3.5 min, and 16 mazes × 256 steps about 1.2 min.
 
-Each recording also keeps **step 0**: the random starting state the first step reads (the random tokens, or the random mixtures of `--init gauss`), decoded and scored like a step. The dashboard shows it as the first step, so you can see what the model starts from.
+Each recording also keeps **step 0**: the random starting state the first step reads (the random tokens, or the random mixtures of `--init gauss`), decoded and scored like a step. The dashboard shows it as the first step, so you can see what the model starts from. Only the generated part starts random: the prompt (the question, the puzzle, the maze) is fed clean at every step. The Sudoku clue cells and the maze walls you see in the generated grid are the model's own copy of the prompt, so they start random too.
 
 A GSM8K problem is correct when the program the model writes returns the right answer. A Sudoku puzzle is correct when the whole grid equals its unique solution. A maze is correct when the grid marks a shortest path from S to G and copies every other cell of the maze; any shortest path counts, as in the paper, so the recording also keeps exact match with the one labelled path.
 
@@ -75,7 +75,7 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py 
 xdg-open experiments_pablo/dashboard/index.html                                     # no server needed
 ```
 
-Rebuild after every new recording. Recordings that have not changed are skipped. Pick the run in the experiment selector at the top of the page. A GSM8K run shows the program as text at each step; a Sudoku or Maze run shows the grid. Steps start at 0, the random start.
+Rebuild after every new recording. Recordings that have not changed are skipped. Pick the run in the experiment selector at the top of the page. A GSM8K run shows the program as text at each step; a Sudoku or Maze run shows the grid. Steps start at 0, the random start. The **Slots** menu picks which slots the plots use: the generated content (the program, the blank cells, the open cells), the generated copies of the prompt (clues; walls, start and goal), GSM8K's tail (EOS and padding), all generated slots, or the **whole sequence**, which also shows the prompt in the problem views. Wherever a view mixes several kinds of slots, a thin colored strip on top of each token or cell says which kind it is.
 
 `dashboard/data/` is not committed, so a fresh clone must build it first; until then the page says "No data yet". The first build of a GSM8K recording also downloads its tokenizer (`HuggingFaceTB/SmolLM-135M`, a few MB) into `experiments_pablo/.cache/huggingface/`, so it needs network once. If it can't, the build still works but shows token ids instead of text; the next build with network fixes those experiments by itself. Sudoku and Maze need no download.
 

@@ -42,6 +42,14 @@ What it derives from the raw arrays (definitions in NOTATION.md §5)
     violations and exact match with the label;
   - per decoder, problem and slot, a bit mask of the slot's regions (bit r = region r of the
     summary's `regions`), from which the page reads the slots of a region for any task;
+  - per problem, the prompt: its token ids at sequence positions 0..prompt_len-1, which the
+    sampler keeps clean at every step (never random, never sampled). They come from
+    problems.jsonl prompt_tokens (recordings since 2026-11-17 22:00), else from the puzzle
+    tokens of a grid task ([BOS] puzzle [BOS] for Sudoku, the maze for Maze) or, for GSM8K,
+    from the question as the lab tokenizes it ([BOS] question separator, with the
+    recording's tokenizer and data.separator), checked against prompt_len. The page's slot
+    option 'seq' (whole sequence) shows them before the generated slots; the experiment-
+    level plots have no data for them and aggregate every generated slot instead;
   - per decoder, step and region: mean, quantiles and a histogram of every metric; per
     problem, step and region: mean, min and max over slots.
 
@@ -73,7 +81,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
 RAW = HERE / 'raw_data'
 OUT = HERE / 'dashboard' / 'data'
-BUILD_VERSION = 5  # bump when the output format changes: every experiment is rebuilt
+BUILD_VERSION = 6  # bump when the output format changes: every experiment is rebuilt
 
 # Tokenizers live in our own HF cache (experiments_pablo/.cache/huggingface). A tokenizer
 # missing from it (e.g. on a fresh clone) is downloaded into it once, unless --offline.
@@ -152,24 +160,31 @@ TASKS = {'gsm8k': 'GSM8K', 'sudoku': 'Sudoku', 'maze': 'Maze'}
 # program from its EOS/[PAD] tail per decoder; Sudoku splits cells by the puzzle; Maze by the
 # maze, plus the path cells of each decoder's final decode. `one` is the singular.
 REGION_SPECS = {
-  'content': {'label': 'Content slots', 'short': 'content slots', 'one': 'content slot',
-              'desc': 'the slots before the first EOS of the final decode, i.e. the program'},
-  'tail': {'label': 'Tail slots', 'short': 'tail slots', 'one': 'tail slot',
+  'content': {'label': 'Generated content (the program)', 'short': 'content slots', 'one': 'content slot',
+              'desc': 'the generated slots before the first EOS of the final decode, i.e. the program'},
+  'tail': {'label': 'Tail (EOS, [PAD])', 'short': 'tail slots', 'one': 'tail slot',
            'desc': 'the final EOS and the [PAD] slots after it'},
-  'blank': {'label': 'Blank cells', 'short': 'blank cells', 'one': 'blank cell',
+  'blank': {'label': 'Generated content (blank cells)', 'short': 'blank cells', 'one': 'blank cell',
             'desc': 'the cells left empty in the puzzle: the ones the model has to solve'},
-  'clue': {'label': 'Clue cells', 'short': 'clue cells', 'one': 'clue cell',
-           'desc': 'the cells given in the puzzle, which the solution repeats'},
-  'open': {'label': 'Open cells', 'short': 'open cells', 'one': 'open cell',
+  'clue': {'label': 'Copies of the prompt (clue cells)', 'short': 'clue cells', 'one': 'clue cell',
+           'desc': 'the generated cells whose answer is a clue of the puzzle: the solution repeats '
+                   'the prompt there'},
+  'open': {'label': 'Generated content (open cells)', 'short': 'open cells', 'one': 'open cell',
            'desc': "the open cells of the maze, where the path can go: the model marks each one "
                    "path ('o') or open ('.')"},
   'path': {'label': 'Path cells (final decode)', 'short': 'path cells', 'one': 'path cell',
            'desc': "the cells marked as path ('o') in the final decode of the chosen decoder"},
-  'fixed': {'label': 'Walls, start and goal', 'short': 'wall, start and goal cells',
+  'fixed': {'label': 'Copies of the prompt (walls, start, goal)', 'short': 'wall, start and goal cells',
             'one': 'wall, start or goal cell',
-            'desc': 'the walls, the start and the goal of the maze, which the solution repeats'},
+            'desc': 'the generated cells whose answer is a wall, the start or the goal of the maze: '
+                    'the solution repeats the prompt there'},
   'all': {'label': 'All generated slots', 'short': 'generated slots', 'one': 'generated slot',
           'desc': 'every generated slot'},
+  # Not a region of the data: the page's problem views also show the prompt, which the sampler
+  # keeps clean at every step; the experiment-level plots aggregate every generated slot.
+  'seq': {'label': 'Whole sequence (prompt + generated)', 'short': 'generated slots', 'one': 'generated slot',
+          'desc': 'the problem views show the prompt (fixed, clean at every step: no per-step data) '
+                  'before every generated slot; plots over all problems use every generated slot'},
 }
 TASK_REGIONS = {'gsm8k': ('content', 'tail', 'all'), 'sudoku': ('blank', 'clue', 'all'),
                 'maze': ('open', 'path', 'fixed', 'all')}
@@ -216,6 +231,49 @@ GRID_TASKS = {
                                         'path_id': MAZE_PATH_ID, 'n_open': int((kind == 2).sum()),
                                         'shortest_moves': info.get('shortest_path_moves')}},
 }
+
+SUDOKU_BOS_ID = 11
+
+
+def config_value(d, dotted):
+  """A value of a recording's config.yaml (the lab's resolved Hydra config), or None."""
+  if not (d / 'config.yaml').is_file():
+    return None
+  try:
+    import yaml
+    node = yaml.safe_load((d / 'config.yaml').read_text())
+    for part in dotted.split('.'):
+      node = node[part]
+    return node
+  except Exception:  # no yaml, a missing key, ...
+    return None
+
+
+def prompt_tokens(d, task, info, vocab):
+  """Problem `info`'s prompt, the token ids at sequence positions 0..prompt_len-1, and the
+  positions that hold a [BOS]; (None, None) when they cannot be had or do not match
+  prompt_len. The sampler keeps these positions clean at every step."""
+  n = info.get('prompt_len')
+  ids, bos = info.get('prompt_tokens'), []
+  if ids is None and task == 'sudoku' and info.get('puzzle_tokens') is not None:
+    ids = [SUDOKU_BOS_ID] + list(info['puzzle_tokens']) + [SUDOKU_BOS_ID]   # [BOS] puzzle [BOS]
+  elif ids is None and task == 'maze' and info.get('puzzle_tokens') is not None:
+    ids = list(info['puzzle_tokens'])                                       # the maze, no BOS
+  elif ids is None and task == 'gsm8k' and info.get('question') is not None:
+    # As the lab's dataloader.get_gsm8k_test_dataset: [BOS] question separator.
+    tok, sep = vocab.tok if vocab is not None else None, config_value(d, 'data.separator')
+    if tok is None or sep is None or tok.bos_token_id is None:
+      return None, None
+    ids = ([tok.bos_token_id] + tok(info['question'].strip(), add_special_tokens=False).input_ids
+           + tok(str(sep), add_special_tokens=False).input_ids)
+  if ids is None or n is None or len(ids) != n:
+    return None, None
+  if task == 'sudoku':
+    bos = [k for k, t in enumerate(ids) if t == SUDOKU_BOS_ID]
+  elif task == 'gsm8k' and vocab is not None and vocab.tok is not None:
+    bos = [0] if ids and ids[0] == vocab.tok.bos_token_id else []
+  return [int(t) for t in ids], bos
+
 
 # The paper's numbers come from the model registry (experiments_pablo/models.toml, scripts/registry.py):
 # a recording's model is its meta 'model', or the model whose checkpoint it used.
@@ -686,6 +744,7 @@ def build_experiment(d, rel, out_root, args):
   sizes = 0
 
   # Problem files.
+  n_prompt = 0
   for i in range(P):
     g, info = int(gen_len[i]), problems.get(i, {})
     ids = set()
@@ -713,6 +772,11 @@ def build_experiment(d, rel, out_root, args):
       payload['topk_id'] = enc(topk_id[i, :, :g], tok_dtype)
       payload['topk_logp'] = enc(topk_logp[i, :, :g], 'f32')
       ids.update(np.unique(topk_id[i, :, :g]).tolist())
+    prompt, bos = prompt_tokens(d, task, info, vocab)
+    if prompt is not None:
+      payload['prompt'] = {'tokens': enc(np.array(prompt), 'i32'), 'bos': bos}
+      ids.update(prompt)
+      n_prompt += 1
     if vocab is not None:
       payload['vocab'] = {str(t): vocab(t) for t in sorted(ids) if t >= 0}
     sizes += js_file(tmp / f'p{i}.js', 'addProblem', exp_id, i, clean(payload))
@@ -732,7 +796,11 @@ def build_experiment(d, rel, out_root, args):
          'sample': 'sample_id' in arrays, 'tokens_text': bool(vocab and vocab.ok),
          'problems_text': bool(problems), 'detail': True, 'grid': grids is not None,
          'grid_counts': any('wrong_cells' in v for v in dec_out.values()),
-         'exact': any('exact' in v for v in dec_out.values()), 'step0': step0 is not None}
+         'exact': any('exact' in v for v in dec_out.values()), 'step0': step0 is not None,
+         'prompt': n_prompt == P}
+  if n_prompt < P:
+    print(f'[dashboard] {rel}: the prompt of {P - n_prompt} of {P} problems is unknown; '
+          'no whole-sequence view')
   task_info = dict(TASK_INFO.get(task, {}))
   if meta.get('scoring') and task not in TASK_INFO:
     task_info['scoring'] = meta['scoring']
