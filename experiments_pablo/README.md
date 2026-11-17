@@ -24,14 +24,18 @@ When the lab releases new checkpoints, they become new entries in `models.toml` 
 
 ## 2. Setup (once)
 
+On a fresh clone (any machine), run `scripts/lab.sh init` first (the lab's code and checkpoint pointers), then:
+
 ```bash
-experiments_pablo/scripts/setup_env.sh                   # creates experiments_pablo/.venv (Python 3.12)
+experiments_pablo/scripts/setup_env.sh                   # creates experiments_pablo/.venv (Python 3.12; needs uv)
 experiments_pablo/scripts/download.sh gsm8k-ft50k        # the checkpoint of a model (2.7 GB)
 experiments_pablo/scripts/download.sh sudoku-hard        # (457 MB)
 experiments_pablo/scripts/download.sh maze-hard          # (128 MB)
 ```
 
-Checkpoints land in `experiments_pablo/checkpoints/`, and each download is checked against its sha256. The Sudoku puzzles and the mazes are generated, not downloaded: the first run of each task generates them once (about 13 min for Sudoku, 22 min for Maze).
+**Only viewing the dashboard?** Run `setup_env.sh`, import a teammate's recordings (section 5), then build it (section 4). That needs neither a checkpoint nor the GPU.
+
+Checkpoints land in `experiments_pablo/checkpoints/`, and each download is checked against its sha256. `download.sh` uses the venv's `hf` CLI, so no `pip install huggingface_hub` is needed (on Debian/Ubuntu it fails anyway, with `externally-managed-environment`). The Sudoku puzzles and the mazes are generated, not downloaded: the first run of each task generates them once (about 13 min for Sudoku, 22 min for Maze).
 
 ## 3. Record a run
 
@@ -72,6 +76,8 @@ xdg-open experiments_pablo/dashboard/index.html                                 
 ```
 
 Rebuild after every new recording. Recordings that have not changed are skipped. Pick the run in the experiment selector at the top of the page. A GSM8K run shows the program as text at each step; a Sudoku or Maze run shows the grid. Steps start at 0, the random start.
+
+`dashboard/data/` is not committed, so a fresh clone must build it first; until then the page says "No data yet". The first build of a GSM8K recording also downloads its tokenizer (`HuggingFaceTB/SmolLM-135M`, a few MB) into `experiments_pablo/.cache/huggingface/`, so it needs network once. If it can't, the build still works but shows token ids instead of text; the next build with network fixes those experiments by itself. Sudoku and Maze need no download.
 
 A recording made before 2026-11-17 has no step 0. To add it, `experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --all` reruns each such recording, checks that the rerun gives the same results, and adds the step-0 files (it takes as long as the recordings did, on the GPU).
 

@@ -47,7 +47,7 @@ The papers in `related_work/` study this question for discrete diffusion languag
 scripts/lab.sh init                                      # first time, after cloning
 scripts/lab.sh update                                    # pull the lab's updates and show what changed
 scripts/lab.sh add <owner>/<name>                        # a new lab Hugging Face repo -> submodule hf/<name>
-scripts/lab.sh download owt/baselines/ar-400000.ckpt     # needs: pip install -U huggingface_hub
+scripts/lab.sh download owt/baselines/ar-400000.ckpt     # needs the `hf` CLI: pipx install huggingface_hub (plain pip fails on Debian/Ubuntu, PEP 668)
 scripts/lab.sh download --repo LAW-cs433 seed1/81-15385.ckpt   # a file of hf/LAW-cs433 -> checkpoints/LAW-cs433/
 
 # Run a lab script against our folders:

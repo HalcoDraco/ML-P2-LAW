@@ -34,10 +34,12 @@ We can't push to the lab's repos, and pushing from these folders is disabled. **
 git clone git@github.com:HalcoDraco/ML-P2-LAW.git
 cd ML-P2-LAW
 scripts/lab.sh init               # fetches every lab repo (a few MB, no checkpoints)
-pip install -U huggingface_hub    # needed to download checkpoints
+pipx install huggingface_hub      # the `hf` CLI, needed by `scripts/lab.sh download`
 ```
 
 Use a plain `git clone`, without `--recurse-submodules`, and let `init` do the rest. If you have git-lfs installed, a recursive clone may start downloading all 249 GB.
+
+On Debian/Ubuntu, a plain `pip install -U huggingface_hub` fails with `externally-managed-environment` (PEP 668): the system Python does not accept pip packages. Use `pipx` (`sudo apt install pipx`), or a virtual environment. Pablo's experiments have their own venv and download script, which need neither: see [experiments_pablo/README.md](experiments_pablo/README.md).
 
 ## Everyday use
 

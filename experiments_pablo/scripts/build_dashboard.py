@@ -75,9 +75,9 @@ RAW = HERE / 'raw_data'
 OUT = HERE / 'dashboard' / 'data'
 BUILD_VERSION = 5  # bump when the output format changes: every experiment is rebuilt
 
-# Tokenizers come from our own HF cache, never from the network (AGENTS.md).
+# Tokenizers live in our own HF cache (experiments_pablo/.cache/huggingface). A tokenizer
+# missing from it (e.g. on a fresh clone) is downloaded into it once, unless --offline.
 os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
-os.environ.setdefault('HF_HUB_OFFLINE', '1')
 os.environ.setdefault('TRANSFORMERS_VERBOSITY', 'error')
 sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
 sys.path.insert(0, str(HERE / 'scripts'))
@@ -239,6 +239,8 @@ def parse_args():
                  help='top-K tokens per step and slot kept for the dashboard (default 8)')
   p.add_argument('--only', help='only (re)build experiments whose path contains this text')
   p.add_argument('--force', action='store_true', help='rebuild even if nothing changed')
+  p.add_argument('--offline', action='store_true',
+                 help='never download a tokenizer missing from the local HF cache')
   return p.parse_args()
 
 
@@ -349,26 +351,49 @@ def input_stamp(d, args):
           'registry': hashlib.sha1(specs.encode()).hexdigest()[:12]}
 
 
+def tokenizer_name(d):
+  """Tokenizer of a recording, from its config.yaml (None if unknown)."""
+  if not (d / 'config.yaml').is_file():
+    return None
+  m = re.search(r'tokenizer_name_or_path:\s*(\S+)', (d / 'config.yaml').read_text())
+  return m.group(1).strip('\'"') if m else None
+
+
 class Vocab:
   """Token id -> display string (one decode per token), with names for EOS and [PAD].
   `fixed` maps every id of a small vocabulary instead (Sudoku: no HF tokenizer)."""
 
   _tokenizers = {}
+  offline = False  # set from --offline: never download a missing tokenizer
+
+  @staticmethod
+  def load(name):
+    """The HF tokenizer from the local cache, downloaded into it if missing; None if unavailable."""
+    if name not in Vocab._tokenizers:
+      tok, err = None, None
+      try:
+        from transformers import AutoTokenizer
+        try:
+          tok = AutoTokenizer.from_pretrained(name, local_files_only=True)
+        except OSError:  # not cached yet
+          if Vocab.offline:
+            raise
+          print(f'[dashboard] tokenizer {name!r} not in {os.environ["HF_HOME"]}; downloading it')
+          tok = AutoTokenizer.from_pretrained(name)
+      except Exception as e:  # no network, transformers missing, ...
+        err = e
+      if tok is None:
+        print(f'[dashboard] tokenizer {name!r} unavailable ({type(err).__name__}: {err}); '
+              'tokens are shown as ids. Re-run the build once it can be downloaded.')
+      Vocab._tokenizers[name] = tok
+    return Vocab._tokenizers[name]
 
   def __init__(self, name, specials, fixed=None):
     self.specials, self.cache = specials, {}
     if fixed is not None:
       self.specials, self.tok, self.ok = {**fixed, **specials}, None, True
       return
-    if name not in Vocab._tokenizers:
-      try:
-        from transformers import AutoTokenizer
-        Vocab._tokenizers[name] = AutoTokenizer.from_pretrained(name)
-      except Exception as err:  # offline cache missing, transformers missing, ...
-        print(f'[dashboard] tokenizer {name!r} unavailable ({type(err).__name__}: {err}); '
-              'tokens are shown as ids')
-        Vocab._tokenizers[name] = None
-    self.tok = Vocab._tokenizers[name]
+    self.tok = Vocab.load(name)
     self.ok = self.tok is not None
 
   def __call__(self, i):
@@ -630,10 +655,7 @@ def build_experiment(d, rel, out_root, args):
   # Tokens and vocabulary.
   max_id = max([int(meta.get('vocab_size', 0))] + [int(arrays[k].max()) for k in token_keys])
   tok_dtype = 'u16' if max_id < 65536 else 'i32'
-  tok_name = None
-  if (d / 'config.yaml').is_file():
-    m = re.search(r'tokenizer_name_or_path:\s*(\S+)', (d / 'config.yaml').read_text())
-    tok_name = m.group(1).strip('\'"') if m else None
+  tok_name = tokenizer_name(d)
   specials = {}
   if eos is not None:
     specials[int(eos)] = '⟨eos⟩'
@@ -773,6 +795,7 @@ def build_experiment(d, rel, out_root, args):
 
 def main():
   args = parse_args()
+  Vocab.offline = args.offline
   raw, out = Path(args.raw_dir).resolve(), Path(args.out_dir).resolve()
   out.mkdir(parents=True, exist_ok=True)
   found = sorted(Path(d) for d, _, files in os.walk(raw, followlinks=True)
@@ -791,6 +814,10 @@ def main():
         previous = None
     wanted = args.only is None or args.only in str(rel)
     fresh = previous and previous.get('stamp') == input_stamp(d, args)
+    if fresh and wanted and not previous['entry'].get('has', {}).get('tokens_text'):
+      # Built without its HF tokenizer (tokens shown as ids): rebuild once it is available.
+      name = tokenizer_name(d)
+      fresh = not (name and name not in GRID_TASKS and Vocab.load(name) is not None)
     if previous and (not wanted or (fresh and not args.force)):
       entry, exp_specs = previous['entry'], previous['specs']
       kept += 1
