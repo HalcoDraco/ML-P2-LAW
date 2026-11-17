@@ -14,9 +14,13 @@ What it records
       p_hat at this step and at the previous one;
     - at the end, every per-step decode (sampled and argmax) is scored the way the lab's
       evaluation scores the final one, giving a 0/1 correctness per step and decoder.
+  Step 0 is the input of the first pass, written as weights q_0 over the vocabulary at every
+  generated slot: one-hot on the random tokens z (--init tokens), or the --init weights. It is
+  recorded like a step (same metrics, decodes and scores; JS and TV of step 1 against it), in
+  separate files, step0.npz and decodes_step0.jsonl, so the files of steps 1..S are unchanged.
   All metrics are computed in float64 from the model's bf16 logits. The full p_hat vectors
   are not stored when |V| is large (about 22 GB for 16 GSM8K problems at 32 steps,
-  NOTATION.md §6); the top-K arrays hold all of p_hat when K = |V| (Sudoku: 12).
+  NOTATION.md §6); the top-K arrays hold all of p_hat when K = |V| (Sudoku: 12, Maze: 6).
 
 State update (--state-update; NOTATION.md §3, "Variants of the state update")
   How the soft state moves from one pass to the next. Pass k runs at time t on the input c_t.
@@ -45,6 +49,11 @@ Tasks
                            exact match of the 89 solution tokens (main._sudoku_eval), plus the
                            wrong cells and constraint violations of the grid (NOTATION.md §5,
                            item 7)
+    maze    (maze_eval)    the lab's generated validation mazes (scripts/maze_data.py); correct =
+                           a valid shortest path with the maze copied exactly, the paper's
+                           metric (utils.maze_solution_validity, as main._maze_eval), plus the
+                           lab's other three criteria, the cells that differ from the labelled
+                           solution and the violations of the grid (NOTATION.md §5, item 8)
   A model with another mode needs a new class here (AGENT_DOCUMENTATION.md §4.7).
 
 Faithfulness
@@ -62,7 +71,8 @@ Faithfulness
 
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
   experiments_pablo/raw_data/<model>/<tag>/
-    meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  config.yaml  run.log
+    meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  step0.npz
+    decodes_step0.jsonl  config.yaml  run.log
   scripts/build_dashboard.py turns these into the dashboard's data (AGENT_DOCUMENTATION.md §5.3).
 
 Usage (from the repo root; the models: scripts/registry.py, or --list)
@@ -74,6 +84,8 @@ Usage (from the repo root; the models: scripts/registry.py, or --list)
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --state-update flow
   experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --init gauss
+  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+      maze-hard --num-examples 16 --steps 256 --temperature 1
 """
 import argparse
 import dataclasses
@@ -102,7 +114,7 @@ os.environ.setdefault('TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD', '1')  # as in the lab'
 os.environ.setdefault('WANDB_MODE', 'offline')
 sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
 sys.path[:0] = [str(HERE / 'shims'), str(LAB)]  # flash-attn stand-in, then the lab's modules
-sys.path.append(str(HERE / 'scripts'))           # registry, sudoku_data
+sys.path.append(str(HERE / 'scripts'))           # registry, sudoku_data, maze_data
 
 import registry  # noqa: E402  (experiments_pablo/scripts/registry.py: the models of models.toml)
 
@@ -129,13 +141,15 @@ def parse_args():
   p.add_argument('model', nargs='?', help='model of experiments_pablo/models.toml (see --list)')
   p.add_argument('--list', action='store_true', help='list the models and exit')
   p.add_argument('--num-examples', type=int, default=16,
-                 help='first N problems of the task: GSM8K test problems, Sudoku validation puzzles')
+                 help='first N problems of the task: GSM8K test problems, Sudoku validation puzzles, '
+                      'Maze validation mazes')
   p.add_argument('--steps', type=int, help="sampling steps = NFE (default: the lab script's, "
-                                           '512 for TinyGSM, 180 for Sudoku)')
+                                           '512 for TinyGSM, 180 for Sudoku, 800 for Maze)')
   p.add_argument('--temperature', type=float, default=1.0, help='sampling temperature T (default 1)')
   p.add_argument('--batch-size', type=int,
                  help='problems per batch (default: 4 for GSM8K, which fits 6 GB of VRAM with room '
-                      "to spare; the lab script's sudoku.batch_size, 64, for Sudoku)")
+                      "to spare; the lab script's sudoku.batch_size, 64, for Sudoku, and its "
+                      'maze.batch_size, 16, for Maze)')
   p.add_argument('--seed', type=int, default=1, help='config.seed (the lab default is 1)')
   p.add_argument('--state-update', choices=list(STATE_UPDATES), default='law',
                  help="how the soft state moves between passes: 'law' = the lab's sampler, "
@@ -146,7 +160,7 @@ def parse_args():
                       "c_N = E(z) with z random tokens (default); 'gauss' = random soft tokens, "
                       'c_N = softmax(eps/T) E with eps ~ N(0, I) over the vocabulary (NOTATION.md §3)')
   p.add_argument('--topk', type=int, default=16,
-                 help='tokens kept per step and slot (at most |V|: 12 for Sudoku)')
+                 help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
   p.add_argument('--timeout', type=float, default=5.0, help='GSM8K: sandbox timeout (lab default 5 s)')
   p.add_argument('--workers', type=int, default=8, help='GSM8K: parallel sandbox processes')
@@ -288,10 +302,12 @@ def updated_state(fn, c_t, c0_hat, valid_tokens, t, s):
 # evaluation, and runs that differ only in --state-update share their c_N.
 
 def gauss_weights(shape, temperature, generator):
-  """Random soft tokens: q = softmax(eps / T), eps ~ N(0, I) i.i.d. over the vocabulary."""
+  """Random soft tokens: q = softmax(eps / T), eps ~ N(0, I) i.i.d. over the vocabulary.
+  Returns q and log q (float64)."""
   import torch
   eps = torch.randn(shape, generator=generator, device=generator.device, dtype=torch.float32)
-  return torch.softmax(eps.double() / temperature, dim=-1)
+  x = eps.double() / temperature
+  return torch.softmax(x, dim=-1), torch.log_softmax(x, dim=-1)
 
 
 INITS = {  # name: (weights fn or None for the lab's E(z), formula for meta.json)
@@ -304,23 +320,48 @@ INITS = {  # name: (weights fn or None for the lab's E(z), formula for meta.json
 def initial_state(fn, embed, xt, valid_tokens, temperature, generator):
   """c_N = q E at the generated slots (q = fn(...) per slot, one draw per problem row of
   context x |V|) and E(x) at the prompt slots. Returns c_N in the carry's dtype, its float64
-  recomputation for the state check, and the entropy and top weight of q at the generated slots."""
+  recomputation for the state check, the entropy and top weight of q at the generated slots,
+  and per row log q at the generated slots, (slots, |V|) float64, for step 0."""
   import torch
   e64 = embed.double()
-  c_n, c_n64, entropy, top = [], [], [], []
+  c_n, c_n64, entropy, top, logq_gen = [], [], [], [], []
   for b in range(xt.shape[0]):
-    q = fn((xt.shape[1], embed.shape[0]), temperature, generator)  # (context, |V|), float64
+    q, logq = fn((xt.shape[1], embed.shape[0]), temperature, generator)  # (context, |V|), float64
     gen = (torch.ones(xt.shape[1], dtype=torch.bool, device=xt.device) if valid_tokens is None
            else valid_tokens[b].bool())
     clean = embed[xt[b]]
     c_n.append(torch.where(gen[:, None], q.to(embed.dtype) @ embed, clean))  # as _build_carry
     c_n64.append(torch.where(gen[:, None], q @ e64, clean.double()))
+    logq_gen.append(logq[gen])
+    del logq
     q = q[gen]
     entropy.append(torch.special.entr(q).sum(-1).cpu())
     top.append(q.max(-1).values.cpu())
     del q
   del e64
-  return torch.stack(c_n), torch.stack(c_n64), torch.cat(entropy), torch.cat(top)
+  return torch.stack(c_n), torch.stack(c_n64), torch.cat(entropy), torch.cat(top), logq_gen
+
+
+def step0_record(logq, topk, generator=None):
+  """Step 0 as a step: the metrics and decodes of the weights q_0 = exp(logq) of the first
+  pass's input, (slots, |V|) float64 log-weights at the generated slots. Tokens of zero weight
+  (all but z when q_0 is one-hot) are not candidates: id -1 and log-weight -inf in the top-K.
+  The sampled decode draws y ~ q_0 by Gumbel-max from `generator`; without one (q_0 one-hot)
+  it is the only token of nonzero weight, z itself."""
+  import torch
+  import samplers
+  q = logq.exp()
+  top_lp, top_id = logq.topk(topk, dim=-1)
+  top_id = torch.where(torch.isfinite(top_lp), top_id, torch.full_like(top_id, -1))
+  out = {'entropy': torch.special.entr(q).sum(-1),
+         'margin': top_lp[:, 0].exp() - top_lp[:, 1].exp(),
+         'topk_logp': top_lp, 'topk_id': top_id}
+  if generator is None:
+    out['sample_id'] = top_id[:, 0]
+  else:
+    u = torch.rand(q.shape, generator=generator, device=q.device, dtype=q.dtype)
+    out['sample_id'] = samplers.sample_categorical(q, gumbel_noise=1e-10 - (u + 1e-10).log())
+  return out
 
 
 # ============================================================================== tasks
@@ -335,6 +376,8 @@ class Task:
   prefix()   builds one batch's prompt as the lab's evaluation does (same RNG use);
   score()    scores every per-step decode, writes decodes.jsonl and problems.jsonl, and
              returns the correctness per decoder, extra arrays and extra meta.json fields.
+             Rows of dec_tokens are steps first_step, first_step + 1, ...; with first_step = 0
+             (step 0 alone) it writes decodes_step0.jsonl and no problems.jsonl.
   """
   name = None
   scoring = None
@@ -344,6 +387,15 @@ class Task:
 
   def default_batch_size(self):
     raise NotImplementedError
+
+  @staticmethod
+  def decodes_path(out, first_step):
+    return out / ('decodes.jsonl' if first_step else 'decodes_step0.jsonl')
+
+  @staticmethod
+  def problems_file(out, first_step):
+    """problems.jsonl, written with steps 1..S; the scoring of step 0 alone writes nowhere."""
+    return open(out / 'problems.jsonl' if first_step else os.devnull, 'w')
 
   files_doc = {}
   conventions = {}
@@ -395,7 +447,8 @@ class Gsm8kTask(Task):
                 'consistent': True}
     return result
 
-  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens):
+  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens,
+            first_step=1):
     import numpy as np
     import sandbox_gsm8k
     args = self.args
@@ -423,17 +476,17 @@ class Gsm8kTask(Task):
               {s: sum(r["status"] == s for r in scored) for s in {r["status"] for r in scored}}.items()))
           + f'; answer/correct inconsistencies: {inconsistent}')
     correct = {d: np.zeros((n, steps), dtype=np.int8) for d in DECODERS}
-    with open(out / 'decodes.jsonl', 'w') as f:
+    with open(self.decodes_path(out, first_step), 'w') as f:
       for i in range(n):
         for k in range(steps):
           for decoder in DECODERS:
             text = responses[(i, k, decoder)]
             r = results[(i, text)]
             correct[decoder][i, k] = int(r['correct'])
-            f.write(json.dumps({'problem': i, 'step': k + 1, 'decoder': decoder,
+            f.write(json.dumps({'problem': i, 'step': k + first_step, 'decoder': decoder,
                                 'correct': int(r['correct']), 'answer': r['answer'],
                                 'status': r['status'], 'response': text}) + '\n')
-    with open(out / 'problems.jsonl', 'w') as f:
+    with self.problems_file(out, first_step) as f:
       for i in range(n):
         final = results[(i, responses[(i, steps - 1, 'sample')])]
         f.write(json.dumps({
@@ -549,7 +602,8 @@ class SudokuTask(Task):
     padded = full[:, :tokenizer.prompt_len].to(device)
     return padded, torch.full((len(batch),), tokenizer.prompt_len, device=device)
 
-  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens):
+  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens,
+            first_step=1):
     import numpy as np
     import torch
     import sudoku_data
@@ -562,7 +616,7 @@ class SudokuTask(Task):
     scores = {d: sudoku_scores(dec_tokens[d].astype(np.int64), puzzle, solution, sep) for d in DECODERS}
     correct = {d: np.zeros((n, steps), dtype=np.int8) for d in DECODERS}
     inconsistent = 0
-    with open(out / 'decodes.jsonl', 'w') as f:
+    with open(self.decodes_path(out, first_step), 'w') as f:
       for i in range(n):
         for k in range(steps):
           for decoder in DECODERS:
@@ -570,11 +624,11 @@ class SudokuTask(Task):
             correct[decoder][i, k] = int(sc['correct'][i, k])
             inconsistent += int(bool(sc['correct'][i, k]) != (sc['violations'][i, k] == 0))
             f.write(json.dumps({
-              'problem': i, 'step': k + 1, 'decoder': decoder, 'correct': int(sc['correct'][i, k]),
+              'problem': i, 'step': k + first_step, 'decoder': decoder, 'correct': int(sc['correct'][i, k]),
               'answer': sudoku_grid_text(toks), 'status': 'malformed' if sc['malformed'][i, k] else 'ok',
               'wrong_cells': int(sc['wrong_cells'][i, k]), 'violations': int(sc['violations'][i, k]),
               'response': tokenizer.decode(toks)}) + '\n')
-    with open(out / 'problems.jsonl', 'w') as f:
+    with self.problems_file(out, first_step) as f:
       for i in range(n):
         fin = dec_tokens['sample'][i, -1]
         f.write(json.dumps({
@@ -610,7 +664,210 @@ class SudokuTask(Task):
     return correct, arrays, meta
 
 
-TASKS = {t.name: t for t in (Gsm8kTask, SudokuTask)}
+# Maze layout (dataloader.MazeTokenizer): the prompt is the unsolved maze and the generated slots
+# are the same grid with one shortest path marked, both flattened row by row with no separators,
+# so slot side * r + c is cell (r, c). Tokens: 1 wall '#', 2 open '.', 3 start 'S', 4 goal 'G',
+# 5 path 'o'; 0 is reserved and never in the data.
+
+def maze_scores(tokens, maze, solution, tokenizer, cache):
+  """Score decoded Maze solutions at every step (NOTATION.md §5, item 8).
+
+  tokens: (P, S, side^2) decoded solution slots; maze, solution: (P, side^2), the prompt's
+  maze and the labelled solution (one shortest path marked). cache: dict shared between
+  decoders, (problem, tokens) -> per-decode results of the lab's checker. Returns (P, S) arrays:
+    correct          the lab's valid_solution, the paper's metric: the 'o' cells form a shortest
+                     S -> G path on the maze, and every other cell is copied from the maze
+                     (utils.maze_solution_validity, as main._maze_eval)
+    valid_path       the lab's valid_path: the same without checking the other cells
+    exact            the lab's `correct`: all tokens equal the labelled solution
+    path_correct     the lab's path_correct: every cell of the labelled path is marked 'o'
+    wrong_cells      cells whose token differs from the labelled solution (> 0 for another
+                     shortest path)
+    violations       what a sampler could check from the maze alone, without the label:
+                     structure_errors + |path_cells - (d - 1)| + breaks, with d the BFS
+                     distance S -> G on the maze; 0 exactly when `correct`
+    structure_errors cells that differ from the maze once 'o' is read as open: walls, start,
+                     goal or open cells not copied, 'o' on a wall, a reserved token
+    path_cells       cells marked 'o'
+    breaks           connected components (4-neighbour) of the 'o' cells with S and G, minus 1
+    malformed        some cell holds the reserved token 0
+  """
+  import numpy as np
+  from scipy import ndimage
+  import utils
+  P, S, J = tokens.shape
+  side = tokenizer.grid_size
+  path, opn = tokenizer.path_id, tokenizer.open_id
+  sol = solution[:, None, :]
+  exact = (tokens == sol).all(-1)
+  path_correct = ((tokens == sol) | (sol != path)).all(-1)
+  wrong_cells = (tokens != sol).sum(-1)
+  structure_errors = (np.where(tokens == path, opn, tokens) != maze[:, None, :]).sum(-1)
+  path_cells = (tokens == path).sum(-1)
+  malformed = (tokens == tokenizer.blank_id).any(-1)
+  cross = ndimage.generate_binary_structure(2, 1)
+  shortest, breaks = np.zeros(P, np.int64), np.zeros((P, S), np.int64)
+  valid_path, correct = np.zeros((P, S), bool), np.zeros((P, S), bool)
+  for i in range(P):
+    grid = maze[i].reshape(side, side)
+    start = tuple(np.argwhere(grid == tokenizer.start_id)[0])
+    goal = tuple(np.argwhere(grid == tokenizer.goal_id)[0])
+    shortest[i] = utils._maze_bfs(grid != tokenizer.wall_id, start)[goal]  # moves, as the lab's checker
+    ends = (maze[i] == tokenizer.start_id) | (maze[i] == tokenizer.goal_id)
+    truth = tokenizer.decode(solution[i])
+    for s in range(S):
+      key = (i, tokens[i, s].tobytes())
+      if key not in cache:
+        on = ((tokens[i, s] == path) | ends).reshape(side, side)
+        vp, vs = utils.maze_solution_validity(tokenizer.decode(tokens[i, s]), truth)
+        cache[key] = (ndimage.label(on, structure=cross)[1] - 1, vp, vs)
+      breaks[i, s], valid_path[i, s], correct[i, s] = cache[key]
+  violations = structure_errors + np.abs(path_cells - (shortest[:, None] - 1)) + breaks
+  i16 = lambda a: a.astype(np.int16)
+  return {'correct': correct, 'valid_path': valid_path, 'exact': exact, 'path_correct': path_correct,
+          'wrong_cells': i16(wrong_cells), 'violations': i16(violations),
+          'structure_errors': i16(structure_errors), 'path_cells': i16(path_cells), 'breaks': i16(breaks),
+          'malformed': malformed, 'shortest_moves': shortest}
+
+
+class MazeTask(Task):
+  name = 'maze'
+  scoring = ('valid solution: a shortest S -> G path marked on the maze, every other cell copied '
+             '(utils.maze_solution_validity, main._maze_eval; the paper reports this one)')
+  files_doc = {
+    'metrics.npz': {
+      'exact_sample, exact_argmax': "(P, S) 0/1 exact match of every token with the labelled solution "
+                                    "(the lab's `correct`)",
+      'path_correct_sample, path_correct_argmax': "(P, S) 0/1 every cell of the labelled path is marked "
+                                                  "'o' (the lab's path_correct)",
+      'valid_path_sample, valid_path_argmax': "(P, S) 0/1 the 'o' cells form a shortest path, other "
+                                              "cells unchecked (the lab's valid_path)",
+      'wrong_cells_sample, wrong_cells_argmax': '(P, S) cells whose decoded token differs from the '
+                                                'labelled solution (> 0 for another shortest path)',
+      'violations_sample, violations_argmax': '(P, S) violations of the decoded grid, checkable from the '
+                                              'maze alone: structure errors + |path cells - (d - 1)| + '
+                                              'breaks of the path (NOTATION.md §5 item 8); 0 iff correct',
+    },
+    'topk.npz': {'note': 'K = |V| = 6: the whole of p_hat, sorted'},
+    'decodes.jsonl': ('one line per (problem, step 1..S, decoder): correct (valid solution), answer (the '
+                      "decoded grid as side^2 characters '#', '.', 'S', 'G', 'o', '_' for the reserved "
+                      "token; the lab's results.json 'generated' is these characters joined by spaces), "
+                      'status (ok, or malformed: a reserved token), exact, path_correct, valid_path, '
+                      'wrong_cells, violations and its terms structure_errors, path_cells, breaks'),
+    'problems.jsonl': ('one line per problem: validation index, grid size, maze and labelled solution '
+                       "(side^2 characters) and their tokens aligned with the slots (puzzle_tokens = the "
+                       'maze), start and goal cells, shortest path length, final response (the lab\'s '
+                       "'generated' format), and the final decode's scores"),
+  }
+  conventions = {'maze_slots': ("slot side * r + c is cell (r, c), rows from the top, side = 20; tokens "
+                                "1 wall '#', 2 open '.', 3 start 'S', 4 goal 'G', 5 path 'o', 0 reserved; "
+                                'the prompt is the same grid without the path')}
+
+  def default_batch_size(self):
+    return int(self.lab_values.get('maze.batch_size', 16))
+
+  def prepare(self, n_examples, steps, temperature, batch_size, out):
+    # The full dataset, as the lab's maze_eval reads it; the first N validation mazes are
+    # recorded. Generated on first use, before the model takes the GPU (scripts/maze_data.py).
+    import maze_data
+    self.cache_dir = maze_data.CACHE
+    _, config, _ = maze_data.full_dataset()
+    self.dataset_dir = self.cache_dir / maze_data.dataset_dir_name(config)
+    return [f'data.cache_dir={self.cache_dir}', f'sampler.steps={steps}',
+            f'sampler.temperature_schedule=constant-{temperature:g}', f'maze.batch_size={batch_size}',
+            f'loader.eval_batch_size={batch_size}', f'maze.max_examples={n_examples}',
+            f'maze.output_dir={out}']
+
+  def select(self, dataset, n_examples, tokenizer):
+    import numpy as np
+    n = min(n_examples, len(dataset))
+    return n, np.full(n, tokenizer.prompt_len, dtype=np.int32)
+
+  def prefix(self, dataset, batch, device, tokenizer, lab_main):  # as main._maze_eval
+    import torch
+    full = torch.stack([dataset[i]['input_ids'] for i in batch])
+    padded = full[:, :tokenizer.prompt_len].to(device)
+    return padded, torch.full((len(batch),), tokenizer.prompt_len, device=device)
+
+  def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens,
+            first_step=1):
+    import numpy as np
+    import torch
+    start = time.perf_counter()
+    seq = torch.stack([dataset[i]['input_ids'] for i in range(n)]).numpy().astype(np.int64)
+    p0, side = tokenizer.prompt_len, tokenizer.grid_size
+    maze, solution = seq[:, :p0], seq[:, p0:]
+    cache = {}
+    scores = {d: maze_scores(dec_tokens[d].astype(np.int64), maze, solution, tokenizer, cache)
+              for d in DECODERS}
+    chars = np.array([tokenizer._id_to_str.get(t, '?') for t in range(tokenizer.vocab_size)])
+    grid_text = lambda toks: ''.join(chars[np.asarray(toks)])
+    correct = {d: scores[d]['correct'].astype(np.int8) for d in DECODERS}
+    inconsistent = sum(int((sc['correct'] != (sc['violations'] == 0)).sum()) for sc in scores.values())
+    count_keys = ('exact', 'path_correct', 'valid_path', 'wrong_cells', 'violations',
+                  'structure_errors', 'path_cells', 'breaks')
+    with open(self.decodes_path(out, first_step), 'w') as f:
+      for i in range(n):
+        for k in range(steps):
+          for decoder in DECODERS:
+            sc = scores[decoder]
+            f.write(json.dumps({
+              'problem': i, 'step': k + first_step, 'decoder': decoder, 'correct': int(sc['correct'][i, k]),
+              'answer': grid_text(dec_tokens[decoder][i, k]),
+              'status': 'malformed' if sc['malformed'][i, k] else 'ok',
+              **{c: int(sc[c][i, k]) for c in count_keys}}) + '\n')
+    shortest = scores['sample']['shortest_moves']
+    with self.problems_file(out, first_step) as f:
+      for i in range(n):
+        sc, fin = scores['sample'], dec_tokens['sample'][i, -1]
+        cell = lambda t: [int(v) for v in divmod(int(np.flatnonzero(maze[i] == t)[0]), side)]
+        f.write(json.dumps({
+          'problem': i, 'dataset_index': i, 'split': 'validation', 'grid_size': side,
+          'prompt_len': int(prompt_len[i]), 'gen_len': int(gen_len[i]),
+          'maze': grid_text(maze[i]), 'solution': grid_text(solution[i]),
+          'puzzle_tokens': maze[i].tolist(), 'solution_tokens': solution[i].tolist(),
+          'start': cell(tokenizer.start_id), 'goal': cell(tokenizer.goal_id),
+          'shortest_path_moves': int(shortest[i]), 'shortest_path_cells': int(shortest[i]) + 1,
+          'n_walls': int((maze[i] == tokenizer.wall_id).sum()),
+          'final_correct': int(sc['correct'][i, -1]), 'final_exact': int(sc['exact'][i, -1]),
+          'final_path_correct': int(sc['path_correct'][i, -1]),
+          'final_valid_path': int(sc['valid_path'][i, -1]),
+          'final_wrong_cells': int(sc['wrong_cells'][i, -1]),
+          'final_violations': int(sc['violations'][i, -1]),
+          'final_response': tokenizer.decode(fin),
+          'question': tokenizer.decode(maze[i]),
+          'response_ground_truth': tokenizer.decode(solution[i])}) + '\n')
+    arrays = {}
+    for d in DECODERS:
+      for key in ('exact', 'path_correct', 'valid_path'):
+        arrays[f'{key}_{d}'] = scores[d][key].astype(np.int8)
+      for key in ('wrong_cells', 'violations'):
+        arrays[f'{key}_{d}'] = scores[d][key]
+    n_malformed = sum(int(scores[d]['malformed'].sum()) for d in DECODERS)
+    final = {key: int(scores['sample'][key][:, -1].sum())
+             for key in ('correct', 'valid_path', 'path_correct', 'exact')}
+    print(f'[record] scored {n * steps * len(DECODERS)} decodes ({len(cache)} distinct) in '
+          f'{time.perf_counter() - start:.1f} s; malformed grids: {n_malformed}; '
+          f'violations/correct inconsistencies: {inconsistent}; final eta_raw decode: valid solution '
+          f'{final["correct"]}, valid path {final["valid_path"]}, labelled path {final["path_correct"]}, '
+          f'exact {final["exact"]} of {n}')
+    meta = {
+      'dataset_indices': list(range(n)), 'grid_size': side,
+      'dataset': {'name': 'maze', 'split': 'validation', 'generator': str(config.data.generator),
+                  'grid_size': int(config.data.grid_size), 'min_rating': int(config.data.min_rating),
+                  'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
+                  'data_seed': int(config.data.data_seed), 'cache': str(self.dataset_dir.relative_to(HERE))},
+      'token_ids': {'reserved': tokenizer.blank_id, 'wall': tokenizer.wall_id, 'open': tokenizer.open_id,
+                    'start': tokenizer.start_id, 'goal': tokenizer.goal_id, 'path': tokenizer.path_id},
+      'final_scores': {**final, 'what': ("final eta_raw decode, the lab's four criteria: correct = "
+                                          'valid_solution, valid_path, path_correct, exact (its `correct`)')},
+      'malformed_decodes': n_malformed, 'violations_correct_inconsistencies': inconsistent,
+      'distinct_decodes_scored': len(cache),
+    }
+    return correct, arrays, meta
+
+
+TASKS = {t.name: t for t in (Gsm8kTask, SudokuTask, MazeTask)}
 
 FILES_DOC = {
   'metrics.npz': {
@@ -625,18 +882,39 @@ FILES_DOC = {
     'margin': '(P, S, J) p_hat(top1) - p_hat(top2)',
     'entropy': '(P, S, J) Shannon entropy of p_hat, nats',
     'js_prev, tv_prev': '(P, S, J) JS divergence (nats) and TV distance between steps s '
-                        'and s-1; NaN at s = 0',
+                        'and s-1; NaN at index 0 (step 1; its distances to step 0 are in step0.npz)',
     'sample_id': '(P, S, J) tokens of the eta_raw decode at step s',
   },
   'topk.npz': {'topk_logp, topk_id': '(P, S, J, K) top-K log-probabilities and tokens'},
+  'step0.npz': {
+    'note': ('step 0 = the input of the first pass as weights q_0 over the vocabulary at every '
+             'generated slot (one-hot on z for --init tokens, the --init weights otherwise), '
+             'recorded like a step: the arrays of metrics.npz and topk.npz without the step axis, '
+             'with p_hat replaced by q_0'),
+    'entropy, margin, top1_id, top2_id, top1_logp, top2_logp, sample_id': (
+      '(P, J) as in metrics.npz, of q_0; tokens of zero weight are not candidates (id -1, '
+      'log-weight -inf), so a one-hot q_0 has margin 1, entropy 0 and top2_id -1'),
+    'topk_logp, topk_id': '(P, J, K) as in topk.npz, of q_0',
+    'correct_sample, correct_argmax': '(P,) 1 if the decode of q_0 is correct: sample_id (z itself '
+                                      'when q_0 is one-hot) and top1_id',
+    'js_step1, tv_step1': '(P, J) JS divergence and TV distance between step 1 (p_hat of the first '
+                          'pass) and step 0 (q_0): what js_prev and tv_prev would hold at index 0',
+    'task scores': '(P,) the per-step scores of metrics.npz (wrong_cells_*, violations_*, ...) of '
+                   'the step-0 decodes',
+  },
   'decodes.jsonl': 'one line per (problem, step 1..S, decoder): correct, answer, status, '
                    'response text',
+  'decodes_step0.jsonl': 'the same as decodes.jsonl for the decodes of step 0 (step: 0)',
   'problems.jsonl': 'one line per problem: question, ground truth, gold answer, prompt '
                     'length, final response, answer and correctness',
 }
+# Counts of a task's scoring kept in meta.json "step0" for the step-0 decodes.
+STEP0_SCORING_KEYS = ('distinct_responses_scored', 'answer_correct_inconsistencies', 'malformed_decodes',
+                      'violations_correct_inconsistencies', 'distinct_decodes_scored')
 CONVENTIONS = {
   'step': 'array index s = 0..S-1 is pass s+1 of S; in the paper it is the pass at time '
-          't_n with n = S - s (input c_{t_n}); t[s] is that time',
+          't_n with n = S - s (input c_{t_n}); t[s] is that time. Step 0, the input c_N of the '
+          'first pass, is in step0.npz and decodes_step0.jsonl',
   'slot': 'array index j = 0..gen_len-1 is sequence position prompt_len + j; '
           'entries with j >= gen_len are padding (NaN or -1; see gen_mask)',
   'units': 'natural log (nats) for entropy, log-probabilities and JS; TV in [0, 1]',
@@ -743,6 +1021,14 @@ def main():
   sample_id = np.full((n, steps, slots), -1, dtype=np.int32)
   js_prev = np.full((n, steps, slots), np.nan, dtype=np.float32)
   tv_prev = np.full((n, steps, slots), np.nan, dtype=np.float32)
+  # Step 0, the first pass's input (step0.npz): the same quantities without the step axis.
+  entropy0 = np.full((n, slots), np.nan)
+  margin0 = np.full((n, slots), np.nan)
+  topk_logp0 = np.full((n, slots, topk), np.nan, dtype=np.float32)
+  topk_id0 = np.full((n, slots, topk), -1, dtype=np.int32)
+  sample0 = np.full((n, slots), -1, dtype=np.int32)
+  js_step1 = np.full((n, slots), np.nan, dtype=np.float32)   # JS(p_1, q_0)
+  tv_step1 = np.full((n, slots), np.nan, dtype=np.float32)
   t_grid = None
   step_seconds = []
   nfe = []
@@ -760,6 +1046,8 @@ def main():
   private_rng.manual_seed(1_000_003 + config.seed)  # intermediate decodes only
   init_rng = torch.Generator(device=device)
   init_rng.manual_seed(2_000_003 + config.seed)     # --init noise only
+  step0_rng = torch.Generator(device=device)
+  step0_rng.manual_seed(3_000_003 + config.seed)    # sampled decode of step 0 (--init other than tokens)
   init_entropy, init_top = [], []                   # of the initial weights q, per generated slot
 
   sampling_start = time.perf_counter()
@@ -778,12 +1066,34 @@ def main():
     if init_fn is None:
       c_t = embed[state.trajectory.xt]                              # c_N = E(z), first input
       intended = c_t.double()
+      init_logq = None
     else:                                                           # c_N = q E, as a carry
-      c_t, intended, ent, top = initial_state(init_fn, embed, state.trajectory.xt, valid,
-                                              temperature, init_rng)
+      c_t, intended, ent, top, init_logq = initial_state(init_fn, embed, state.trajectory.xt,
+                                                         valid, temperature, init_rng)
       state.trajectory = dataclasses.replace(state.trajectory, carry=c_t)
       init_entropy.append(ent)
       init_top.append(top)
+    # Step 0: the first pass's input c_N = q_0 E as weights q_0 over the vocabulary at every
+    # generated slot, one-hot on z or the --init weights. Recorded like a step, and the
+    # "previous step" of step 1's JS and TV. Only reads the state; draws only from step0_rng.
+    for bi, i in enumerate(batch):
+      p0, g = int(prompt_len[i]), int(gen_len[i])
+      if init_logq is None:
+        logq = torch.full((g, vocab), -math.inf, dtype=torch.float64, device=device)
+        logq.scatter_(-1, state.trajectory.xt[bi, p0:p0 + g, None], 0.0)
+      else:
+        logq = init_logq[bi]
+      if logq.shape != (g, vocab):
+        raise SystemExit(f'step 0: weights of shape {tuple(logq.shape)}, expected {(g, vocab)}')
+      rec = step0_record(logq, topk, None if init_logq is None else step0_rng)
+      entropy0[i, :g] = rec['entropy'].cpu().numpy()
+      margin0[i, :g] = rec['margin'].cpu().numpy()
+      topk_logp0[i, :g] = rec['topk_logp'].float().cpu().numpy()
+      topk_id0[i, :g] = rec['topk_id'].int().cpu().numpy()
+      sample0[i, :g] = rec['sample_id'].int().cpu().numpy()
+      prev_logp[bi] = logq
+      del rec, logq
+    del init_logq
     k = 0
     while not state.done:
       captured.clear()
@@ -825,10 +1135,11 @@ def main():
         margin[i, k, :g] = (top_lp[:, 0].exp() - top_lp[:, 1].exp()).cpu().numpy()
         topk_logp[i, k, :g] = top_lp.float().cpu().numpy()
         topk_id[i, k, :g] = top_id.int().cpu().numpy()
-        if prev_logp[bi] is not None:
-          js, tv = consecutive_js_tv(logp, prev_logp[bi])
-          js_prev[i, k, :g] = js.cpu().numpy()
-          tv_prev[i, k, :g] = tv.cpu().numpy()
+        js, tv = consecutive_js_tv(logp, prev_logp[bi])
+        if k == 0:                                                  # step 1 vs step 0, the input
+          js_step1[i, :g], tv_step1[i, :g] = js.cpu().numpy(), tv.cpu().numpy()
+        else:
+          js_prev[i, k, :g], tv_prev[i, k, :g] = js.cpu().numpy(), tv.cpu().numpy()
         prev_logp[bi] = logp
         if last:
           tokens = state.xt[bi, p0:]                                # the run's own decode
@@ -876,6 +1187,10 @@ def main():
   dec_tokens = {'sample': sample_id, 'argmax': topk_id[..., 0]}
   correct, extra_arrays, extra_meta = task.score(out, dataset, tokenizer, config, n, steps,
                                                  prompt_len, gen_len, dec_tokens)
+  print('[record] step 0 (the first pass\'s input): scoring its decodes')
+  correct0, extra0, meta0 = task.score(out, dataset, tokenizer, config, n, 1, prompt_len, gen_len,
+                                       {'sample': sample0[:, None], 'argmax': topk_id0[:, None, :, 0]},
+                                       first_step=0)
   scoring_seconds = time.perf_counter() - scoring_start
 
   gen_mask = np.arange(slots)[None, :] < gen_len[:, None]
@@ -889,6 +1204,14 @@ def main():
     margin=margin.astype(np.float32), entropy=entropy.astype(np.float32),
     js_prev=js_prev, tv_prev=tv_prev, sample_id=sample_id, **extra_arrays)
   np.savez_compressed(out / 'topk.npz', topk_logp=topk_logp, topk_id=topk_id)
+  np.savez_compressed(
+    out / 'step0.npz',
+    correct_sample=correct0['sample'][:, 0], correct_argmax=correct0['argmax'][:, 0],
+    top1_id=topk_id0[..., 0], top2_id=topk_id0[..., 1],
+    top1_logp=topk_logp0[..., 0], top2_logp=topk_logp0[..., 1],
+    margin=margin0.astype(np.float32), entropy=entropy0.astype(np.float32),
+    js_step1=js_step1, tv_step1=tv_step1, sample_id=sample0,
+    topk_logp=topk_logp0, topk_id=topk_id0, **{k: v[:, 0] for k, v in extra0.items()})
 
   end = datetime.datetime.now()
   acc_sample = correct['sample'].mean(0)
@@ -925,6 +1248,19 @@ def main():
     'state_update_ratio': (None if update_fn is None else
                            [round(times[k + 1] / times[k], 8) for k in range(steps - 1)]),
     'init': args.init, 'init_formula': init_formula, 'init_stats': init_stats,
+    'step0': {
+      'what': ('step 0 = the input c_N = q_0 E of the first pass, as weights q_0 over the vocabulary '
+               'at every generated slot, recorded like a step: step0.npz and decodes_step0.jsonl'),
+      'q0': ('one-hot on the random tokens z (c_N = E(z))' if init_fn is None
+             else f'the initial weights of --init {args.init}: {init_formula}'),
+      'sample_decode': ('z itself: q_0 is one-hot' if init_fn is None else
+                        'y ~ q_0 by Gumbel-max, noise from a private generator seeded 3_000_003 + seed'),
+      'accuracy_sample': float(correct0['sample'].mean()),
+      'accuracy_argmax': float(correct0['argmax'].mean()),
+      'entropy_nats_mean': round(float(entropy0[gen_mask].mean()), 4),
+      'tv_step1_mean': round(float(tv_step1[gen_mask].mean()), 4),
+      'scoring': {k: v for k, v in meta0.items() if k in STEP0_SCORING_KEYS},
+    },
     'state_check': {
       'max_rel_dev': max(state_dev), 'passes': len(state_dev),
       'what': ('per pass, max |input of the first transformer block - intended state| / '
@@ -947,6 +1283,9 @@ def main():
     'files': files_doc,
   }
   json.dump(meta, open(out / 'meta.json', 'w'), indent=1)
+  print(f'[record] step 0 (the input): {int(correct0["sample"].sum())}/{n} correct (eta_raw), '
+        f'{int(correct0["argmax"].sum())}/{n} (argmax); mean entropy '
+        f'{meta["step0"]["entropy_nats_mean"]:.3f} nats, mean TV to step 1 {meta["step0"]["tv_step1_mean"]:.3f}')
   print(f'[record] final accuracy (eta_raw, last step): {int(correct["sample"][:, -1].sum())}/{n}')
   print('[record] accuracy per step, eta_raw: ' + ' '.join(f'{a:.2f}' for a in acc_sample))
   print('[record] accuracy per step, argmax : ' + ' '.join(f'{a:.2f}' for a in acc_argmax))

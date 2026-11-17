@@ -5,6 +5,9 @@
 
 accuracy = num_correct / num_total. The 95% CI is the lab's test-set bootstrap
 (gsm8k.bootstrap_size resamples, percentile method), read from results.json.
+Maze: the lab's num_correct is exact match with the labelled path; the paper reports the
+valid-solution accuracy (any shortest path), so accuracy is num_valid_solution / num_total,
+with the exact-match count in parentheses.
 """
 import glob
 import json
@@ -36,11 +39,13 @@ def main(dirs):
       continue
     res = json.load(open(path))
     info = read_info(run_dir)
-    acc = res['num_correct'] / res['num_total']
+    correct = res.get('num_valid_solution', res['num_correct'])  # Maze: the paper's metric
+    acc = correct / res['num_total']
     ci = (f"[{res['accuracy_ci_lo'] * 100:.1f}, {res['accuracy_ci_hi'] * 100:.1f}]"
           if res.get('accuracy_ci_hi', acc) != res.get('accuracy_ci_lo', acc) else '-')
+    note = f" (exact {res['num_correct']})" if 'num_valid_solution' in res else ''
     rows.append([os.path.relpath(os.path.abspath(run_dir), RUNS), info.get('steps', '?'),
-                 info.get('temperature', '?'), f"{res['num_correct']}/{res['num_total']}",
+                 info.get('temperature', '?'), f"{correct}/{res['num_total']}{note}",
                  f'{acc * 100:.2f}%', ci, info.get('duration', '?')])
   header = ['run (under runs/)', 'steps', 'T', 'correct', 'accuracy', '95% CI', 'duration']
   print('| ' + ' | '.join(header) + ' |')

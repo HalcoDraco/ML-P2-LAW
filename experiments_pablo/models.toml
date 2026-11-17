@@ -9,11 +9,12 @@
 # Adding a model (AGENT_DOCUMENTATION.md §4.7): add a [<name>] table below. If the checkpoint
 # is in a new Hugging Face repo of the lab, first add that repo as a submodule:
 # scripts/lab.sh add <owner>/<name>. If the lab script has a mode= that no model has yet
-# (a new task, e.g. maze_eval), the recorder and the dashboard need that task too (§4.7).
+# (a new task), the recorder and the dashboard need that task too (§4.7).
 #
 #   description  one line
 #   lab_script   the lab's sampling script, under github/law/scripts/sample/, without .sh.
-#                Its mode= is the task (gsm8k_eval -> gsm8k, sudoku_eval -> sudoku).
+#                Its mode= is the task (gsm8k_eval -> gsm8k, sudoku_eval -> sudoku,
+#                maze_eval -> maze).
 #   checkpoint   "<lab repo>:<path>", the file hf/<lab repo>/<path>. It is downloaded to
 #                experiments_pablo/checkpoints/<path> for hf/law and to
 #                experiments_pablo/checkpoints/<lab repo>/<path> for any other lab repo.
@@ -73,3 +74,40 @@ checkpoint = "LAW-cs433:seed3/81-15385.ckpt"
 env = { DIFFICULTY = "hard" }
 [sudoku-hard-seed3.paper]
 "1" = { 180 = 96.5 }
+
+# --- Maze-Hard, 20 x 20 (released 2026-11-17 in LAW-cs433/maze/): the paper's main Maze
+# configuration (LAW* of Figure 3: NELBO, M = 2, p = 0.75, rho = 2, 80,000 steps), three
+# training seeds, and the same run without temperature regularization (the dashed LAW of
+# Figure 3). Accuracy is the valid-solution accuracy at T = 1: any shortest path counts, with
+# the maze copied exactly (Suppl. C.4). The paper's text gives 90.9% at 4 NFE and 92.2% at
+# 800 NFE for rho = 2, 91.7% at 800 NFE without; its other NFE are only in Figure 3. The
+# repo's README reports, at 800 NFE on the 1,000 validation mazes, 87.3, 85.8 and 84.5% for
+# rho2 seeds 1-3 and 88.2% for noreg seed 1. ------------------------------------------------
+
+[maze-hard]
+description = "LAW on Maze-Hard 20x20, training seed 1 of the paper's main Maze configuration (rho = 2)"
+lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:maze/rho2-seed1/19999-80000.ckpt"
+[maze-hard.paper]
+"1" = { 4 = 90.9, 800 = 92.2 }
+
+[maze-hard-seed2]
+description = "The same configuration, training seed 2"
+lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:maze/rho2-seed2/19999-80000.ckpt"
+[maze-hard-seed2.paper]
+"1" = { 4 = 90.9, 800 = 92.2 }
+
+[maze-hard-seed3]
+description = "The same configuration, training seed 3"
+lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only-temperature-rng-2"
+checkpoint = "LAW-cs433:maze/rho2-seed3/19999-80000.ckpt"
+[maze-hard-seed3.paper]
+"1" = { 4 = 90.9, 800 = 92.2 }
+
+[maze-hard-noreg]
+description = "The same run without temperature regularization, training seed 1"
+lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only"
+checkpoint = "LAW-cs433:maze/noreg-seed1/19999-80000.ckpt"
+[maze-hard-noreg.paper]
+"1" = { 800 = 91.7 }

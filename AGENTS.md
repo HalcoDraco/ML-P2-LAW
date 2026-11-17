@@ -24,7 +24,7 @@ The papers in `related_work/` study this question for discrete diffusion languag
 | Path | What | Editable |
 |---|---|---|
 | `hf/law/` | Submodule of https://huggingface.co/nadjushenka12/law: the lab's OWT and TinyGSM checkpoints and per-run READMEs | No (read-only) |
-| `hf/LAW-cs433/` | Submodule of https://huggingface.co/aerdna/LAW-cs433: the lab's hard-Sudoku checkpoints (3 training seeds) and their configs | No (read-only) |
+| `hf/LAW-cs433/` | Submodule of https://huggingface.co/aerdna/LAW-cs433: the lab's hard-Sudoku checkpoints (3 training seeds) and, under `maze/`, its Maze-Hard checkpoints (3 training seeds and a run without regularization), with their configs | No (read-only) |
 | `github/law/` | Submodule of https://github.com/ilievanadezhda/law: the lab's training, sampling and evaluation code | No (read-only) |
 | `checkpoints/` | Real checkpoints downloaded on demand, mirroring the `hf/law/` layout; other lab repos under `checkpoints/<name>/` (gitignored) | Local only |
 | `scripts/lab.sh` | Helper: `init`, `update`, `add`, `download` | Yes |

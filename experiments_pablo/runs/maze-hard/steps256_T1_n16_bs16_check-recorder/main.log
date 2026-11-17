@@ -1,0 +1,10 @@
+[2026-11-17 13:20:24,414][__main__][INFO] - Starting Maze eval.
+[2026-11-17 13:20:25,356][__main__][INFO] - Maze eval split: valid.
+[2026-11-17 13:20:25,356][dataloader][INFO] - Loading maze dataset from /home/pablo/ML-P2-LAW/experiments_pablo/data_cache/maze_hrmhard_twocopy_grid20_rating71_train1000_valid1000_seed42.
+[2026-11-17 13:20:25,360][__main__][INFO] - Capping maze eval at 16 examples.
+[2026-11-17 13:21:19,733][__main__][INFO] - Prompt prefix intact in all 16/16 samples.
+[2026-11-17 13:21:19,733][__main__][INFO] - Maze accuracy: 15/16 (93.75%)
+[2026-11-17 13:21:19,733][__main__][INFO] - Maze path-cell accuracy: 15/16 (93.75%)
+[2026-11-17 13:21:19,733][__main__][INFO] - Maze valid-solution accuracy (any shortest path, maze copied exactly): 15/16 (93.75%)
+[2026-11-17 13:21:19,733][__main__][INFO] - Maze valid-path accuracy (any shortest path, walls elsewhere ignored): 15/16 (93.75%)
+[2026-11-17 13:21:19,733][__main__][INFO] - Results saved to /home/pablo/ML-P2-LAW/experiments_pablo/runs/maze-hard/steps256_T1_n16_bs16_check-recorder/results.json

@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-16.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-17.**
 
 ## Index
 
@@ -25,13 +25,16 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 - **Project:** research with the lab on LAW, *Loopholing All the Way: Language Modeling with pure Self-Conditioning* ([arXiv 2610.30068](https://arxiv.org/abs/2610.30068); code in `github/law/`, checkpoints in `hf/law/`). LAW is a continuous generative model built purely on self-conditioning. Each sampling step feeds the next one the *expected embedding* under the denoiser's prediction, and tokens are decoded once, at the end.
 - **Main objective of the project** (shared with the team, [../AGENTS.md](../AGENTS.md#research-objective)): **find out when to stop reasoning in LAW.** LAW refines its state for a fixed $N$ steps and decodes once at the end. The question is when the refinement can stop without losing accuracy, judged from signals visible during sampling. Ideas to borrow come from `related_work/`: Prophet's top-1 vs top-2 gap, SchED's progress-dependent threshold, and the temporal stability of answers from *Time Is a Feature*.
-- **This folder:** my own experiments, run locally on an RTX 2060 (6 GB), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. Since 2026-11-16, also **hard Sudoku** (exact match): the lab released its main Sudoku checkpoints separately, in `aerdna/LAW-cs433`. OWT has checkpoints but is scored by perplexity and is much more expensive; Maze has no checkpoints.
+- **This folder:** my own experiments, run locally on an RTX 2060 (6 GB), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. Since 2026-11-16, also **hard Sudoku** (exact match): the lab released its main Sudoku checkpoints separately, in `aerdna/LAW-cs433`. Since 2026-11-17, also **Maze-Hard 20×20** (valid shortest path), from the same repo. OWT has checkpoints but is scored by perplexity and is much more expensive.
 - **Approach:** record what the model predicts at every step (`raw_data/`, AGENT_DOCUMENTATION.md §4.6), plot it, then derive and test stopping rules. Notation and metric definitions: [NOTATION.md](NOTATION.md).
 
 ## 3. Current status
 
-*As of 2026-11-16 22:00.*
+*As of 2026-11-17 15:50.*
 
+- ✅ **Step 0 is recorded and shown** (2026-11-17, Pablo's request). Every recording now also holds step 0, the first pass's input as weights $q_0$ (one-hot on $z$, or the `gauss` mixture), recorded like a step (NOTATION.md §5, "Step 0"; files `step0.npz`, `decodes_step0.jsonl`). The dashboard starts every plot at $s = 0$ (BUILD_VERSION 5). All 15 existing recordings got it from `scripts/add_step0.py`, whose reruns reproduced every file of steps 1..N byte for byte. Step 0 is correct for no problem; at step 1 the sampled tokens change in every GSM8K generated slot and in 84–92% of the Sudoku and Maze slots (notebook 15:50).
+- ✅ **Maze is a third task** (2026-11-17). The lab released four Maze-Hard 20×20 checkpoints in `hf/LAW-cs433/maze/` (the submodule bump to `acdfd24` is not committed yet). Models: `maze-hard` (the paper's main configuration, $\rho = 2$, seed 1), `maze-hard-seed2`, `maze-hard-seed3` and `maze-hard-noreg` (sha256 and pickle audit OK). The lab's 1,000 validation mazes were generated locally and match the ground truths of its released results (1000/1000). Correct = a valid shortest path with the maze copied, the paper's metric; the recorder also keeps exact match with the labelled path, the wrong cells and a violation count that needs no label (0 exactly when correct; NOTATION.md §5, item 8). The dashboard shows the decoded maze at every step (AGENT_DOCUMENTATION.md §4.7, §5.3).
+- ✅ **First Maze recording:** `maze-hard`, 16 mazes × 256 NFE, T=1: **15/16** valid solutions, all 15 with the labelled path. The lab's evaluation gives identical final grids (16/16). One pass already solves 8/16 (η_raw). Folder: `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851/` (notebook 13:20 and 13:30; H10).
 - ✅ **Models are first-class** (2026-11-16). Every run is a model of `models.toml`: a lab script plus a released checkpoint (`gsm8k-ft50k`, `gsm8k-ft15k`, `gsm8k-scratch`, `sudoku-hard` and seeds 2–3). Every script takes the model's name, and outputs go to `runs/<model>/` and `raw_data/<model>/`. The lab's Hugging Face repos are submodules `hf/<name>`: `hf/law` and, since today, `hf/LAW-cs433` (hard Sudoku). New checkpoints are added as described in AGENT_DOCUMENTATION.md §4.7.
 - ✅ **Hard Sudoku is a second task** (2026-11-16). The model is `sudoku-hard`, seed 1 of the paper's main Sudoku configuration (sha256 and pickle audit OK). The lab's 2,000 validation puzzles were generated locally and checked. The recorder and the dashboard handle Sudoku: grid view, wrong cells, violations (AGENT_DOCUMENTATION.md §4.7).
 - ✅ **Sudoku recordings:** 16 puzzles at 100 NFE, T=0.3 (Pablo's fallback, since the paper reports only 180 NFE at T=1): 15/16. Then **128 puzzles at 256 NFE, T=1: 122/128 = 95.3%** (paper 96.5% at 180 NFE; seed-1 README 95.7%). Both have final grids identical to the lab's evaluation (16/16 and 128/128). Folders: `raw_data/sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742/` and `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_20261116-164937/` (notebook 15:48 and 17:00; H7).
@@ -50,7 +53,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
   - First observations: every problem that ends correct is already correct by step 2–7 of 32 and stays correct. Top-1 tokens stop changing by about step 15 (notebook 18:40).
 - ✅ **Trajectory dashboard** (O6 tooling): `dashboard/index.html` plots every recording in `raw_data/`. It shows accuracy per step, correctness per problem, top-1 changes and settling, the per-step distribution and per-problem trajectories of every metric, a problem explorer down to single slots, and comparisons across experiments. Its data are built by `scripts/build_dashboard.py` and match numpy recomputations from the raw arrays (AGENT_DOCUMENTATION.md §5.3).
 - ⏹ The full GSM8K run (1319 problems, 64 steps, T=1) was **stopped on request** after 62/165 batches. It produced no accuracy, because the lab code only writes and scores samples after the last batch. Folder: `runs/gsm8k-ft50k/steps64_T1.0_nall_20261114-154223/` (logs only). Paper reference for that setting: **39.9%**.
-- Measured GSM8K accuracies so far are on 16- and 32-problem subsets; Sudoku on up to 128 puzzles (§8).
+- Measured GSM8K accuracies so far are on 16- and 32-problem subsets; Sudoku on up to 128 puzzles; Maze on 16 mazes (§8).
 
 ## 4. Objectives
 
@@ -65,6 +68,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | O8 | *(proposed)* Stopping on hard Sudoku, where a decoded grid can be checked without the solution: compare the exact rule "stop at the first grid with 0 violations" with the signal-based rules of O7 (TV/JS, log-gap, settling), to calibrate the latter where the truth is known. | open: recordings at T=0.3 (16 puzzles) and T=1 (128 puzzles, 256 NFE), 2026-11-16 |
 | O7 | *(proposed)* Design and test stopping rules for LAW: Prophet-style log-gap threshold, SchED-style threshold that relaxes with progress, stability of top-1 tokens or of the decoded answer over k steps. Measure accuracy against NFE saved, offline on recorded trajectories. | open |
 | O9 | Test variants of the LAW sampler: how the state moves between steps (`record_trajectories.py --state-update`) and where it starts (`--init`; NOTATION.md §3). Each variant is recorded at the existing settings, problems and seed, so it pairs with its lab-sampler run. | two variants done (2026-11-16): the `flow` update is worse in all six paired runs, four from random tokens and two from random mixtures (H8); the `gauss` start (random mixtures of tokens) changes little with the lab's update and does not rescue `flow` (H9). More variants to come from Pablo. |
+| O10 | *(proposed)* Stopping on Maze, as O8 on Sudoku: the maze itself is a verifier (0 violations exactly when the grid is a valid shortest path, NOTATION.md §5 item 8), so "stop at the first valid decode" is exact. Use it to calibrate the signal-based rules (TV/JS, log-gap, settling), and check whether they also work when the sampled decode $\eta_{\mathrm{raw}}$ is noisy. | open: first recording, 16 mazes × 256 NFE at T=1 (2026-11-17) |
 
 ## 5. Hypotheses
 
@@ -79,6 +83,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 | H7 | *(proposed)* On hard Sudoku, LAW's answer is final as soon as it is correct. The first step whose decoded grid has 0 violations is the step from which the grid stays correct and its blank-cell tokens stop changing. Stopping there keeps the accuracy and saves most NFE. | supported at T=0.3 (n=16, 100 NFE) and T=1 (n=128, 256 NFE); test on the other seeds and on all 2,000 puzzles | All 15 solved puzzles stay solved from their first correct step: steps 1–5 for 14, step 30 for #13. Their blank-cell tokens are final from exactly that step (both decoders), and the max TV over blank cells is below 1e-6 one to two steps later. Stopping at 0 violations would spend 174 NFE instead of 1600, with the same 15/16. The unsolved puzzle (#11) never reaches 0 violations, and its mean TV over blank cells stays at 0.04–0.28. (Notebook 15:58.) Keeping the accuracy is guaranteed: 0 violations means the unique solution. **T=1, 128 puzzles, 256 NFE** (notebook 17:00): 122 solved, each stays solved from its first correct step (median 3, 114 by step 5, max 88), with its blank-cell tokens final from exactly that step (122/122); the max TV over blank cells is below 1e-6 from 2 steps later (median). Stopping at 0 violations: 2,004 NFE instead of 32,768 (−94%), the same 122/128. The 6 unsolved keep 2–30 violations and never reach max TV < 1e-6. **Seed 2**, T=0.3, the same 16 puzzles (notebook 19:06): the 14 solved stay solved from their first correct step (median 3, range 2–10). **Random-mixture start** (`--init gauss`), T=1, 128 puzzles (notebook 21:58): the 117 solved stay solved from their first correct step (median 3, max 68). |
 | H8 | *(proposed)* LAW needs the full step $c_{n-1} = \hat p_n E$. The `flow` update hurts because its states are outside the training distribution: they keep a fraction $n/N$ of the random-token embeddings $E(z)$, while the looped pass was trained only on $\hat p E$. | open: flow is worse in all six paired runs; a spread-out start speeds it up but does not close the gap | Flow vs law, with the same problems and $z$ (notebook 19:10): 2/16 vs 8/16, 9/32 vs 18/32, 8/16 vs 15/16, 84/128 vs 122/128. Of the 29 problems (out of 192) that law fails, flow solves 2. Its entropy stays near the first pass's value for many steps, and its answers arrive near the last step (final accuracy reached at step 14/32, 64/64, 97/100, 255/256) and oscillate (Sudoku T=1: 52 of 128 change correctness at least twice; law 0). A test: start the flow from $\hat p_N E$ (the first prediction) instead of $E(z)$, which keeps the gradual steps but removes the noise. **From random mixtures** (`--init gauss`, notebook 21:58) flow still loses: 10/32 vs 18/32 and 89/128 vs 117/128 against `law` from the same start (exact McNemar p = 0.008 and 6e-8). On Sudoku, where the mixture is spread (about 8 of 12 tokens), it converges sooner than from $E(z)$: first correct step median 56 vs 133.5, 36% vs 12% correct at step 64, final 89 vs 84 (not significant). On GSM8K at T=0.1 the mixture is close to one token (top weight 0.69), so that run says little about the noise. |
 | H9 | *(proposed)* With the lab's update the starting state hardly matters: the first pass maps any $c_N$ to $\hat p_N E$, so random mixtures of tokens (`--init gauss`) give the same accuracy as random tokens. | consistent at the two settings run (one seed; differences not significant) | Same problems, seed and final-decode noise (notebook 21:58). GSM8K 32 × 64, T=0.1: 18/32 vs 16/32 (discordant 3 vs 1, p = 0.63). Sudoku 128 × 256, T=1: 117/128 vs 122/128 (3 vs 8, p = 0.23), with slower early progress from the mixture (60% vs 76% correct at step 3, 86% vs 93% at step 8). How spread the mixture is depends on $T$ (NOTATION.md §3): GSM8K at T=1 would start near the mean embedding, untested. |
+| H10 | *(proposed)* On Maze, as on Sudoku (H7), the decoded open cells are final from exactly the step from which the answer stays correct, and the label-free rule "stop at the first decode with 0 violations" keeps the accuracy with a fraction of the NFE. Unlike Sudoku, the sampled decode $\eta_{\mathrm{raw}}$ keeps flipping between correct and not for some mazes while the argmax is stable. | consistent on 16 mazes (one seed, T=1, 256 NFE) | Notebook 13:30. For all 15 solved mazes and both decoders, the step after which no open cell changes is exactly the step from which the decode stays correct, so a solved maze never switches between shortest paths. Correct from step: median 2 for both decoders; argmax 12 of 15 by step 4, max 113. $\eta_{\mathrm{raw}}$ changes correctness 18–43 times on 4 mazes, where argmax changes at most once; only #0 oscillates under argmax too (9 changes, until step 113). Stopping at the first valid $\eta_{\mathrm{raw}}$ decode: 343 NFE instead of 4,096 (−92%), the same 15/16 (argmax: 378). The unsolved maze (#9) never reaches 0 violations (6 at the end: 4 path cells too many and 2 breaks), and its sampled tokens change until step 255. |
 
 ## 6. Open questions
 
@@ -89,6 +94,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - How much of the remaining runtime is the bf16 emulation versus the 49k-vocabulary softmax and carry matmul? Worth profiling before optimizing (O3).
 - Flow update (O9, H8): is it the noise $E(z)$ kept in the state, or the partial step itself, that hurts? Would more steps help? At the same relative progress the state holds the same share of noise for any $N$, and GSM8K at T=0.3 was still improving at its last step. A spread-out start (Sudoku, `--init gauss`) makes flow converge sooner but not much better.
 - Initial state (O9, H9): does it matter where $\mathrm{softmax}(\varepsilon/T)$ is nearly uniform, as on GSM8K at T=1 ($c_N$ close to the mean embedding)? So far the mixture was close to one token (GSM8K T=0.1) or spread over about 8 of 12 tokens (Sudoku T=1).
+- Maze (H10): the sampled decode $\eta_{\mathrm{raw}}$ flips between correct and not on some mazes while the argmax decode is stable. With 400 cells, rare tokens sampled from a nearly one-hot $\hat p$ are enough to break a path. Token-based signals (settling, token changes) read from $\eta_{\mathrm{raw}}$ then include this noise; should a stopping rule on Maze read the argmax, or $\hat p$ directly?
 - Sudoku: does the immediate settling of H7 hold at T=1, the paper's setting? Is a step-to-step TV that never collapses (puzzle #11) a usable failure signal, for example to restart or to keep sampling?
 
 ## 7. Next steps
@@ -103,6 +109,8 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 8. *(proposed)* Sudoku against the paper at its setting: 180 NFE, T=1, on all 2,000 validation puzzles (about 25 min with the lab's evaluation) and the three seeds. 128 puzzles at 256 NFE, T=1 gave 95.3% (seed-1 README: 95.7% at 180).
 9. *(proposed)* O8: simulate the 0-violations rule and the signal rules (TV/JS, log-gap, settling) offline on the 128-puzzle T=1 recording, and check whether the signal rules stop as early without any solution-free verifier.
 10. O9: Pablo's next sampler variants. Each one is a function in `STATE_UPDATES` or `INITS` (AGENT_DOCUMENTATION.md §4.6), recorded at the existing settings. *(proposed)* The missing cell at GSM8K 32 × 64, T=0.1: random tokens with `flow` (about 6.5 min), to compare the two starts under `flow` there. *(proposed)* For H8: the flow step started from the first prediction $\hat p_N E$ instead of $E(z)$.
+11. Commit the `hf/LAW-cs433` bump (c542f0d → acdfd24, the Maze checkpoints) on its own, as the repo's rules ask: `git add hf/LAW-cs433 && git commit -m "Bump hf/LAW-cs433"`.
+12. *(proposed)* Maze on more mazes: 128 mazes × 256 NFE at T=1 (about 7.5 min, about 400 MB), then the other three Maze models at the same settings (H10, O10). The paper's setting, 800 NFE on all 1,000 mazes, takes about 3 h with the lab's evaluation; the released checkpoints score 84.5–88.2% there (paper 92.2%).
 
 ## 8. Reference numbers
 
@@ -130,6 +138,15 @@ All values checked against the PDF (`related_work/2610.30068.pdf`). The 1–64 N
 | LAW CE no reg., $p = 0.9$ / $p = 0.75$ | 92.2 / 94.5 | – |
 | LAW NELBO no reg., $p = 0.9$ | 85.3 | – |
 | LDDM-U / Duo / MDLM | 91.0 / 58.4 / 30.2 | – |
+
+**Paper, Maze-Hard 20×20:** valid-solution accuracy (%) on the 1,000 validation mazes at T=1 (any shortest path; maze copied). Figure 3 plots 1 to 800 NFE; only these values are in the text (§4.2, Suppl. D.6; checked against the PDF):
+
+| Model (run) | 4 NFE | 800 NFE | Released checkpoints, 800 NFE (`hf/LAW-cs433` README; exact match with the label in parentheses) |
+|---|---|---|---|
+| LAW⋆: NELBO, $M = 2$, $p = 0.75$, $\rho = 2$ (`maze-hard`, `-seed2`, `-seed3`) | **90.9** | **92.2** | seed 1: 87.3 (79.9); seed 2: 85.8 (77.9); seed 3: 84.5 (76.7) |
+| The same without regularization (`maze-hard-noreg`) | – | 91.7 | seed 1: 88.2 (81.1) |
+
+The paper also says LAW is the most accurate model from 2 to 64 NFE, and that LDDM-M is slightly more accurate from 512 NFE (both about 92%).
 
 **Ours** (regenerate with `experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py`):
 
@@ -159,9 +176,16 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_20261116-214936` (**`gauss` init**, O9; recording only) | 256 | 1 | 128 | 91.4% (117/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_flow_20261116-215232` (**`gauss` init, `flow` update**, O9; recording only) | 256 | 1 | 128 | 69.5% (89/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 53 s |
 
+Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exact match in parentheses):
+
+| Run | NFE | T | n | Accuracy | Paper | Duration |
+|---|---|---|---|---|---|---|
+| `steps256_T1_n16_bs16_check-recorder` (= the recording `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851`, identical grids) | 256 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 1 min 1 s (recording: 71 s) |
+
 ## 9. Constraints and resources
 
 - **GPU:** RTX 2060 6 GB (Turing): no flash-attn, emulated bf16. GSM8K costs about **75 s × NFE** for the full test set, so 64 NFE ≈ 1.4 h and 1024 NFE ≈ 21 h. One run at a time.
 - **CPU/RAM/disk:** Ryzen 7 5800X (8 cores / 16 threads), 30 GB RAM, about 760 GB free. Every checkpoint is about 2.7 GB.
 - **Released checkpoints:** OWT (LAW, LDDM, baselines) and TinyGSM (LAW from scratch with ablations, fine-tuned from Duo, LDDM). Full list: `find hf/law -name '*.ckpt'`. TinyGSM baselines are in [`jdeschena/s-flm`](https://huggingface.co/jdeschena/s-flm). Hard Sudoku: three training seeds of the main run in [`aerdna/LAW-cs433`](https://huggingface.co/aerdna/LAW-cs433), 457 MB each.
 - **Sudoku is cheap here:** recording 16 puzzles at 100 steps takes 16 s (0.08 s per step for one batch of 16, 0.35 GiB).
+- **Maze is cheap too, but slower per step:** 0.21 s per step for a batch of 16 mazes (800 tokens), 0.9 GiB; 16 mazes at 256 steps take 71 s to record, and the lab's 1,000 mazes at 800 NFE about 3 h. The mazes are generated once (21.5 min). Released checkpoints: four in `aerdna/LAW-cs433/maze/`, 128 MB each.

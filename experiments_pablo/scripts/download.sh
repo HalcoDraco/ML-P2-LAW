@@ -11,7 +11,7 @@
 #
 # Files of hf/law land in checkpoints/<same path>; files of any other lab repo hf/<name> land
 # in checkpoints/<name>/<same path>. List the models: scripts/registry.py. Check a size first:
-# grep '^size' hf/<lab repo>/<path> (TinyGSM and OWT .ckpt files are ~2.7 GB, Sudoku 457 MB).
+# grep '^size' hf/<lab repo>/<path> (TinyGSM and OWT .ckpt files are ~2.7 GB, Sudoku 457 MB, Maze 128 MB).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"   # experiments_pablo/
 REPO="$(cd "$HERE/.." && pwd)"             # repo root

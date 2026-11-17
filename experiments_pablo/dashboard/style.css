@@ -353,6 +353,52 @@ details.gt pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12p
 .key.sk.wrong { color: var(--critical); }
 .key.sk.wrong::after { border-width: 0 5px 5px 0; }
 
+/* Maze grid (side x side cells, --side set on the grid). A cell shows its decoded token as a
+   glyph: a dark square for a wall, a dot for a path cell (blue on the labelled path, pink off
+   it), a ring for a labelled path cell left open, S and G as letters. The background is free
+   for the settling or metric tint, as in the Sudoku grid. */
+.mgrid {
+  --cell: clamp(13px, calc((100vw - 96px) / var(--side, 20)), 22px);
+  display: grid; grid-template-columns: repeat(var(--side, 20), var(--cell)); grid-auto-rows: var(--cell);
+  width: max-content; border: 2px solid var(--ink-2); border-radius: 3px; background: var(--surface);
+  user-select: none;
+}
+.mgrid.small { --cell: 10px; border-width: 1px; }
+.mcell {
+  position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid);
+  font: 700 calc(var(--cell) * 0.62) / 1 var(--mono); color: var(--ink-1); cursor: pointer;
+}
+.mgrid.small .mcell { border: 0; cursor: default; font-size: 8px; }
+.mcell.wall::before, .key.mk.wall::before {
+  content: ''; position: absolute; inset: 2px; background: var(--ink-2); border-radius: 1px;
+}
+.mgrid.small .mcell.wall::before { inset: 0; border-radius: 0; }
+.mcell.pth::before, .key.mk.pth::before {
+  content: ''; width: 50%; height: 50%; border-radius: 50%; background: var(--s1);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.mgrid.small .mcell.pth::before { width: 60%; height: 60%; box-shadow: none; }
+.mcell.pth.off::before, .key.mk.pth.off::before { background: var(--s5); }
+.mcell.ring::before, .key.mk.ring::before {
+  content: ''; width: 46%; height: 46%; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--s1);
+}
+.mcell.out, .key.mk.out { background: var(--surface-2); }  /* outside the chosen region */
+.mcell.wrong::after, .key.mk.wrong::after {
+  content: ''; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 7px 7px 0;
+  border-color: transparent var(--critical) transparent transparent;
+}
+.mcell.differs { background: color-mix(in srgb, var(--s2) 52%, transparent); }
+.mcell.pending { background: color-mix(in srgb, var(--s2) 20%, transparent); }
+.mcell.changed { box-shadow: inset 0 -2px 0 var(--ink-1); }
+.mgrid:not(.small) .mcell:hover { box-shadow: inset 0 0 0 2px var(--ink-2); }
+.mcell.sel { outline: 2px solid var(--s1); outline-offset: -2px; z-index: 1; }
+.key.mk {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+  box-sizing: border-box; border: 1px solid var(--axis); border-radius: 2px;
+}
+.key.mk.wrong::after { border-width: 0 5px 5px 0; }
+
 @media (max-width: 980px) {
   .grid, .facets { grid-template-columns: minmax(0, 1fr); }
   .card[data-size] { grid-column: auto; }
@@ -367,5 +413,5 @@ details.gt pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12p
   .card-head { flex-direction: column; }
 }
 @media (forced-colors: active) {
-  .tok.differs, .tok.pending, .scell.differs, .scell.pending { forced-color-adjust: none; }
+  .tok.differs, .tok.pending, .scell.differs, .scell.pending, .mcell.differs, .mcell.pending { forced-color-adjust: none; }
 }

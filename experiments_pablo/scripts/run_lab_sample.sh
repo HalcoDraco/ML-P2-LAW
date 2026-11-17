@@ -7,6 +7,7 @@
 #
 #   NUM_EXAMPLES=16 STEPS=64 TEMPERATURE=0.1 experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k
 #   NUM_EXAMPLES=16 STEPS=100 TEMPERATURE=0.3 experiments_pablo/scripts/run_lab_sample.sh sudoku-hard
+#   NUM_EXAMPLES=16 STEPS=256 TEMPERATURE=1 experiments_pablo/scripts/run_lab_sample.sh maze-hard
 #
 # <model> is a name from experiments_pablo/models.toml (list them: scripts/registry.py): it gives
 # the lab script, the checkpoint and the script's settings (e.g. DIFFICULTY). A path to a lab
@@ -16,11 +17,11 @@
 # Env vars (all optional):
 #   STEPS, TEMPERATURE  read by the lab script: sampling steps (= NFE for LAW) and temperature.
 #                       Unset = the lab's defaults: T=1, STEPS=512 for TinyGSM (~12 h here!),
-#                       180 for Sudoku.
+#                       180 for Sudoku, 800 for Maze.
 #   NUM_EXAMPLES        only the first N problems (default all): of the 1319 GSM8K test problems,
-#                       or of the 2000 Sudoku validation puzzles.
+#                       of the 2000 Sudoku validation puzzles, or of the 1000 Maze validation mazes.
 #   BATCH_SIZE          problems per batch. Default 8 for GSM8K (fits 6 GB; the lab uses 128),
-#                       the lab script's 64 for Sudoku (the model is small).
+#                       the lab script's 64 for Sudoku and 16 for Maze (the models are small).
 #   RUN_TAG             output subfolder name (default steps<S>_T<T>_n<N>_<date-time>).
 #   CKPT_PATH           default: the model's checkpoint (lab script path: experiments_pablo/
 #                       checkpoints/<the lab script's default path>).
@@ -106,6 +107,13 @@ case "$TASK" in
       # is generated first if needed: ~13 min for hard), in its own cache dir.
       CACHE_DIR="$("$PY" "$HERE/scripts/sudoku_data.py" --difficulty "$DIFFICULTY" --first "$NUM_EXAMPLES" | tail -n 1)"
     fi ;;
+  maze)
+    BATCH_SIZE="${BATCH_SIZE:-$(sed -n 's/.*maze\.batch_size=\([0-9]*\).*/\1/p' "$SCRIPT")}"
+    overrides="loader.eval_batch_size=$BATCH_SIZE"$'\n'"maze.batch_size=$BATCH_SIZE"
+    # The lab's evaluation reads the first N validation mazes itself (maze.max_examples). The
+    # mazes are generated here if needed (~22 min), before the evaluation has the GPU.
+    [ -z "$NUM_EXAMPLES" ] || overrides+=$'\n'"maze.max_examples=$NUM_EXAMPLES"
+    CACHE_DIR="$("$PY" "$HERE/scripts/maze_data.py" | tail -n 1)" ;;
   *)
     BATCH_SIZE="${BATCH_SIZE:-8}"
     overrides="loader.eval_batch_size=$BATCH_SIZE"

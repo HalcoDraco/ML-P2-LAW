@@ -1,6 +1,6 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions, and the Maze parts (§2, §5 item 8) on 2026-11-17, against the same code and the Maze checkpoints of `hf/LAW-cs433` at `acdfd24`. Step 0 (§5) was added on 2026-11-17.
 
 ## Index
 
@@ -22,6 +22,8 @@ This file is the shared vocabulary for writing about LAW. It covers Pablo's nota
 The sequence has $L = 512$ slots: the prompt fills slots $\ell < P$, and the model generates slots $\ell \ge P$. $V$ is the vocabulary, with $|V| = 49153$ (SmolLM's 49152 tokens plus the `[PAD]` token the lab adds; EOS is id 0, `[PAD]` is id 49152). The embedding dimension is $d = 768$. $N$ is the number of sampling steps (= NFE), and $n = N, \dots, 1$ counts them down.
 
 **Sudoku** (hard puzzles, `tiny-loop` backbone: 8 DiT blocks, $d = 512$) has $L = 180$ and $|V| = 12$: token 0 is an empty cell, 1–9 are digits, 10 is the row separator and 11 is BOS. The prompt $[\mathrm{BOS}]\,Z\,[\mathrm{BOS}]$ fills $\ell < P = 91$, where $Z$ is the puzzle written as 9 rows of 9 cells with a separator between consecutive rows (89 tokens). The 89 generated slots hold the solution in the same layout: generated slot $10r + c$ is cell $(r, c)$, with $r, c = 0, \dots, 8$, and slot $10r + 9$ ($r < 8$) is a separator. Everything else in this file applies unchanged.
+
+**Maze** (Maze-Hard on $20 \times 20$ grids, `maze-loop` backbone: 8 DiT blocks, $d = 256$, 8 heads) has $L = 800$ and $|V| = 6$: token 1 is a wall `#`, 2 an open cell `.`, 3 the start `S`, 4 the goal `G` and 5 a path cell `o`; token 0 is reserved and never in the data, but the uniform prior draws it. The prompt fills $\ell < P = 400$: the maze $M$, written row by row with no separator, BOS or EOS. The 400 generated slots hold the same grid with one shortest path from S to G marked `o` (the label $X$): generated slot $20r + c$ is cell $(r, c)$, with $r, c = 0, \dots, 19$. Everything else in this file applies unchanged.
 
 | Pablo | Meaning | Paper (§2–3, Algo. 1) | Code (`github/law/`) |
 |---|---|---|---|
@@ -65,8 +67,8 @@ $$
 3. **Counting.** There are $N$ passes ($N$ NFE), $N - 1$ state updates and $N$ predictions $\hat p_N, \dots, \hat p_1$; only the last one is decoded. The recorder numbers passes $s = 1, \dots, N$ in sampling order, so $s = N - n + 1$, and pass $s$ runs at $t_{N-s+1} \approx 1 - (s-1)/N$.
 4. **One temperature.** The same $T$ is used for the state (step 4) and the decode (step 7): "the state map and the decoder share the temperature $T$" (Algo. 1). The sampler sets `carry_temperature = temperature = T`.
 5. **Prompt slots** (step 5). `_project_prefix_embedding` overwrites them inside the state map with $E(z^\ell)$. After decoding, `_project_prefix` puts the prompt tokens back. Their predictions are computed but never used.
-6. **Decoder.** GSM8K and Sudoku use $\eta_{\mathrm{raw}}$ (sampling; `noise_removal=ancestral`), as in the paper. The code samples with the Gumbel-max trick on bf16 probabilities.
-7. **Settings of this checkpoint that change the formulas:**
+6. **Decoder.** GSM8K, Sudoku and Maze use $\eta_{\mathrm{raw}}$ (sampling; `noise_removal=ancestral`), as in the paper. The code samples with the Gumbel-max trick on bf16 probabilities.
+7. **Settings of this checkpoint that change the formulas** (the Sudoku and Maze checkpoints have the same three):
    - `model.embed_norm=false`, so $c = \hat p E$ exactly. With `embed_norm=true`, `_build_carry` would also project $c$ onto a sphere.
    - `model.mode_embedding=False` (the paper uses a mode embedding only on OWT). Otherwise $f_\theta$ would also receive a "first pass vs. looped" flag.
    - Sampling uses the EMA weights.
@@ -170,6 +172,8 @@ These are the quantities recorded for the stopping-time study (RESEARCH_PLAN.md 
 
 They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n = N - s + 1$), and generated slot $\ell \ge P_i$; prompt slots are excluded. $p_s^\ell \in \Delta^{\lvert V\rvert}$ denotes $\hat p$ at pass $s$ and slot $\ell$, and $p^\ell_s(v)$ its value at token $v$. Logarithms are natural (nats).
 
+**Step 0** (since 2026-11-17). The input of the first pass is a point of the simplex image too: $c_N^\ell = q_0^\ell E$, with $q_0^\ell = \delta_{z^\ell}$ (one-hot on the random token) for the lab's start and $q_0^\ell = \mathrm{softmax}(\varepsilon^\ell / T)$ for `--init gauss` (§3). The recorder treats it as a step $s = 0$ with $p_0^\ell := q_0^\ell$, so every quantity below is also defined at $s = 0$, and JS and TV at $s = 1$ compare $p_1$ with $p_0$. Step 0 is not a prediction: nothing has run yet, and it shows what the first pass starts from. For the lab's start, $p_0$ is one-hot, so $H_0 = 0$, $m_0 = 1$, the log-gap is $+\infty$, the top-2 token has probability 0 (it is stored as id −1, log-probability $-\infty$), both decodes are $z$ itself, and $d_{\mathrm{TV}}(p_1, p_0) = 1 - p_1(z)$. For `gauss`, the sampled decode draws $y_0 \sim q_0$ from its own private generator (seed $3{,}000{,}003 + $ `seed`). The step-0 values are stored apart, in `step0.npz` and `decodes_step0.jsonl` (AGENT_DOCUMENTATION.md §5.2), so the arrays of steps $1, \dots, N$ keep their layout; the dashboard shows them as the first step.
+
 1. **Per-step correctness** (one 0/1 value per problem and pass). Decode $\hat p$ at pass $s$ as if sampling stopped there, then score the program with the lab's sandbox:
 
    $$a^{\mathrm{raw}}_{s} = \mathrm{correct}\big(\mathrm{detok}(y_s)\big), \quad y_s^\ell \sim p_s^\ell \qquad\qquad a^{\max}_{s} = \mathrm{correct}\big(\mathrm{detok}(y_s)\big), \quad y_s^\ell = \arg\max_v p_s^\ell(v)$$
@@ -194,7 +198,7 @@ They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n =
 
    $$\mathrm{JS}(p_s, p_{s-1}) = \tfrac12\,\mathrm{KL}(p_s \,\Vert\, m) + \tfrac12\,\mathrm{KL}(p_{s-1} \,\Vert\, m), \qquad m = \tfrac12 (p_s + p_{s-1}),$$
 
-   stored as `js_prev` for $s = 2, \dots, N$ (undefined at $s = 1$).
+   stored as `js_prev` for $s = 2, \dots, N$ (undefined at $s = 1$ in `metrics.npz`). $\mathrm{JS}(p_1, p_0)$ against step 0 is stored as `js_step1` in `step0.npz`, and $d_{\mathrm{TV}}(p_1, p_0)$ as `tv_step1`.
 6. **Total variation distance** between consecutive passes, stored as `tv_prev`:
 
    $$d_{\mathrm{TV}}(p_s, p_{s-1}) = \frac12 \sum_{v \in V} \big\lvert p_s(v) - p_{s-1}(v) \big\rvert \in [0, 1].$$
@@ -207,6 +211,15 @@ They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n =
      $$v_s = \sum_{u \in \mathcal U} \Big(9 - \big\lvert \{Y_s(r, c) : (r, c) \in u\} \cap \{1, \dots, 9\} \big\rvert\Big) + \#\{(r, c) : Z(r, c) \ne 0,\ Y_s(r, c) \ne Z(r, c)\} + \#\{\text{separator slots } \ell : y_s^\ell \ne 10\},$$
 
      where $\mathcal U$ is the set of the 27 rows, columns and $3 \times 3$ boxes. The first sum counts the digits missing from each unit. $v_s = 0$ exactly when $Y_s$ is a complete, valid grid that keeps every clue, and since the solution is unique, exactly when $a_s = 1$. The recorder checks this identity at every step and decoder (`violations_correct_inconsistencies` in `meta.json`).
+8. **Maze: scores of the decoded grid** (one value per problem, pass and decoder; Maze recordings only). Let $y_s$ be the decoded solution slots at pass $s$ (sampled or argmax, as in item 1), $Y_s(r, c) = y_s^{20r+c}$ the decoded grid, $M$ the maze (the prompt) and $X$ the label (the maze with one shortest path marked). Let $d$ be the length in moves of a shortest path from S to G in $M$, by breadth-first search over the non-wall cells (4-neighbours). Write $u(Y)$ for $Y$ with every path cell read as open (`o` → `.`), and $O_s = \{(r, c) : Y_s(r, c) = \texttt{o}\}$ for the cells marked as path.
+   - **Correctness** $a_s$ is the lab's `valid_solution`, the accuracy the paper reports (any shortest path counts; `utils.maze_solution_validity`): $u(Y_s) = M$, and the cells of $O_s$ with S and G form a shortest S → G path, i.e. $\lvert O_s\rvert = d - 1$ and S reaches G through them.
+   - The lab's three other criteria are stored too: **exact match** with the label, $Y_s = X$ (its `correct`, what prior work reports); `path_correct`, every cell of the labelled path is marked; and `valid_path`, $a_s$ without the condition $u(Y_s) = M$.
+   - **Wrong cells** $w_s = \#\{(r, c) : Y_s(r, c) \ne X(r, c)\} \in [0, 400]$. It needs the label, and it is not 0 for a correct grid whose path differs from the labelled one: each of the 60 mazes tested on 2026-11-17 has another shortest path.
+   - **Violations**, which need only the maze, so a sampler could check them while it runs:
+
+     $$v_s = \underbrace{\#\{(r, c) : u(Y_s)(r, c) \ne M(r, c)\}}_{\text{cells not copied}} + \underbrace{\Big\lvert\, \lvert O_s\rvert - (d - 1) \Big\rvert}_{\text{path cells too many or too few}} + \underbrace{\kappa\big(O_s \cup \{S, G\}\big) - 1}_{\text{breaks}},$$
+
+     where $\kappa$ counts the connected components (4-neighbours) of a set of cells. The first term counts walls, the start or the goal not copied, open cells turned into something else, path cells on walls, and reserved tokens. $v_s = 0$ exactly when $a_s = 1$. If the grid copies the maze, its $d - 1$ path cells lie on open cells, and they connect S to G, then a walk from S to G through them takes at least $d$ moves (any walk in the maze does) and visits at most $d + 1$ distinct cells, so it is a shortest path that uses every marked cell. The converse is immediate. The recorder checks this identity at every step and decoder (`violations_correct_inconsistencies` in `meta.json`); a unit test also checked it against the lab's checker on 4,080 decodes of 60 real mazes, 3,600 of them random corruptions of the labels.
 
 **Precision.** Everything is computed in float64 from the bf16 tempered logits $g(h)/T$ that the sampler actually used (§3, item 8). Arrays are stored in float32, so values below about $10^{-38}$ lose precision and values below $1.4\cdot 10^{-45}$ become 0. Entropy was checked exactly against SciPy.
 
@@ -224,7 +237,7 @@ which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV rew
 
 **Exact zeros are real.** Between consecutive steps, JS and TV are exactly 0 for 86% of (slot, step) pairs. In those cases the bf16 tempered logits are bit-identical: the rounding in §3, item 8 hides changes of less than about 0.05 in $g(h)$. On a log scale, plot these zeros separately rather than dropping them.
 
-**Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode. For Sudoku, restrict to the **blank cells** ($Z(r, c) = 0$, 51 per hard puzzle): the 30 clue cells and the 8 separators are copied from the prompt.
+**Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode. For Sudoku, restrict to the **blank cells** ($Z(r, c) = 0$, 51 per hard puzzle): the 30 clue cells and the 8 separators are copied from the prompt. For Maze, restrict to the **open cells** ($M(r, c) = $ `.`, about 250 per maze), where the model chooses path or open; the walls, S and G are copied from the prompt. The cells the final decode marks as path (70–89 per solved maze) are a narrower choice.
 
 **Plots.** The dashboard in `experiments_pablo/dashboard/` (AGENT_DOCUMENTATION.md §5.3) plots all of these, per experiment and across experiments:
 
@@ -233,7 +246,7 @@ which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV rew
 - the per-step distribution of every metric, and one trajectory per problem;
 - step × slot maps of every metric for one problem, the decoded text at any step, and one slot in detail.
 
-It computes two of the quantities above from the stored arrays: the log-gap and the settling step. The settling step, the token changes and the content/tail split are computed for the decoded tokens $y_s$ of the decoder chosen on the page ($\eta_{\mathrm{raw}}$ by default, or argmax), so they agree with that decoder's correctness. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above; for Sudoku, the **blank cells** (regions: blank cells, clue cells, all).
+It computes two of the quantities above from the stored arrays: the log-gap and the settling step. The settling step, the token changes and the content/tail split are computed for the decoded tokens $y_s$ of the decoder chosen on the page ($\eta_{\mathrm{raw}}$ by default, or argmax), so they agree with that decoder's correctness. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above; for Sudoku, the **blank cells** (regions: blank cells, clue cells, all); for Maze, the **open cells** (regions: open cells, the path cells of the chosen decoder's final decode, walls with start and goal, all).
 
 ## 6. What the recorder stores, and why not the full $\hat p$
 
@@ -253,6 +266,6 @@ The first run had 16 problems at 32 steps: 7112 generated slots (prompts are 29�
 3. It scales to the full test set and to more steps. The full vectors don't.
 4. The top-16 tokens keep part of the flexibility the full vectors would give, for example runner-up tokens and approximate distances between any two steps.
 
-**Sudoku is the exception.** With $\lvert V\rvert = 12$, the top-K arrays ($K = 12$) are the full $\hat p$ of every slot and step, sorted: 3 MB for 16 puzzles at 100 steps. Any other function of $\hat p$ can be computed from `topk.npz` without rerunning.
+**Sudoku and Maze are the exceptions.** With $\lvert V\rvert = 12$ and $6$, the top-K arrays ($K = \lvert V\rvert$) are the full $\hat p$ of every slot and step, sorted: 3 MB for 16 Sudoku puzzles at 100 steps, 19 MB for 16 mazes at 256 steps. Any other function of $\hat p$ can be computed from `topk.npz` without rerunning.
 
 If the full $\hat p$ of a few problems is ever needed, it costs about 1.4 GB per problem at 32 steps. A dump option could be added to the recorder.

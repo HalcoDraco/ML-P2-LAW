@@ -11,7 +11,7 @@ Our team's repo for the LAW research project with the lab (paper: [*Loopholing A
 | Folder | What it is | Can we edit it? |
 |---|---|---|
 | `hf/law/` | The lab's main [Hugging Face repo](https://huggingface.co/nadjushenka12/law): OWT and TinyGSM checkpoints, plus READMEs describing each run | No, read-only |
-| `hf/LAW-cs433/` | The lab's [Hugging Face repo for hard Sudoku](https://huggingface.co/aerdna/LAW-cs433): 3 checkpoints and their configs | No, read-only |
+| `hf/LAW-cs433/` | The lab's [Hugging Face repo for hard Sudoku and Maze](https://huggingface.co/aerdna/LAW-cs433): 3 Sudoku and 4 Maze checkpoints, with their configs | No, read-only |
 | `github/law/` | The lab's [code](https://github.com/ilievanadezhda/law): training, sampling and evaluation | No, read-only |
 | `checkpoints/` | Checkpoints you download (created on demand, never committed) | Local only |
 | `scripts/lab.sh` | Helper script for the lab folders | Yes |

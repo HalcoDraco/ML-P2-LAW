@@ -20,6 +20,10 @@ arrays, zlib-compressed and base64-encoded ({"$a": dtype, "s": shape, "z": data}
 page inflates them with DecompressionStream.
 
 What it derives from the raw arrays (definitions in NOTATION.md §5)
+  - step 0: when the recording has step0.npz (the first pass's input, recorded like a step;
+    NOTATION.md §5, "Step 0"), every per-step array gets it as its first row, so the page
+    shows steps s = 0..N; JS and TV of step 1 against step 0 fill step 1, and step 0 has
+    none. Without it the rows are steps 1..N. The summary's dims.s0 is the first step;
   - log_gap = top1_logp - top2_logp, the margin in log space (the margin saturates at
     low T);
   - per decoder (DECODERS: eta_raw = sample_id, eta_max = top1_id), from its own tokens:
@@ -31,6 +35,13 @@ What it derives from the raw arrays (definitions in NOTATION.md §5)
     both decoders: 'blank' = cells empty in the puzzle, 'clue' = cells given in it, 'all' =
     the 81 cells and 8 row separators. Each problem file also carries the puzzle and the
     solution for the grid view, and the summary the per-step wrong cells and violations;
+  - for Maze (meta task 'maze'; GRID_TASKS holds both grid tasks): 'open' = the open cells of
+    the maze, 'fixed' = its walls, start and goal, 'path' = the cells marked 'o' in each
+    decoder's final decode, 'all' = the 400 cells. Each problem file carries the maze and the
+    labelled solution, and the summary the per-step wrong cells (against the label),
+    violations and exact match with the label;
+  - per decoder, problem and slot, a bit mask of the slot's regions (bit r = region r of the
+    summary's `regions`), from which the page reads the slots of a region for any task;
   - per decoder, step and region: mean, quantiles and a histogram of every metric; per
     problem, step and region: mean, min and max over slots.
 
@@ -62,7 +73,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
 RAW = HERE / 'raw_data'
 OUT = HERE / 'dashboard' / 'data'
-BUILD_VERSION = 3  # bump when the output format changes: every experiment is rebuilt
+BUILD_VERSION = 5  # bump when the output format changes: every experiment is rebuilt
 
 # Tokenizers come from our own HF cache, never from the network (AGENTS.md).
 os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
@@ -95,7 +106,8 @@ METRICS = {
     'tex_def': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)}) = \big(g^{(1)} - g^{(2)}\big)/T',
     'unit': 'nats', 'scale': 'linear', 'default': True, 'order': 11,
     'note': 'Derived here from top1_logp - top2_logp: the top-1 vs top-2 margin in log '
-            'space, which does not saturate.'},
+            'space, which does not saturate. Infinite, so not shown, at step 0 of the lab\'s '
+            'start: its input is one-hot.'},
   'entropy': {
     'label': 'Entropy', 'tex': r'H_s^\ell',
     'tex_def': r'H_s^\ell = -\sum_{v \in V} p_s^\ell(v) \log p_s^\ell(v)',
@@ -105,13 +117,13 @@ METRICS = {
     'tex_def': r'\mathrm{JS}(p_s, p_{s-1}) = \tfrac12 \mathrm{KL}(p_s \Vert m) + '
                r'\tfrac12 \mathrm{KL}(p_{s-1} \Vert m),\ m = \tfrac12 (p_s + p_{s-1})',
     'unit': 'nats', 'scale': 'log', 'default': True, 'order': 30,
-    'note': 'Undefined at s = 1.'},
+    'note': 'Undefined at the first step shown: s = 0, or s = 1 for a recording without step 0.'},
   'tv_prev': {
     'label': 'TV distance to step s−1', 'tex': r'd_{\mathrm{TV}}(p_s^\ell, p_{s-1}^\ell)',
     'tex_def': r'd_{\mathrm{TV}}(p_s, p_{s-1}) = \tfrac12 \sum_{v \in V} '
                r'\lvert p_s(v) - p_{s-1}(v) \rvert',
     'unit': '', 'scale': 'log', 'default': True, 'order': 40,
-    'note': 'Undefined at s = 1.'},
+    'note': 'Undefined at the first step shown: s = 0, or s = 1 for a recording without step 0.'},
   'top1_logp': {
     'label': 'Top-1 surprisal', 'tex': r'-\log p_s^\ell(v^{(1)})',
     'tex_def': r'-\log p_s^\ell(v^{(1)})', 'transform': 'neg',
@@ -119,7 +131,8 @@ METRICS = {
   'top2_logp': {
     'label': 'Top-2 surprisal', 'tex': r'-\log p_s^\ell(v^{(2)})',
     'tex_def': r'-\log p_s^\ell(v^{(2)})', 'transform': 'neg',
-    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51},
+    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51,
+    'note': 'Infinite, so not shown, at step 0 of the lab\'s start: its input is one-hot.'},
 }
 
 # Per-step decoders (NOTATION.md §5, item 1): correctness from correct_<name>, decoded
@@ -133,32 +146,76 @@ DECODERS = {
 }
 TOKEN_NAMES = {'top1_id': 'top1', 'top2_id': 'top2', 'sample_id': 'sample'}  # in p<i>.js
 
-TASKS = {'gsm8k': 'GSM8K', 'sudoku': 'Sudoku'}
+TASKS = {'gsm8k': 'GSM8K', 'sudoku': 'Sudoku', 'maze': 'Maze'}
 
 # Slot regions: which slots the experiment-level plots aggregate. GSM8K splits the
-# program from its EOS/[PAD] tail per decoder; Sudoku splits cells by the puzzle.
+# program from its EOS/[PAD] tail per decoder; Sudoku splits cells by the puzzle; Maze by the
+# maze, plus the path cells of each decoder's final decode. `one` is the singular.
 REGION_SPECS = {
-  'content': {'label': 'Content slots', 'short': 'content slots',
+  'content': {'label': 'Content slots', 'short': 'content slots', 'one': 'content slot',
               'desc': 'the slots before the first EOS of the final decode, i.e. the program'},
-  'tail': {'label': 'Tail slots', 'short': 'tail slots',
+  'tail': {'label': 'Tail slots', 'short': 'tail slots', 'one': 'tail slot',
            'desc': 'the final EOS and the [PAD] slots after it'},
-  'blank': {'label': 'Blank cells', 'short': 'blank cells',
+  'blank': {'label': 'Blank cells', 'short': 'blank cells', 'one': 'blank cell',
             'desc': 'the cells left empty in the puzzle: the ones the model has to solve'},
-  'clue': {'label': 'Clue cells', 'short': 'clue cells',
+  'clue': {'label': 'Clue cells', 'short': 'clue cells', 'one': 'clue cell',
            'desc': 'the cells given in the puzzle, which the solution repeats'},
-  'all': {'label': 'All generated slots', 'short': 'generated slots', 'desc': 'every generated slot'},
+  'open': {'label': 'Open cells', 'short': 'open cells', 'one': 'open cell',
+           'desc': "the open cells of the maze, where the path can go: the model marks each one "
+                   "path ('o') or open ('.')"},
+  'path': {'label': 'Path cells (final decode)', 'short': 'path cells', 'one': 'path cell',
+           'desc': "the cells marked as path ('o') in the final decode of the chosen decoder"},
+  'fixed': {'label': 'Walls, start and goal', 'short': 'wall, start and goal cells',
+            'one': 'wall, start or goal cell',
+            'desc': 'the walls, the start and the goal of the maze, which the solution repeats'},
+  'all': {'label': 'All generated slots', 'short': 'generated slots', 'one': 'generated slot',
+          'desc': 'every generated slot'},
 }
-TASK_REGIONS = {'gsm8k': ('content', 'tail', 'all'), 'sudoku': ('blank', 'clue', 'all')}
+TASK_REGIONS = {'gsm8k': ('content', 'tail', 'all'), 'sudoku': ('blank', 'clue', 'all'),
+                'maze': ('open', 'path', 'fixed', 'all')}
 # Per task: what "correct" means, and what the paper's number is computed on.
 TASK_INFO = {
   'gsm8k': {'scoring': "scored with the lab's sandbox", 'paper_scope': 'the full test set',
             'dataset': 'GSM8K test'},
   'sudoku': {'scoring': 'exact match with the unique solution', 'paper_scope': 'the 2,000 validation puzzles',
              'dataset': 'Sudoku validation'},
+  'maze': {'scoring': 'a valid shortest path from S to G with the maze copied (any shortest path, as in '
+                      'the paper)', 'paper_scope': 'the 1,000 validation mazes (valid solution)',
+           'dataset': 'Maze validation'},
 }
 # Sudoku tokens (github/law/dataloader.py, SudokuTokenizer); slot 10 r + c is cell (r, c).
 SUDOKU_VOCAB = {0: '_', **{d: str(d) for d in range(1, 10)}, 10: '|', 11: '⟨bos⟩'}
 SUDOKU_SEP_ID = 10
+# Maze tokens (MazeTokenizer); slot side * r + c is cell (r, c), no separators.
+MAZE_VOCAB = {0: '_', 1: '#', 2: '.', 3: 'S', 4: 'G', 5: 'o'}
+MAZE_OPEN_ID, MAZE_PATH_ID = 2, 5
+
+
+# Grid tasks: problems whose prompt and solution are grids aligned with the generated slots
+# (problems.jsonl puzzle_tokens and solution_tokens). Per task: its fixed vocabulary; `kind`
+# of each slot from the puzzle tokens, for the regions and the page's grid view; the regions
+# from that kind (and, for Maze, from the final tokens of each decoder); and per-problem extras.
+def _sudoku_regions(kind, final, gen_mask):
+  return {'blank': (kind == 2) & gen_mask, 'clue': (kind == 1) & gen_mask}
+
+
+def _maze_regions(kind, final, gen_mask):
+  path = (final == MAZE_PATH_ID) if final is not None else np.zeros_like(gen_mask)
+  return {'open': (kind == 2) & gen_mask, 'fixed': (kind == 1) & gen_mask, 'path': path & gen_mask}
+
+
+GRID_TASKS = {
+  'sudoku': {'vocab': SUDOKU_VOCAB,
+             'kind': lambda puz: np.where(puz == 0, 2, np.where((puz >= 1) & (puz <= 9), 1, 0)),  # 2 blank, 1 clue, 0 separator
+             'regions': _sudoku_regions,
+             'extra': lambda kind, info: {'n_clues': int((kind == 1).sum()), 'sep_id': SUDOKU_SEP_ID}},
+  'maze': {'vocab': MAZE_VOCAB,
+           'kind': lambda puz: np.where(puz == MAZE_OPEN_ID, 2, 1),  # 2 open, 1 wall, start or goal
+           'regions': _maze_regions,
+           'extra': lambda kind, info: {'side': int(info.get('grid_size') or round(math.sqrt(kind.size))),
+                                        'path_id': MAZE_PATH_ID, 'n_open': int((kind == 2).sum()),
+                                        'shortest_moves': info.get('shortest_path_moves')}},
+}
 
 # The paper's numbers come from the model registry (experiments_pablo/models.toml, scripts/registry.py):
 # a recording's model is its meta 'model', or the model whose checkpoint it used.
@@ -167,6 +224,7 @@ REGIONS = ('content', 'tail', 'all')  # GSM8K's; TASK_REGIONS has every task's
 QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
 QUANTILE_KEYS = ('q05', 'q25', 'q50', 'q75', 'q95')
 INPUT_FILES = ('meta.json', 'metrics.npz', 'topk.npz', 'decodes.jsonl', 'problems.jsonl',
+               'step0.npz', 'decodes_step0.jsonl',
                'config.yaml')
 DTYPES = {'f32': '<f4', 'u8': '<u1', 'i8': '<i1', 'u16': '<u2', 'i16': '<i2', 'u32': '<u4',
           'i32': '<i4'}
@@ -334,7 +392,7 @@ def read_jsonl(path):
 
 
 def dataset_index(info, i):
-  """Index of a problem in its dataset (GSM8K test index or Sudoku validation index)."""
+  """Index of a problem in its dataset (GSM8K test index, Sudoku or Maze validation index)."""
   for key in ('dataset_index', 'gsm8k_test_index'):
     if info.get(key) is not None:
       return info[key]
@@ -355,6 +413,30 @@ def settle_steps(tokens):
   eq = tokens == tokens[:, -1:, :]
   suffix = np.flip(np.logical_and.accumulate(np.flip(eq, 1), axis=1), 1)
   return (tokens.shape[1] - suffix.sum(1) + 1).astype(np.int16)
+
+
+def with_step0(arrays, step0, P, N):
+  """The arrays of metrics.npz with step 0 (step0.npz) as their first row: rows s = 0..N.
+
+  Every per-step array, (P, N) or (P, N, J), gets the step0.npz array of the same name, of shape
+  (P,) or (P, J), in front; one without it gets NaN (or -1) there. js_prev and tv_prev are
+  undefined at step 1 in metrics.npz: their step-1 row gets the JS and TV of step 1 against step 0
+  (js_step1, tv_step1), and step 0 has none. t gets NaN: step 0 is not a pass."""
+  out = dict(arrays)
+  for key, src in (('js_prev', 'js_step1'), ('tv_prev', 'tv_step1')):
+    if key in out and src in step0 and step0[src].shape == out[key][:, 0].shape:
+      out[key] = out[key].copy()
+      out[key][:, 0] = step0[src]
+  for k, a in arrays.items():
+    if k == 'gen_mask' or a.ndim < 2 or a.shape[:2] != (P, N):
+      continue
+    v = step0.get(k)
+    if k in ('js_prev', 'tv_prev') or v is None or v.shape != (P,) + a.shape[2:]:
+      v = np.full((P,) + a.shape[2:], np.nan if a.dtype.kind == 'f' else -1)
+    out[k] = np.concatenate([v[:, None].astype(a.dtype), out[k]], axis=1)
+  if 't' in out:
+    out['t'] = np.concatenate([[np.nan], out['t']])
+  return out
 
 
 def metric_summary(disp, regions, spec, edges):
@@ -397,9 +479,9 @@ def metric_summary(disp, regions, spec, edges):
   return out
 
 
-def token_summary(tokens, settle, regions):
+def token_summary(tokens, settle, regions, s0):
   """Changes of a decoder's tokens between consecutive steps and settling steps, pooled
-  and per problem."""
+  and per problem. Row r of `tokens` is step r + s0, and `settle` holds step numbers."""
   P, S, _ = tokens.shape
   changed = np.zeros(tokens.shape, bool)
   changed[:, 1:] = tokens[:, 1:] != tokens[:, :-1]
@@ -409,15 +491,15 @@ def token_summary(tokens, settle, regions):
     with np.errstate(invalid='ignore', divide='ignore'):
       pp_change = (changed & mask[:, None, :]).sum(2) / n_slots[:, None]
       pp_change[:, 0] = np.nan
-      steps = np.arange(1, S + 1)
+      steps = np.arange(s0, s0 + S)
       settled_by = (settle[:, None, :] <= steps[None, :, None]) & mask[:, None, :]
       pp_settled = settled_by.sum(2) / n_slots[:, None]
       total = n_slots.sum()
       change = (changed & mask[:, None, :]).sum((0, 2)) / total
       change[0] = np.nan
       settled = settled_by.sum((0, 2)) / total
-    hist = np.bincount(settle[mask].astype(np.int64) - 1, minlength=S)[:S]
-    last = np.where(mask, settle, 0).max(1)                          # (P,) 0 if empty
+    hist = np.bincount(settle[mask].astype(np.int64) - s0, minlength=S)[:S]
+    last = np.where(mask, settle, -1).max(1)                         # (P,) -1 if empty
     out[name] = {'change': enc(change, 'f32'), 'settled': enc(settled, 'f32'),
                  'settle_hist': enc(hist, 'i32'), 'pp_change': enc(pp_change, 'f32'),
                  'pp_settled': enc(pp_settled, 'f32'), 'last_settle': enc(last, 'i16')}
@@ -429,9 +511,18 @@ def build_experiment(d, rel, out_root, args):
   meta = json.load(open(d / 'meta.json'))
   z = np.load(d / 'metrics.npz')
   arrays = {k: z[k] for k in z.files}
+  shapes = {k: list(a.shape) for k, a in sorted(arrays.items())}  # as recorded, for the page
   gen_len = arrays['gen_len'].astype(np.int64)
   P = len(gen_len)
-  S = int(arrays['t'].shape[0]) if 't' in arrays else int(meta['steps'])
+  N = int(arrays['t'].shape[0]) if 't' in arrays else int(meta['steps'])  # passes = steps 1..N
+  step0 = None
+  if (d / 'step0.npz').is_file():
+    with np.load(d / 'step0.npz') as z0:
+      step0 = {k: z0[k] for k in z0.files}
+    shapes.update({f'step0.npz {k}': list(a.shape) for k, a in sorted(step0.items())})
+    arrays = with_step0(arrays, step0, P, N)
+  s0 = 0 if step0 is not None else 1   # the step of row 0
+  S = N + 1 - s0                       # rows
   J = int(arrays['gen_mask'].shape[1]) if 'gen_mask' in arrays else int(gen_len.max())
   prompt_len = arrays.get('prompt_len', np.zeros(P, np.int64)).astype(np.int64)
   gen_mask = np.arange(J)[None, :] < gen_len[:, None]
@@ -454,32 +545,34 @@ def build_experiment(d, rel, out_root, args):
     if spec.get('transform') == 'neg':
       a = -a
     a[~np.broadcast_to(gen_mask[:, None, :], a.shape)] = np.nan
+    a[np.isinf(a)] = np.nan  # a one-hot step 0: top-2 log-probability -inf, so log-gap +inf
     specs[k], disp[k] = spec, a
   metric_keys.sort(key=lambda k: (specs[k].get('order', 100), k))
 
-  # Problems (question, gold answer; for Sudoku the puzzle and solution tokens).
+  # Problems (question, gold answer; for a grid task the puzzle and solution tokens).
   problems = {r['problem']: r for r in read_jsonl(d / 'problems.jsonl')}
+  grid_task = GRID_TASKS.get(task)
   grids = None
-  if task == 'sudoku':
+  if grid_task:
     puz = [problems.get(i, {}).get('puzzle_tokens') for i in range(P)]
     sol = [problems.get(i, {}).get('solution_tokens') for i in range(P)]
     if all(x is not None and len(x) == J for x in puz + sol):
       puz, sol = np.array(puz, np.int64), np.array(sol, np.int64)
-      kind = np.where(puz == 0, 2, np.where((puz >= 1) & (puz <= 9), 1, 0))  # 2 blank, 1 clue, 0 separator
-      grids = {'puzzle': puz, 'solution': sol, 'kind': kind}
+      grids = {'puzzle': puz, 'solution': sol, 'kind': grid_task['kind'](puz)}
     else:
-      print(f'[dashboard] {rel}: Sudoku problems without puzzle/solution tokens; no grid view, '
-            'region "all" only')
+      print(f'[dashboard] {rel}: {TASKS.get(task, task)} problems without puzzle/solution tokens; '
+            'no grid view, region "all" only')
 
   # Token streams, one per decoder whose tokens were recorded; each defines its own
   # settling steps and regions (content = slots before the first EOS/[PAD] of its final
-  # decode). Without any stream, one 'none' stream with content = every slot. For Sudoku
-  # the regions come from the puzzle (same for every stream) and there is no tail.
+  # decode). Without any stream, one 'none' stream with content = every slot. For a grid task
+  # the regions come from the puzzle (and, for Maze's path cells, from the stream's final
+  # decode), and there is no tail.
   eos, pad = meta.get('eos_id'), meta.get('pad_id')
-  if task == 'sudoku':
-    eos = pad = None  # SudokuTokenizer's eos_token_id is the row separator
+  if grid_task:
+    eos = pad = None  # SudokuTokenizer's eos_token_id is the row separator; Maze has none
   region_names = TASK_REGIONS.get(task, TASK_REGIONS['gsm8k'])
-  if task == 'sudoku' and grids is None:
+  if grid_task and grids is None:
     region_names = ('all',)
   streams = {k: v['tokens'] for k, v in sorted(DECODERS.items(), key=lambda kv: kv[1]['order'])
              if v.get('tokens') in arrays and arrays[v['tokens']].shape == (P, S, J)}
@@ -492,15 +585,19 @@ def build_experiment(d, rel, out_root, args):
     else:
       content_len[k] = gen_len.copy()
     content = (np.arange(J)[None, :] < content_len[k][:, None]) & gen_mask
-    if task == 'sudoku':
+    if grid_task:
       regions[k] = {'all': gen_mask}
       if grids is not None:
-        regions[k].update(blank=(grids['kind'] == 2) & gen_mask, clue=(grids['kind'] == 1) & gen_mask)
+        regions[k].update(grid_task['regions'](grids['kind'], final, gen_mask))
     else:
       regions[k] = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
     regions[k] = {name: regions[k][name] for name in region_names}
     if key:
-      settle[k] = settle_steps(arrays[key])
+      settle[k] = (settle_steps(arrays[key]) + (s0 - 1)).astype(np.int16)  # step numbers
+  # Per stream, problem and slot: bit r set when the slot is in region region_names[r]. The
+  # page reads its region slots from these masks, whatever the task.
+  region_bits = {k: sum(r.astype(np.uint8) << b for b, r in enumerate(regs.values())).astype(np.uint8)
+                 for k, regs in regions.items()}
 
   # Answers, statuses.
   status_names, status_codes = [], {}
@@ -508,8 +605,8 @@ def build_experiment(d, rel, out_root, args):
   if decoders:
     status = {k: np.full((P, S), -1, np.int8) for k in decoders}
     answers = {k: [[None] * S for _ in range(P)] for k in decoders}
-    for r in read_jsonl(d / 'decodes.jsonl'):
-      k, i, s = r.get('decoder'), r.get('problem', -1), r.get('step', 0) - 1
+    for r in read_jsonl(d / 'decodes_step0.jsonl') + read_jsonl(d / 'decodes.jsonl'):
+      k, i, s = r.get('decoder'), r.get('problem', -1), r.get('step', -1) - s0
       if k not in status or not (0 <= i < P and 0 <= s < S):
         continue
       name = r.get('status') or 'unknown'
@@ -517,16 +614,18 @@ def build_experiment(d, rel, out_root, args):
         status_codes[name] = len(status_names)
         status_names.append(name)
       status[k][i, s] = status_codes[name]
-      if task != 'sudoku':  # a Sudoku answer is the whole grid: the page shows wrong cells instead
+      if not grid_task:  # a grid task's answer is the whole grid: the page shows counts instead
         answers[k][i][s] = answer_text(r.get('answer'))
     for k in decoders:
       dec_out[k] = {'correct': enc(arrays[f'correct_{k}'], 'i8'), 'status': enc(status[k], 'i8'),
-                    'answers': answers[k] if task != 'sudoku' else None}
-      for count in ('wrong_cells', 'violations'):  # Sudoku: (P, S) per decoder
+                    'answers': answers[k] if not grid_task else None}
+      for count in ('wrong_cells', 'violations'):  # grid tasks: (P, S) per decoder
         a = arrays.get(f'{count}_{k}')
         if a is not None and a.shape == (P, S):
           dec_out[k][count] = enc(a, 'i16')
-
+      a = arrays.get(f'exact_{k}')  # Maze: exact match with the labelled solution, besides `correct`
+      if a is not None and a.shape == (P, S):
+        dec_out[k]['exact'] = enc(a, 'i8')
 
   # Tokens and vocabulary.
   max_id = max([int(meta.get('vocab_size', 0))] + [int(arrays[k].max()) for k in token_keys])
@@ -540,8 +639,9 @@ def build_experiment(d, rel, out_root, args):
     specials[int(eos)] = '⟨eos⟩'
   if pad is not None:
     specials[int(pad)] = '⟨pad⟩'
-  if task == 'sudoku' or tok_name == 'sudoku':
-    vocab = Vocab(tok_name, specials, fixed=SUDOKU_VOCAB)
+  fixed_vocab = (grid_task or GRID_TASKS.get(tok_name) or {}).get('vocab')  # tokenizer 'sudoku', 'maze'
+  if fixed_vocab is not None:
+    vocab = Vocab(tok_name, specials, fixed=fixed_vocab)
   else:
     vocab = Vocab(tok_name, specials) if tok_name else None
 
@@ -551,6 +651,11 @@ def build_experiment(d, rel, out_root, args):
       if {'topk_id', 'topk_logp'} <= set(tk.files):
         topk_id = tk['topk_id'][..., :args.topk]
         topk_logp = tk['topk_logp'][..., :args.topk]
+    if step0 is not None and topk_id is not None and {'topk_id', 'topk_logp'} <= set(step0):
+      # Zero-weight tokens of a one-hot step 0 have id -1 and log-weight -inf: the page skips
+      # every candidate whose log-probability is not finite.
+      topk_id = np.concatenate([step0['topk_id'][:, None, :, :args.topk].astype(topk_id.dtype), topk_id], 1)
+      topk_logp = np.concatenate([step0['topk_logp'][:, None, :, :args.topk].astype(topk_logp.dtype), topk_logp], 1)
 
   exp_id = experiment_id(rel)
   tmp = out_root / f'{exp_id}.tmp'
@@ -578,10 +683,10 @@ def build_experiment(d, rel, out_root, args):
       'tokens': tokens,
     }
     payload['settle'] = {k: enc(v[i, :g], 'i16') for k, v in settle.items()}
+    payload['region_mask'] = {k: enc(v[i, :g], 'u8') for k, v in region_bits.items()}
     if grids is not None:
       payload['grid'] = {k: enc(v[i, :g], 'u8') for k, v in grids.items()}
-      payload['grid']['n_clues'] = int((grids['kind'][i] == 1).sum())
-      payload['grid']['sep_id'] = SUDOKU_SEP_ID
+      payload['grid'].update(grid_task['extra'](grids['kind'][i, :g], info), task=task)
     if topk_id is not None:
       payload['topk_id'] = enc(topk_id[i, :, :g], tok_dtype)
       payload['topk_logp'] = enc(topk_logp[i, :, :g], 'f32')
@@ -597,10 +702,6 @@ def build_experiment(d, rel, out_root, args):
     metric_out[k] = {'scale': specs[k]['scale'], 'edges': edges.tolist(),
                      'regions': {d: metric_summary(disp[k], r, specs[k], edges)
                                  for d, r in regions.items()}}
-  first_correct = {}
-  for k in decoders:
-    c = arrays[f'correct_{k}'].astype(bool)
-    first_correct[k] = np.where(c.any(1), c.argmax(1) + 1, 0)
   meta_out = {k: v for k, v in meta.items() if k not in (
     'files', 'conventions', 'hydra_overrides', 'accuracy_per_step_sample',
     'accuracy_per_step_argmax', 'gsm8k_test_indices', 'dataset_indices')}
@@ -608,14 +709,16 @@ def build_experiment(d, rel, out_root, args):
          'settle': bool(settle), 'topk': topk_id is not None,
          'sample': 'sample_id' in arrays, 'tokens_text': bool(vocab and vocab.ok),
          'problems_text': bool(problems), 'detail': True, 'grid': grids is not None,
-         'sudoku_counts': any('wrong_cells' in v for v in dec_out.values())}
+         'grid_counts': any('wrong_cells' in v for v in dec_out.values()),
+         'exact': any('exact' in v for v in dec_out.values()), 'step0': step0 is not None}
   task_info = dict(TASK_INFO.get(task, {}))
   if meta.get('scoring') and task not in TASK_INFO:
     task_info['scoring'] = meta['scoring']
   summary = {
     'id': exp_id, 'path': str(rel), 'task': task, 'task_info': task_info, 'meta': meta_out,
     'regions': list(region_names),
-    'dims': {'P': P, 'S': S, 'J': J, 'topk': None if topk_id is None else int(topk_id.shape[-1])},
+    'dims': {'P': P, 'S': S, 'J': J, 's0': s0, 'N': N,
+             'topk': None if topk_id is None else int(topk_id.shape[-1])},
     't': arrays['t'].tolist() if 't' in arrays else None,
     'paper_accuracy': paper_accuracy(meta),
     'problems': {
@@ -627,15 +730,16 @@ def build_experiment(d, rel, out_root, args):
     'decoders': dec_out, 'status_names': status_names,
     'metrics': metric_out,
     'streams': {k: TOKEN_NAMES.get(key, key) for k, key in streams.items()},
-    'tokens': {k: token_summary(arrays[streams[k]], settle[k], regions[k]) for k in settle},
+    'tokens': {k: token_summary(arrays[streams[k]], settle[k], regions[k], s0) for k in settle},
     'has': has,
-    'arrays': {k: list(a.shape) for k, a in sorted(arrays.items()) if k != 'log_gap'},
+    'arrays': shapes,
   }
   sizes += js_file(tmp / 'summary.js', 'addSummary', exp_id, clean(summary))
 
   ckpt = checkpoint_key(meta)
   setting_parts = str(meta.get('setting', '')).split('/')
-  task_label = TASKS.get(task, task) + (f" ({meta['difficulty']})" if meta.get('difficulty') else '')
+  task_label = TASKS.get(task, task) + (f" ({meta['difficulty']})" if meta.get('difficulty') else
+                                        f" ({meta['grid_size']}×{meta['grid_size']})" if meta.get('grid_size') else '')
   known = registry.find(meta)
   if known is not None:                           # the model's name in models.toml
     model = known.name
@@ -649,7 +753,7 @@ def build_experiment(d, rel, out_root, args):
     'model_description': known.description if known is not None else None,
     'checkpoint_step': Path(ckpt).stem if ckpt else None,
     'checkpoint_dir': Path(ckpt).parent.name if ckpt else None,
-    'steps': S, 'temperature': meta.get('temperature'), 'num_problems': P, 'slots': J,
+    'steps': N, 'first_step': s0, 'temperature': meta.get('temperature'), 'num_problems': P, 'slots': J,
     'seed': meta.get('seed'), 'batch_size': meta.get('batch_size'),
     'state_update': meta.get('state_update', 'law'),  # recordings before 2026-11-16 18:50: law
     'init': meta.get('init', 'tokens'),  # recordings before 2026-11-16 21:30: tokens
