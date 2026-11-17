@@ -419,6 +419,20 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py 
 xdg-open experiments_pablo/dashboard/index.html                                     # or open the file in any browser
 ```
 
+**Dashboard only, without the inference environment.** On another machine, Python 3.12
+with NumPy is enough to build the plots: `python3 experiments_pablo/scripts/build_dashboard.py`.
+No torch, CUDA, checkpoint or initialized lab submodule is needed. On macOS, use
+`open experiments_pablo/dashboard/index.html`, or serve it with
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory experiments_pablo/dashboard`
+and visit `http://127.0.0.1:8000/`. Token text additionally needs `transformers` and the
+cached `HuggingFaceTB/SmolLM-135M` tokenizer; without them, tokens appear as IDs.
+After caching the tokenizer, rebuild with `--force` (the build stamp does not track
+tokenizer availability). Exact commands and the local audit are in [AUDIT_2026-11-16.md](AUDIT_2026-11-16.md).
+
+To stop the server, press `Ctrl+C` in the terminal running it. Close the browser tab
+as well to release the dashboard page's memory. When opening the page directly from
+disk, closing the tab is enough; no server is running.
+
 - **Rebuild after every recording.** The build takes about 8 s per 16-problem run (9 s for 16 mazes at 256 steps; about 3 min for all 15 experiments of 2026-11-17) and skips recordings whose files have not changed (the stamp is in `data/<id>/entry.json`). It also deletes the data of recordings that no longer exist. Options: `--only <text>` (only paths containing it), `--force`, `--topk K` (top tokens kept per step and slot, default 8), `--raw-dir`, `--out-dir`.
 - **`dashboard/data/` is generated and not committed.** It is about 4 MB per 16-problem run at 32 steps (about 250 KB per problem at top-8, linear in problems × steps × slots); 60 MB for 16 mazes at 256 steps, 899 MB for the 15 experiments of 2026-11-17. The page files (`index.html`, `app.js`, `charts.js`, `style.css`) are committed.
 - **Why scripts instead of JSON:** browsers refuse `fetch()` on `file://` URLs but do load `<script src>`. So every data file is a script that hands one object to the page. Numeric arrays inside it are zlib-compressed little-endian typed arrays in base64, which the page inflates with `DecompressionStream`.

@@ -71,6 +71,18 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py 
 xdg-open experiments_pablo/dashboard/index.html                                     # no server needed
 ```
 
+For the dashboard alone, Python 3.12 with NumPy is enough; the inference environment
+and checkpoints are not needed. To serve it locally (including on macOS):
+
+```bash
+python3 experiments_pablo/scripts/build_dashboard.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory experiments_pablo/dashboard
+```
+
+Open `http://127.0.0.1:8000/`. To stop, press `Ctrl+C` in that terminal and close the
+browser tab to release the page's memory. With the direct-file option, just close
+the tab. Token text also needs the cached tokenizer (AGENT_DOCUMENTATION.md §5.3).
+
 Rebuild after every new recording. Recordings that have not changed are skipped. Pick the run in the experiment selector at the top of the page. A GSM8K run shows the program as text at each step; a Sudoku or Maze run shows the grid. Steps start at 0, the random start.
 
 A recording made before 2026-11-17 has no step 0. To add it, `experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --all` reruns each such recording, checks that the rerun gives the same results, and adds the step-0 files (it takes as long as the recordings did, on the GPU).
