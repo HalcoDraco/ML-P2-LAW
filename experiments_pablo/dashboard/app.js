@@ -191,6 +191,14 @@
   const dataRegion = () => (state.region === 'seq' ? 'all' : state.region);
   const wholeSeq = Pd => state.region === 'seq' && !!(Pd && Pd.prompt);
   const AGG = {mean: 'Mean', max: 'Maximum', min: 'Minimum'};
+  // Stopping rules (dashboard/stopping.js holds the math). The schedules of the threshold, the
+  // state keys that define a rule (a change resets the chosen threshold), and the relaxations b
+  // that the "relaxing threshold" plot scans, as scripts/stopping_rules.py B_GRID plus 0.
+  const STOP_SCHED = {const: 'constant', lin: 'relaxing linearly in $s$', log: 'relaxing linearly in $\\log s$'};
+  const STOP_RULE_KEYS = ['exp', 'decoder', 'region', 'stopSig', 'stopAgg', 'stopSched', 'stopB'];
+  const STOP_B = [-2, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16];
+  // The signals a rule can watch: every metric with a settled direction, and the token changes.
+  const stopSignalsOf = e => (e ? e.metrics.filter(m => mspec(m).settled) : []).concat(e && e.streams && e.streams.length ? ['change'] : []);
   // Lower-case a label inside a sentence, but keep acronyms ("JS divergence").
   const lc = s => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
   const STATES = {
@@ -298,10 +306,16 @@
   const state = {
     exp: null, problem: 0, slot: null, step: null, region: 'content', agg: 'mean', decoder: 'sample',
     colorBy: 'settle', sort: 'index', xmode: 'step', compare: {},
+    // Stopping rules (§5, "stopping rules"): the signal (a metric with a settled direction, or
+    // 'change'), its reduction over slots, the threshold schedule and its relaxation b, the chosen
+    // threshold at pass 1 (null: the one that keeps the accuracy at the fewest NFE) and the step axis.
+    stopSig: 'entropy', stopAgg: 'worst', stopSched: 'const', stopB: 2, stopTau: null, stopX: 'log',
   };
   const HASH = {exp: 'exp', p: 'problem', slot: 'slot', step: 'step', region: 'region', agg: 'agg', dec: 'decoder',
-    color: 'colorBy', sort: 'sort', x: 'xmode', cmp: 'compare'};
+    color: 'colorBy', sort: 'sort', x: 'xmode', cmp: 'compare',
+    ssig: 'stopSig', sagg: 'stopAgg', ssch: 'stopSched', sb: 'stopB', stau: 'stopTau', sx: 'stopX'};
   const NUMERIC = new Set(['problem', 'slot', 'step']);
+  const FLOAT = new Set(['stopB', 'stopTau']);
   function readHash() {
     const q = new URLSearchParams(location.hash.replace(/^#/, ''));
     const out = {};
@@ -309,6 +323,7 @@
       if (!q.has(k)) continue;
       const v = q.get(k);
       if (NUMERIC.has(key)) { const n = parseInt(v, 10); out[key] = Number.isFinite(n) ? n : null; }
+      else if (FLOAT.has(key)) { const n = parseFloat(v); out[key] = Number.isFinite(n) ? n : null; }
       else if (key === 'compare') {
         const o = {};
         for (const part of v.split(',')) { const m = /^(.+):(\d)$/.exec(part); if (m) o[m[1]] = +m[2]; }
@@ -340,6 +355,13 @@
     if (!e.decoders.includes(state.decoder)) state.decoder = e.decoders[0] || 'sample';
     if (!regionsOfExp(e).includes(state.region)) state.region = regionsOfExp(e)[0];
     if (!AGG[state.agg]) state.agg = 'mean';
+    const sigs = stopSignalsOf(e);
+    if (!sigs.includes(state.stopSig)) state.stopSig = sigs.includes('entropy') ? 'entropy' : (sigs[0] || 'entropy');
+    if (!['worst', 'mean'].includes(state.stopAgg)) state.stopAgg = 'worst';
+    if (!STOP_SCHED[state.stopSched]) state.stopSched = 'const';
+    if (!(Number.isFinite(state.stopB) && Math.abs(state.stopB) <= 64)) state.stopB = 2;
+    if (state.stopTau != null && !(Number.isFinite(state.stopTau) && state.stopTau >= 0)) state.stopTau = null;
+    if (!['linear', 'log'].includes(state.stopX)) state.stopX = 'log';
     if (state.colorBy !== 'settle' && !e.metrics.includes(state.colorBy)) state.colorBy = 'settle';
     if (!['index', 'first', 'final'].includes(state.sort)) state.sort = 'index';
     if (!['step', 'progress'].includes(state.xmode)) state.xmode = 'step';
@@ -352,6 +374,8 @@
     const before = {};
     for (const k of Object.keys(state)) before[k] = JSON.stringify(state[k]);
     Object.assign(state, patch);
+    // A chosen threshold belongs to one rule: a new rule starts from its no-loss threshold.
+    if (!('stopTau' in patch) && STOP_RULE_KEYS.some(k => JSON.stringify(state[k]) !== before[k])) state.stopTau = null;
     if (JSON.stringify(state.exp) !== before.exp) {
       if (!('slot' in patch)) state.slot = null;
       if (!('step' in patch)) state.step = null;
@@ -440,6 +464,8 @@
       desc: 'For each metric, how its values over every problem and slot of the chosen region are spread at each step.'},
     {id: 'traj', title: 'Per-problem trajectories',
       desc: 'For each metric, one line per problem: its mean (or maximum, minimum: see the bar above) over the problem\'s slots at each step, split by whether the final decode is correct.'},
+    {id: 'stop', title: 'Stopping rules: a threshold on one signal',
+      desc: String.raw`When can sampling stop? Simulated on this recording, with nothing re-run: stopping does not change the trajectory before the stop. A rule watches one signal per problem, $x_i(s)$: a metric reduced over the problem's slots of the region chosen in the bar (its worst slot, or the mean), or the share of those slots whose decoded token changed since $s-1$. It stops problem $i$ after the first pass $s \ge 1$ at which $x_i(s) \le \tau(s)$, for a metric whose low values mean a settled slot (entropy, JS, TV, top-1 surprisal, token changes), or $x_i(s) \ge \tau(s)$ for a high one (log-gap, margin, top-2 surprisal). A problem whose signal never crosses runs all $N$ passes. Its answer is the decode of $p_s$ at the stop, scored as recorded (decoder in the bar), and it costs $s$ NFE. The threshold is constant, or relaxes by $b$ decades from pass 1 to pass $N$: $\tau(s) = \tau(1)\cdot 10^{\pm b\,\varphi(s)}$ with $\varphi(s) = \frac{s-1}{N-1}$ or $\frac{\ln s}{\ln N}$ ($+$ for a low metric, $-$ for a high one, so $b > 0$ always makes stopping easier as sampling goes on). Thresholds are set per experiment and scored on the same problems they are chosen on (in-sample); scripts/stopping_rules.py cross-validates them. The regions that the bar takes from the final decode (GSM8K's program and tail, Maze's path cells) are taken here from the decode at pass $s$, so a rule only uses what is known at that pass.`},
     {id: 'problem', title: 'Problem explorer',
       desc: 'One problem in full: pick it in the bar above or click a problem in any plot. Its answer at each step, the decoded text (for Sudoku and Maze, the grid), and every metric per slot and step. Click a slot or token to inspect it.'},
     {id: 'compare', title: 'Compare experiments',
@@ -449,6 +475,8 @@
   const needTop1 = c => (tokSum(c.S) ? null : 'it has no decoded tokens (sample_id, top1_id)');
   const needMetric = m => c => (c.S.metrics[m] ? null : `it has no ${lc(mspec(m).label)} data (${m})`);
   const needTokens = c => (tokSum(c.S) ? null : 'it has no decoded tokens (sample_id, top1_id)');
+  const needStop = c => (!c.S.decoderKeys.length ? 'it has no per-step correctness (no correct_* arrays)'
+    : !stopSignalsOf(entry(c.S.id)).length ? 'it has no signal with a settled direction' : null);
   const needCounts = c => (c.S.decoderKeys.some(k => c.S.dec[k].wrong_cells) ? null : 'it has no per-step wrong-cell counts (only Sudoku and Maze recordings have them)');
 
   function buildCatalog() {
@@ -471,6 +499,13 @@
       add({id: 'traj:' + m, metric: m, group: 'traj', title: `${mspec(m).label}: one line per problem`, menu: mspec(m).label, default: mdef(m),
         size: 'full', deps: ['exp', 'region', 'agg', 'decoder', 'problem'], needs: needMetric(m), render: renderTraj});
     }
+    const SD = ['exp', 'decoder', 'region', 'stopSig', 'stopAgg', 'stopSched', 'stopB', 'stopTau'];
+    add({id: 'stop_kpis', group: 'stop', title: 'The chosen rule against the references', menu: 'Headline numbers', size: 'full', deps: SD, needs: needStop, render: renderStopKpis});
+    add({id: 'stop_sweep', group: 'stop', title: 'Accuracy and NFE against the threshold', size: 'full', deps: SD, needs: needStop, render: renderStopSweep});
+    add({id: 'stop_trade', group: 'stop', title: 'Accuracy against mean NFE, for every signal', menu: 'Accuracy against NFE', deps: SD, needs: needStop, render: renderStopTrade});
+    add({id: 'stop_time', group: 'stop', title: 'Does a relaxing threshold help? NFE at no loss against $b$', menu: 'Relaxing threshold: NFE against b', deps: SD, needs: needStop, render: renderStopTime});
+    add({id: 'stop_traj', group: 'stop', title: 'The signal per problem, with the threshold and the stops', menu: 'Signal per problem with the stops', size: 'full',
+      deps: [...SD, 'problem', 'stopX'], needs: needStop, render: renderStopTraj});
     add({id: 'pcard', group: 'problem', title: 'Problem', size: 'full', deps: ['exp', 'problem', 'decoder', 'region'], detail: true, render: renderPcard});
     add({id: 'answers', group: 'problem', title: 'Answer at each step', size: 'full', deps: ['exp', 'problem'], markDeps: ['step'], needs: needCorrect, render: renderAnswers});
     add({id: 'text', group: 'problem', title: 'Decoded text at step $s$', menu: 'Decoded text (Sudoku, Maze: grid)', size: 'full', deps: ['exp', 'problem', 'decoder', 'region', 'colorBy'],
@@ -708,6 +743,7 @@
       const grid = h('div', {class: 'grid'});
       const section = h('section', {class: 'group', id: 'group-' + g.id}, h('h2', null, g.title), rich(h('p', {class: 'group-desc'}), g.desc));
       if (g.id === 'compare') { els.compareBox = h('div', {class: 'group-controls'}); section.append(els.compareBox); }
+      if (g.id === 'stop') { els.stopBox = h('div', {class: 'group-controls'}); section.append(els.stopBox); }
       section.append(grid);
       groupsRoot.append(section);
       els.groups[g.id] = section;
@@ -779,6 +815,7 @@
     for (const tr of els.expRows) tr.classList.toggle('selected', tr.dataset.id === state.exp);
     if (all || changed.has('exp')) fillExpDetails();
     if (all || changed.has('compare')) buildCompareControls();
+    if (all || ['exp', 'decoder', 'region', ...STOP_RULE_KEYS, 'stopTau'].some(k => changed.has(k))) buildStopControls();
   }
   async function labelProblems() {
     const id = state.exp;
@@ -1158,6 +1195,371 @@
     });
     card.setTable(() => ({name: `${m}_${state.agg}_${dataRegion()}_per_problem`, columns: ['problem', 'final correct', ...xs.map(s => 's' + s)],
       rows: lines.map(l => [l.key, d ? d.correct[l.key * N + N - 1] : null, ...l.ys])}));
+  }
+
+  // ---------------------------------------------------------------- stopping rules
+  // A rule = signal, reduction over slots, schedule and relaxation b (stopping.js has the math).
+  // Its sweep over every threshold is cached per experiment, decoder and region. Throughout,
+  // pass index k = 0..N-1 is pass s = k + 1, and θ = ±log10 τ(1) is the threshold in log space.
+  const L = window.LawStop;
+  const stopCache = new Map(), stopRefCache = new Map();
+  const stopSettled = k => (k === 'change' ? 'low' : mspec(k).settled);
+  const stopLogAxis = k => k === 'change' || mspec(k).scale === 'log';
+  const stopName = k => (k === 'change' ? 'Token changes' : mspec(k).label);
+  // Color follows the schedule in every plot of the group.
+  const schedColor = (T, sched) => ({const: T.series[0], lin: T.series[1], log: T.series[4]}[sched]);
+  const schedPlain = (sched, b) => (sched === 'const' ? 'constant threshold' : `threshold relaxing by ${fmt(b)} decades in ${sched === 'lin' ? 's' : 'log s'}`);
+  // The worst slot is the max of a metric whose low values mean settled, the min of a high one.
+  function stopHow(k, agg) {
+    if (k === 'change') return 'share';
+    return agg === 'mean' ? 'mean' : stopSettled(k) === 'low' ? 'max' : 'min';
+  }
+  // The signal (P x rows), from the region at each pass where the region depends on the decode.
+  function stopSignal(S, k, agg) {
+    const dk = streamKey(S), reg = dataRegion(), how = stopHow(k, agg);
+    const sig = S.stop && S.stop.signals && S.stop.signals[dk] ? S.stop.signals[dk][reg] || null : null;
+    if (k === 'change') return {x: sig ? sig.pp_change : tokSum(S)[reg].pp_change, perPass: !!sig};
+    return {x: sig ? sig.metrics[k]['pp_' + how] : regionsOf(S, k)[reg]['pp_' + how], perPass: !!sig};
+  }
+  function stopRun(S, k = state.stopSig, agg = state.stopAgg, sched = state.stopSched, b = state.stopB) {
+    if (sched === 'const') b = 0;
+    const key = [S.id, state.decoder, dataRegion(), k, stopHow(k, agg), sched, b].join('|');
+    if (stopCache.has(key)) return stopCache.get(key);
+    const {x, perPass} = stopSignal(S, k, agg), N = S.last;
+    const q = L.score(x, S.P, S.N, S.s0, N, stopSettled(k), sched, b);
+    const sw = L.sweep(q, S.dec[state.decoder].correct, S.P, S.N, S.s0, N);
+    const r = {k, agg, sched, b, x, q, sw, j0: L.noLoss(sw), settled: stopSettled(k), perPass, N, phi: L.phi(sched, N)};
+    if (stopCache.size > 600) stopCache.clear();
+    stopCache.set(key, r);
+    return r;
+  }
+  function stopRefs(S) {
+    const key = S.id + '|' + state.decoder;
+    if (!stopRefCache.has(key)) {
+      const d = S.dec[state.decoder], a = [d.correct, S.P, S.N, S.s0, S.last];
+      stopRefCache.set(key, {oracle: L.oracle(...a), fixed: L.fixedBudget(...a), verifier: d.violations ? L.verifier(d.violations, ...a) : null});
+    }
+    return stopRefCache.get(key);
+  }
+  const dirOf = r => (r.settled === 'high' ? -1 : 1);
+  const tauOf = (r, theta) => (theta == null ? null : 10 ** (dirOf(r) * theta));   // τ(1); θ = -∞ is τ(1) = 0
+  const thetaOf = (r, tau) => dirOf(r) * Math.log10(tau);
+  const tauAt = (r, theta, k) => 10 ** (dirOf(r) * (theta + r.b * r.phi[k]));   // τ(s) at pass index k
+  // The chosen threshold: state.stopTau, or the one that keeps the accuracy at the fewest NFE.
+  function stopChosen(r) {
+    const theta = state.stopTau == null ? r.sw.theta[r.j0] : thetaOf(r, state.stopTau);
+    return {theta, j: L.indexAt(r.sw, theta), auto: state.stopTau == null};
+  }
+  // A margin threshold sits just below 1 at low T (the margin saturates): show it as 1 − ε.
+  const fmtTau = t => (t == null ? 'none' : t === 0 ? '0' : t > 0.999 && t < 1 ? `1 − ${fmt(1 - t)}` : fmt(t));
+  const stopOp = r => (r.settled === 'high' ? '\\ge' : '\\le');
+  // The rule in symbols and in words.
+  function stopSigTex(r) {  // the signal x_i(s)
+    if (r.k === 'change') return String.raw`\tfrac{1}{n}\,\#\{\ell : y^\ell_s \ne y^\ell_{s-1}\}`;
+    const red = {max: '\\max_\\ell', min: '\\min_\\ell', mean: '\\operatorname{mean}_\\ell'}[stopHow(r.k, r.agg)];
+    return `${red}\\, ${mspec(r.k).tex}`;
+  }
+  const stopTex = r => `${stopSigTex(r)} ${stopOp(r)} \\tau(s)`;
+  function stopWords(S, r) {
+    if (r.k === 'change') return `the share of its ${plainRegion()} whose ${dplain(streamKey(S))} token changed since $s-1$ is at most $\\tau(s)$`;
+    const how = stopHow(r.k, r.agg), what = lc(mspec(r.k).label);
+    const lead = how === 'mean' ? `the mean ${what} over its ${plainRegion()}` : `the ${how === 'max' ? 'largest' : 'smallest'} ${what} of its ${plainRegion()}`;
+    return `${lead} is ${r.settled === 'high' ? 'at least' : 'at most'} $\\tau(s)$`;
+  }
+  function stopSched(r) {
+    if (r.sched === 'const') return 'a constant threshold $\\tau(s) = \\tau(1)$';
+    return `a threshold that relaxes by $b = ${fmt(r.b)}$ decades from pass 1 to pass $N$, $\\tau(s) = \\tau(1)\\cdot 10^{${r.settled === 'high' ? '-' : ''}b\\,\\varphi(s)}$ with $\\varphi(s) = ${r.sched === 'lin' ? '\\frac{s-1}{N-1}' : '\\frac{\\ln s}{\\ln N}'}$`;
+  }
+  const passNote = (S, r) => (r.perPass ? ` The ${plainRegion()} are taken from the ${dsym(streamKey(S))} decode at pass $s$, not from the final decode, so the rule uses only what is known at pass $s$.` : '');
+  const nOf = (S, v) => `${Math.round(v * S.P)}/${S.P}`;
+
+  function buildStopControls() {
+    const box = els.stopBox, e = entry();
+    if (!box || !e) return;
+    const sigs = stopSignalsOf(e);
+    const sel = h('select', {'aria-label': 'Signal'}, sigs.map(k => h('option', {value: k},
+      k === 'change' ? 'Token changes since s−1 (low = settled)' : `${mspec(k).label} (${mspec(k).settled} = settled)`)));
+    sel.value = state.stopSig;
+    sel.addEventListener('change', () => set({stopSig: sel.value}));
+    const agg = seg([['worst', 'worst slot'], ['mean', 'mean over slots']], state.stopAgg, v => set({stopAgg: v}), 'Reduction over slots');
+    if (state.stopSig === 'change') for (const b of agg.querySelectorAll('button')) b.disabled = true;
+    const sch = seg(Object.entries(STOP_SCHED), state.stopSched, v => set({stopSched: v}), 'Threshold schedule');
+    const bIn = h('input', {type: 'number', step: '0.5', min: '-64', max: '64', value: String(state.stopB), 'aria-label': 'Relaxation b in decades', style: {width: '5em'}});
+    bIn.disabled = state.stopSched === 'const';
+    bIn.addEventListener('change', () => { const v = parseFloat(bIn.value); if (Number.isFinite(v)) set({stopB: v}); });
+    box.replaceChildren(
+      h('label', {class: 'ctl', title: 'The per-problem signal the rule watches'}, 'Signal', sel),
+      h('span', {class: 'ctl', title: 'Worst slot: the largest value of a metric whose low values mean settled (the smallest of a high one), i.e. every slot must be settled. Token changes are always the share of slots.'}, 'Over slots', agg),
+      h('span', {class: 'ctl'}, 'Threshold', sch),
+      h('label', {class: 'ctl', title: 'How many decades the threshold relaxes between pass 1 and pass N (b > 0: easier to satisfy as sampling goes on)'},
+        rich(h('span'), 'Relaxation $b$'), bIn, h('span', {class: 'ctl-label'}, 'decades, pass 1 → N')));
+    if (state.stopTau != null) {
+      const reset = h('button', {class: 'btn', type: 'button'}, 'Back to the no-loss threshold');
+      reset.addEventListener('click', () => set({stopTau: null}));
+      box.append(h('span', {class: 'ctl'}, rich(h('span'), `Chosen $\\tau(1) = ${fmtTau(state.stopTau)}$`), reset));
+    }
+  }
+
+  function renderStopKpis(card, {S}) {
+    const r = stopRun(S), c = stopChosen(r), sw = r.sw, N = r.N, ref = stopRefs(S), j = c.j, j0 = r.j0;
+    card.sub(`Stop problem $i$ after the first pass $s \\ge 1$ at which ${stopWords(S, r)}: $${stopTex(r)}$, with ${stopSched(r)}. Its answer is the ${dsym(state.decoder)} decode at that pass.${passNote(S, r)}`);
+    const tiles = h('div', {class: 'tiles'});
+    const add = (label, value, sub) => tiles.append(h('div', {class: 'tile'}, rich(h('div', {class: 'tile-label'}), label),
+      h('div', {class: 'tile-value'}, value), rich(h('div', {class: 'tile-sub'}), sub)));
+    const save = n => `${pct(n / N, 0)} of $N$, ${fmt(N / n, 2)}× fewer`;
+    add('Full run', pct(sw.accFull), `${nOf(S, sw.accFull)} correct after all $N = ${N}$ passes`);
+    const split = k => `${fmt(sw.nfeC[k], 3)} NFE on the problems whose full run ends correct, ${fmt(sw.nfeW[k], 3)} on the others`;
+    if (c.auto) {
+      add('This rule, no-loss threshold', j0 ? `${fmt(sw.nfe[j0], 3)} NFE` : 'none',
+        j0 ? `the fewest mean NFE with the full run's accuracy (${pct(sw.acc[j0])}): ${save(sw.nfe[j0])}, at $\\tau(1) = ${fmtTau(tauOf(r, sw.theta[j0]))}$; ${split(j0)}` +
+          (sw.gained[j0] ? ` · ${sw.gained[j0]} gained, ${sw.lost[j0]} lost` : '')
+          : 'no threshold keeps the accuracy with fewer NFE than the full run');
+    } else {
+      add('This rule, chosen threshold', `${fmt(sw.nfe[j], 3)} NFE`,
+        `accuracy ${pct(sw.acc[j])} (${nOf(S, sw.acc[j])}) · ${save(sw.nfe[j])} · $\\tau(1) = ${fmtTau(tauOf(r, c.theta))}$` +
+        (sw.lost[j] || sw.gained[j] ? ` · ${sw.lost[j]} lost, ${sw.gained[j]} gained` : '') + `; ${split(j)}`);
+      add('No-loss threshold', j0 ? `${fmt(sw.nfe[j0], 3)} NFE` : 'none',
+        j0 ? `the fewest mean NFE with the full run's accuracy: $\\tau(1) = ${fmtTau(tauOf(r, sw.theta[j0]))}$; ${split(j0)}`
+          : 'no threshold keeps the accuracy with fewer NFE than the full run');
+    }
+    add('Oracle', `${fmt(ref.oracle.nfe, 3)} NFE`, "the fewest mean NFE with which any choice of per-problem stops keeps the full run's accuracy: a lower bound for every rule");
+    add('Fixed budget', `${ref.fixed.s} NFE`, `every problem stops after the same pass: the first one whose accuracy reaches the full run's`);
+    if (ref.verifier) add('0 violations', `${fmt(ref.verifier.nfe, 3)} NFE`, `stop at the first decode with no violation, checkable without the solution: accuracy ${pct(ref.verifier.acc)}`);
+    card.body.append(tiles);
+    card.note('In-sample: the no-loss threshold is chosen on the same problems it is scored on. scripts/stopping_rules.py cross-validates it (chosen on the other problems, scored on the held-out ones).');
+  }
+
+  // Positions of thresholds τ(1) on the x axis of the sweep: log10 τ for a log-scale signal, with
+  // τ = 0 one decade below the smallest positive one; τ itself for a linear signal.
+  // A relaxing threshold spreads τ(1) over decades, so its axis is a log one for every signal.
+  function tauAxis(r, taus) {
+    const log = stopLogAxis(r.k) || r.sched !== 'const', fin = taus.filter(t => t != null && Number.isFinite(t));
+    if (log) {
+      const pos = fin.filter(t => t > 0);
+      const lo = pos.length ? Math.floor(Math.log10(minOf(pos)) - 0.2) : -1, hi = pos.length ? Math.ceil(Math.log10(maxOf(pos)) + 0.2) : 0;
+      const zero = fin.some(t => t === 0), x0 = lo - 1;
+      const n = hi - lo, ev = Math.max(1, Math.ceil(n / 8)), ticks = [];
+      for (let k = lo; k <= hi; k += ev) ticks.push({v: k, label: C.logLabel(k)});
+      if (zero) ticks.unshift({v: x0, label: '0'});
+      return {log, zero, x0, lo: zero ? x0 : lo, hi, ticks, of: t => (t === 0 ? (zero ? x0 : NaN) : Math.log10(t)),
+        inv: x => (zero && x < lo - 0.5 ? 0 : 10 ** x)};
+    }
+    let lo = Math.min(0, minOf(fin)), hi = maxOf(fin);
+    if (!(hi > lo)) hi = lo + 1;
+    hi += (hi - lo) * 0.03;
+    return {log, zero: false, lo, hi, ticks: C.niceTicks(lo, hi, 6).map(v => ({v, label: fmt(v)})), of: t => t, inv: x => Math.max(0, x)};
+  }
+
+  function renderStopSweep(card, {S}) {
+    const T = C.theme(), r = stopRun(S), c = stopChosen(r), sw = r.sw, N = r.N, J = sw.theta.length;
+    const col = schedColor(T, r.sched);
+    card.sub(`Each threshold $\\tau(1)$ gives every problem its stop. Top: the share of the ${S.P} problems whose ${dsym(state.decoder)} decode is correct at its stop. Bottom: the mean NFE (passes) spent, over all problems and over those whose full run ends correct or not. ` +
+      `Rule: $${stopTex(r)}$, ${schedPlain(r.sched, r.b)}. ${r.settled === 'high' ? 'Lower' : 'Higher'} thresholds stop sooner. Click a threshold to choose it.`);
+    if (J < 2) { card.body.append(h('p', {class: 'skip'}, 'The signal is never defined at a pass: no threshold stops any problem.')); return; }
+    const taus = [];
+    for (let j = 1; j < J; j++) taus.push(tauOf(r, sw.theta[j]));
+    const ax = tauAxis(r, taus);
+    // A grid of thresholds over the axis, plus τ = 0 on its own (a gap separates it).
+    const G = 480, gx = [], gj = [];
+    if (ax.zero) { gx.push(ax.x0, NaN); gj.push(L.indexAt(sw, thetaOf(r, 0)), -1); }
+    const g0 = ax.zero ? ax.x0 + 1 : ax.lo;
+    for (let g = 0; g < G; g++) {
+      const xv = g0 + (ax.hi - g0) * g / (G - 1), t = ax.log ? 10 ** xv : Math.max(0, xv);
+      gx.push(xv);
+      gj.push(L.indexAt(sw, thetaOf(r, t)));
+    }
+    const at = (a, j) => (j < 0 ? NaN : a[j]);
+    const accY = gj.map(j => at(sw.acc, j)), nfeY = gj.map(j => at(sw.nfe, j));
+    const nfeC = gj.map(j => at(sw.nfeC, j)), nfeW = gj.map(j => at(sw.nfeW, j));
+    const xMeta = {title: `Threshold at pass 1, $\\tau(1)$${r.k === 'change' ? ' (share of slots)' : munit(r.k)}`, min: ax.lo, max: ax.hi, ticks: ax.ticks};
+    const tChosen = tauOf(r, c.theta), xChosen = c.theta == null ? null : ax.of(tChosen);
+    const xNoLoss = r.j0 ? ax.of(tauOf(r, sw.theta[r.j0])) : null;
+    const vl = xChosen != null && Number.isFinite(xChosen) ? [{x: xChosen, label: `${c.auto ? 'no-loss' : 'chosen'} τ(1) = ${fmtTau(tChosen)}`}] : [];
+    const tip = i => {
+      const j = gj[i];
+      if (j < 0) return {title: '–', rows: []};
+      const t = ax.zero && i === 0 ? 0 : ax.inv(gx[i]);
+      return {title: `τ(1) = ${fmtTau(t)}${r.sched !== 'const' ? ` · τ(N) = ${fmtTau(t === 0 ? 0 : tauAt(r, thetaOf(r, t), N - 1))}` : ''}`, rows: [
+        {value: `${pct(sw.acc[j])} (${nOf(S, sw.acc[j])})`, label: 'correct at their stop', color: col},
+        {value: fmt(sw.nfe[j], 3), label: `mean NFE (${pct(sw.nfe[j] / N, 0)} of N = ${N})`, color: col},
+        {value: fmt(sw.nfeC[j], 3), label: 'mean NFE, problems that end correct', color: T.good},
+        {value: fmt(sw.nfeW[j], 3), label: 'mean NFE, problems that end wrong', color: T.critical},
+        {value: `${sw.lost[j]} lost, ${sw.gained[j]} gained`, label: 'against the full run'},
+      ]};
+    };
+    const pick = xv => set({stopTau: ax.zero && xv < ax.x0 + 0.5 ? 0 : ax.inv(xv)});
+    const m = {l: 56};
+    C.lineChart(card.body, {
+      legend: [{label: `accuracy at the stop, ${schedPlain(r.sched, r.b)}`, color: col, kind: 'line'},
+        {label: `full run (${pct(sw.accFull)})`, color: T.ink2, kind: 'thin'},
+        {label: 'no-loss threshold: the fewest NFE with the full run\'s accuracy', color: T.ink1, kind: 'dot'}],
+      xs: gx, height: 190, margin: m, x: xMeta, y: {min: 0, max: 1.12, percent: true, title: 'Correct at the stop'},
+      series: [{key: 'acc', name: 'accuracy', color: col, ys: accY, width: 2}],
+      hlines: [{y: sw.accFull, label: `full run ${pct(sw.accFull)}`}], vlines: vl,
+      markers: xNoLoss != null && Number.isFinite(xNoLoss) ? [{x: xNoLoss, y: sw.acc[r.j0], color: T.ink1, r: 4.5}] : [],
+      tip, onClickX: pick,
+    });
+    const ref = stopRefs(S);
+    C.lineChart(card.body, {
+      legend: [{label: 'all problems', color: col, kind: 'line'}, {label: 'problems whose full run ends correct', color: T.good, kind: 'thin'},
+        {label: 'problems whose full run ends wrong', color: T.critical, kind: 'thin'}],
+      xs: gx, height: 190, margin: m, x: xMeta, y: {type: 'log', min: 1, max: N, title: 'Mean NFE'},
+      series: [{key: 'nfeW', name: 'ending wrong', color: T.critical, ys: nfeW, width: 1.5},
+        {key: 'nfeC', name: 'ending correct', color: T.good, ys: nfeC, width: 1.5},
+        {key: 'nfe', name: 'all', color: col, ys: nfeY, width: 2.5}],
+      hlines: [{y: ref.oracle.nfe, label: `oracle ${fmt(ref.oracle.nfe, 3)}`}, {y: ref.fixed.s, label: `fixed budget ${ref.fixed.s}`}], vlines: vl.map(v => ({x: v.x})),
+      markers: xNoLoss != null && Number.isFinite(xNoLoss) ? [{x: xNoLoss, y: sw.nfe[r.j0], color: T.ink1, r: 4.5}] : [],
+      tip, onClickX: pick,
+    });
+    card.note('In-sample: thresholds are scored on the problems they are chosen on. τ(1) is the threshold at pass 1; a relaxing threshold reaches τ(N) at the last pass.');
+    card.setTable(() => ({name: `stop_sweep_${r.k}_${stopHow(r.k, r.agg)}_${r.sched}${r.sched === 'const' ? '' : '_b' + r.b}_${state.decoder}_${dataRegion()}`,
+      columns: ['tau_1', 'tau_N', 'accuracy', 'correct', 'mean NFE', 'mean NFE ending correct', 'mean NFE ending wrong', 'lost', 'gained'],
+      rows: range(0, J - 1).map(j => {
+        const t = j ? tauOf(r, sw.theta[j]) : null;
+        return [j ? t : 'never (full run)', j && r.sched !== 'const' ? tauAt(r, sw.theta[j], N - 1) : t, sw.acc[j], Math.round(sw.acc[j] * S.P), sw.nfe[j], sw.nfeC[j], sw.nfeW[j], sw.lost[j], sw.gained[j]];
+      })}));
+  }
+
+  // (mean NFE, accuracy) of every threshold of a rule, in increasing NFE, at most `max` points:
+  // within each bin of log NFE, the most accurate threshold.
+  function tradeCurve(r, max = 700) {
+    const sw = r.sw, J = sw.theta.length, lN = Math.log10(r.N) || 1, best = new Map();
+    for (let j = 0; j < J; j++) {
+      const x = Math.log10(sw.nfe[j]), bin = Math.round(x / lN * max), o = best.get(bin);
+      if (!o || sw.acc[j] > sw.acc[o]) best.set(bin, j);
+    }
+    const js = [...best.values()].sort((a, b) => sw.nfe[a] - sw.nfe[b]);
+    return {xs: js.map(j => Math.log10(sw.nfe[j])), ys: js.map(j => sw.acc[j]), js};
+  }
+  const nfeTicks = N => [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter(v => v <= N * 1.01).map(v => ({v: Math.log10(v), label: String(v)}));
+
+  function renderStopTrade(card, {S}) {
+    const T = C.theme(), r = stopRun(S), c = stopChosen(r), N = r.N, ref = stopRefs(S), sw = r.sw;
+    const sigs = stopSignalsOf(entry(S.id));
+    card.sub(`Every threshold of a rule is a point: its mean NFE and its accuracy. Thick: ${stopName(r.k)}${r.k === 'change' ? '' : ` (${r.agg === 'mean' ? 'mean' : 'worst slot'})`}; thin gray: the other signals with a constant threshold. Up and left is better. The fixed budget stops every problem after the same pass $s$.`);
+    const cur = tradeCurve(r);
+    const series = [];
+    if (r.sched !== 'const') {
+      const rc = stopRun(S, r.k, r.agg, 'const', 0), cc = tradeCurve(rc);
+      series.push({key: 'const', name: `${stopName(r.k)}, constant threshold`, color: schedColor(T, 'const'), xs: cc.xs, ys: cc.ys, width: 1.5});
+    }
+    series.push({key: 'rule', name: `${stopName(r.k)}, ${schedPlain(r.sched, r.b)}`, color: schedColor(T, r.sched), xs: cur.xs, ys: cur.ys, width: 2.5});
+    const fx = range(1, N), fb = ref.fixed.acc;
+    series.push({key: 'fixed', name: 'fixed budget: every problem stops after pass s', color: T.ink2, xs: fx.map(Math.log10), ys: Array.from(fb), width: 1.2});
+    const others = sigs.filter(k => k !== r.k).map(k => ({key: k, ...tradeCurve(stopRun(S, k, state.stopAgg, 'const', 0))}));
+    const markers = [{x: Math.log10(N), y: sw.accFull, color: T.ink1, r: 4.5}, {x: Math.log10(ref.oracle.nfe), y: sw.accFull, color: T.series[6], r: 4.5}];
+    if (ref.verifier) markers.push({x: Math.log10(ref.verifier.nfe), y: ref.verifier.acc, color: T.series[5], r: 4.5});
+    markers.push({x: Math.log10(sw.nfe[c.j]), y: sw.acc[c.j], color: schedColor(T, r.sched), r: 6});
+    const lg = series.map(s => ({label: s.name, color: s.color, kind: s.key === 'rule' ? 'thick' : 'line'}));
+    lg.push({label: 'other signals, constant threshold', color: T.muted, kind: 'thin'}, {label: `full run (${N} NFE)`, color: T.ink1, kind: 'dot'},
+      {label: 'oracle', color: T.series[6], kind: 'dot'});
+    if (ref.verifier) lg.push({label: 'stop at 0 violations', color: T.series[5], kind: 'dot'});
+    lg.push({label: `${c.auto ? 'no-loss' : 'chosen'} threshold of this rule`, color: schedColor(T, r.sched), kind: 'dot'});
+    const grid = range(0, 300).map(g => Math.log10(N) * g / 300);
+    const near = (xs, x) => { let b = 0; for (let i = 1; i < xs.length; i++) if (Math.abs(xs[i] - x) < Math.abs(xs[b] - x)) b = i; return b; };
+    C.lineChart(card.body, {
+      legend: lg, xs: grid, height: 260, x: {title: 'Mean NFE (log scale)', min: 0, max: Math.log10(N), ticks: nfeTicks(N)},
+      y: {min: 0, max: 1, percent: true, title: 'Correct at the stop'}, series, markers,
+      hlines: [{y: sw.accFull, label: `full run ${pct(sw.accFull)}`}],
+      background: {lines: others, color: T.muted, alpha: 0.55,
+        tip: (k, i) => { const o = others.find(x => x.key === k), b = near(o.xs, grid[i]);
+          return {title: `${stopName(k)}, constant threshold`, rows: [{value: pct(o.ys[b]), label: `correct at ${fmt(10 ** o.xs[b], 3)} mean NFE`}]}; }},
+      tip: i => ({title: `about ${fmt(10 ** grid[i], 3)} mean NFE`, rows: series.map(s => { const b = near(s.xs, grid[i]);
+        return {value: pct(s.ys[b]), label: `${s.name}, at ${fmt(10 ** s.xs[b], 3)} NFE`, color: s.color}; })}),
+    });
+    card.setTable(() => ({name: `stop_tradeoff_${state.stopAgg}_${state.decoder}_${dataRegion()}`,
+      columns: ['signal', 'reduction', 'constant: no-loss tau(1)', 'constant: NFE', 'NFE ending correct', 'NFE ending wrong',
+        'relaxing in s: best b', 'NFE', 'relaxing in log s: best b', 'NFE'],
+      rows: sigs.map(k => {
+        const rc = stopRun(S, k, state.stopAgg, 'const', 0), bestOf = sched => {
+          let best = null;
+          for (const b of STOP_B) { const x = stopRun(S, k, state.stopAgg, sched, b), n = x.sw.nfe[x.j0]; if (!best || n < best[1] - 1e-9) best = [b, n]; }
+          return best;
+        };
+        const bl = bestOf('lin'), bg = bestOf('log');
+        return [stopName(k), stopHow(k, state.stopAgg), rc.j0 ? tauOf(rc, rc.sw.theta[rc.j0]) : null, rc.sw.nfe[rc.j0], rc.sw.nfeC[rc.j0], rc.sw.nfeW[rc.j0], bl[0], bl[1], bg[0], bg[1]];
+      })}));
+    card.note(`Table: every signal at the no-loss threshold, constant and with the best relaxation $b$ (in-sample, over b = ${STOP_B.join(', ')}).`);
+  }
+
+  function renderStopTime(card, {S}) {
+    const T = C.theme(), r = stopRun(S), N = r.N, ref = stopRefs(S);
+    const rows = STOP_B.map(b => ({b, lin: stopRun(S, r.k, r.agg, 'lin', b), log: stopRun(S, r.k, r.agg, 'log', b)}));
+    const r0 = stopRun(S, r.k, r.agg, 'const', 0), n0 = r0.sw.nfe[r0.j0];
+    card.sub(`For ${stopName(r.k)}${r.k === 'change' ? '' : ` (${r.agg === 'mean' ? 'mean' : 'worst slot'})`}: the fewest mean NFE that keeps the full run's accuracy, for a threshold that relaxes by $b$ decades from pass 1 to pass $N$ ($b = 0$: constant; $b < 0$: stricter as sampling goes on). Below the constant's line, the relaxing threshold saves NFE. Click to try a value of $b$.`);
+    const nl = x => x.sw.nfe[x.j0];
+    const series = [
+      {key: 'const', name: 'constant threshold', color: schedColor(T, 'const'), ys: rows.map(() => n0), width: 1.5},
+      {key: 'lin', name: 'relaxing in s', color: schedColor(T, 'lin'), ys: rows.map(x => nl(x.lin)), width: 2, dots: true},
+      {key: 'log', name: 'relaxing in log s', color: schedColor(T, 'log'), ys: rows.map(x => nl(x.log)), width: 2, dots: true}];
+    C.lineChart(card.body, {
+      legend: series.map(s => ({label: s.name, color: s.color, kind: 'line'})), xs: STOP_B, height: 230,
+      x: {title: 'Relaxation $b$ (decades, pass 1 → N)', ticks: STOP_B.filter(b => Number.isInteger(b) && (Math.abs(b) <= 4 || b % 4 === 0)).map(b => ({v: b, label: String(b)}))},
+      y: {type: 'log', min: 1, max: N, title: 'Mean NFE at no loss'}, series,
+      hlines: [{y: ref.oracle.nfe, label: `oracle ${fmt(ref.oracle.nfe, 3)}`}, {y: ref.fixed.s, label: `fixed budget ${ref.fixed.s}`}],
+      vlines: r.sched !== 'const' ? [{x: r.b, label: `b = ${fmt(r.b)}`}] : [],
+      tip: i => ({title: `b = ${STOP_B[i]}`, rows: [
+        {value: fmt(n0, 3), label: `constant (${fmt(r0.sw.nfeC[r0.j0], 3)} on problems ending correct, ${fmt(r0.sw.nfeW[r0.j0], 3)} on the others)`, color: series[0].color},
+        ...['lin', 'log'].map((k, n) => { const x = rows[i][k]; return {value: fmt(nl(x), 3), label: `${series[n + 1].name} (${fmt(x.sw.nfeC[x.j0], 3)} / ${fmt(x.sw.nfeW[x.j0], 3)})`, color: series[n + 1].color}; })]}),
+      onClickX: b => set({stopB: b, stopSched: state.stopSched === 'const' ? 'lin' : state.stopSched}),
+    });
+    card.note('In-sample: b and the threshold are both chosen on the problems they are scored on, so the relaxing curves reach the constant line at b = 0 and can only dip below it. Whether the saving holds on held-out problems: scripts/stopping_rules.py (cross-validation).');
+    card.setTable(() => ({name: `stop_relaxation_${r.k}_${stopHow(r.k, r.agg)}_${state.decoder}_${dataRegion()}`,
+      columns: ['b', 'relaxing in s: NFE', 'ending correct', 'ending wrong', 'relaxing in log s: NFE', 'ending correct', 'ending wrong'],
+      rows: rows.map(x => [x.b, nl(x.lin), x.lin.sw.nfeC[x.lin.j0], x.lin.sw.nfeW[x.lin.j0], nl(x.log), x.log.sw.nfeC[x.log.j0], x.log.sw.nfeW[x.log.j0]])}));
+  }
+
+  function renderStopTraj(card, {S}) {
+    const T = C.theme(), r = stopRun(S), c = stopChosen(r), N = r.N, P = S.P, R = S.N, r1 = 1 - S.s0, d = S.dec[state.decoder];
+    const log = stopLogAxis(r.k), lx = state.stopX === 'log', col = schedColor(T, r.sched);
+    const stops = L.stopsAt(r.q, P, N, c.theta);
+    const cAt = (i, k) => d.correct[i * R + r1 + k];
+    card.sub(`The signal of each problem at passes $s = 1, \\dots, N$, with the ${c.auto ? 'no-loss' : 'chosen'} threshold $\\tau(s)$ ($\\tau(1) = ${fmtTau(tauOf(r, c.theta))}$) and a dot where each problem stops: correct at its stop, lost (the full run is correct, the stop is not), or not correct either way. A problem that never crosses stops at pass $N$. Click a line to open that problem.`);
+    card.actions.append(h('span', {class: 'ctl-label'}, 'Steps'), seg([['linear', 'linear'], ['log', 'log']], state.stopX, v => set({stopX: v}), 'Step axis'));
+    const steps = range(1, N), xs = lx ? steps.map(Math.log10) : steps;
+    const lines = range(0, P - 1).map(i => ({key: i, ys: Array.from(r.x.subarray(i * R + r1, i * R + r1 + N))}));
+    let lo = Infinity, hi = -Infinity;
+    for (const l of lines) for (const v of l.ys) if (Number.isFinite(v) && (!log || v > 0)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (!Number.isFinite(lo)) { lo = log ? 1e-3 : 0; hi = 1; }
+    const clamp = v => (log && v === 0 ? 0 : Math.min(Math.max(v, lo), hi));
+    const thr = c.theta == null ? null : steps.map((s, k) => clamp(tauAt(r, c.theta, k)));
+    const ymeta = log ? {type: 'log', min: lo, max: hi, zeroLane: true} : {min: lo, max: hi > lo ? hi : lo + 1, zero: false};
+    const state3 = i => (cAt(i, stops[i]) ? 'ok' : cAt(i, N - 1) ? 'lost' : 'no');
+    const dotColor = {ok: T.good, lost: T.critical, no: T.muted};
+    const xTicks = lx ? nfeTicks(N) : 'int';
+    C.legend(card.legend, [{label: 'one problem', color: T.series[0], kind: 'thin'}, {label: `threshold $\\tau(s)$, ${schedPlain(r.sched, r.b)}`, rich: true, color: col, kind: 'thick'},
+      {label: 'correct at its stop', color: T.good, kind: 'dot'}, {label: 'lost: the full run is correct, the stop is not', color: T.critical, kind: 'dot'},
+      {label: 'not correct, at the stop or at the end', color: T.muted, kind: 'dot'}, {label: `problem ${state.problem} (selected)`, color: T.ink1, kind: 'line'}]);
+    const box = h('div', {class: 'facets'});
+    card.body.append(box);
+    const panels = [{title: 'Full run correct', members: lines.filter(l => cAt(l.key, N - 1))}, {title: 'Full run not correct', members: lines.filter(l => !cAt(l.key, N - 1))}];
+    for (const pn of panels) {
+      const cell = h('div');
+      box.append(cell);
+      cell.append(h('div', {class: 'facet-title'}, `${pn.title} (${pn.members.length})`));
+      if (!pn.members.length) { cell.append(h('p', {class: 'skip'}, 'No problems.')); continue; }
+      const series = thr ? [{key: 'thr', name: 'threshold τ(s)', color: col, ys: thr, width: 2.5}] : [];
+      const sel = pn.members.find(l => l.key === state.problem);
+      if (sel) series.push({key: 'sel', name: `problem ${state.problem}`, color: T.ink1, ys: sel.ys, width: 2});
+      const markers = pn.members.map(l => ({x: xs[stops[l.key]], y: clamp(l.ys[stops[l.key]]), color: dotColor[state3(l.key)], r: 3.5}))
+        .filter(m => Number.isFinite(m.y));
+      C.lineChart(cell, {
+        xs, height: 240, x: {title: lx ? 'Pass $s$ (log scale)' : 'Pass $s$', min: xs[0], max: xs[N - 1], ticks: xTicks},
+        y: Object.assign({title: `$${stopSigTex(r)}$`}, ymeta), series, markers,
+        background: {lines: pn.members, color: T.series[0], alpha: 0.3, onClick: i => set({problem: i}),
+          tip: (i, k) => ({title: `Problem ${i} · pass ${steps[k]}`, note: 'Click to open this problem', rows: [
+            {value: fmt(lines[i].ys[k]), label: 'signal'},
+            thr ? {value: fmt(tauAt(r, c.theta, k)), label: 'threshold τ(s)'} : null,
+            {value: `pass ${stops[i] + 1}`, label: stops[i] === N - 1 && !(r.q[i * N + N - 1] <= c.theta) ? 'stops (never crosses: runs all N)' : 'stops after'},
+            {value: cAt(i, stops[i]) ? 'correct' : 'not correct', label: 'at its stop'},
+            finalRow(S, d, i)].filter(Boolean)})},
+        tip: k => ({title: `Pass s = ${steps[k]}`, rows: series.map(s => ({value: fmt(s.ys[k]), label: s.name, color: s.color}))}),
+      });
+    }
+    if (thr) card.note(`The threshold is drawn within the range of the signals${r.sched === 'const' ? '' : '; beyond it, it stops every problem it reaches'}.`);
+    card.setTable(() => ({name: `stop_per_problem_${r.k}_${stopHow(r.k, r.agg)}_${r.sched}_${state.decoder}_${dataRegion()}`,
+      columns: ['problem', 'full run correct', 'stops after pass', 'correct at the stop', 'signal at the stop', 'threshold at the stop'],
+      rows: range(0, P - 1).map(i => [i, cAt(i, N - 1), stops[i] + 1, cAt(i, stops[i]), lines[i].ys[stops[i]], c.theta == null ? null : tauAt(r, c.theta, stops[i])])}));
   }
 
   // ---------------------------------------------------------------- problem explorer

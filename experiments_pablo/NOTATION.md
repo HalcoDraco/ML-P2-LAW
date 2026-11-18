@@ -1,6 +1,6 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions, and the Maze parts (§2, §5 item 8) on 2026-11-17, against the same code and the Maze checkpoints of `hf/LAW-cs433` at `acdfd24`. Step 0 (§5) was added on 2026-11-17, and its note on the prompt slots the same day.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions, and the Maze parts (§2, §5 item 8) on 2026-11-17, against the same code and the Maze checkpoints of `hf/LAW-cs433` at `acdfd24`. Step 0 (§5) was added on 2026-11-17, and its note on the prompt slots the same day. The stopping rules (§5, last subsection) were added on 2026-11-18.
 
 ## Index
 
@@ -8,7 +8,7 @@ This file is the shared vocabulary for writing about LAW. It covers Pablo's nota
 2. [Symbols: Pablo, paper, code](#2-symbols-pablo-paper-code)
 3. [LAW sampling, step by step](#3-law-sampling-step-by-step), [variants of the state update](#variants-of-the-state-update) (`flow`) and [of the initial state](#variants-of-the-initial-state) (`gauss`)
 4. [Check of the diagram `related_work/Diffusion_Loopholing_LAW.html`](#4-check-of-the-diagram)
-5. [Trajectory metrics (what `raw_data/` holds)](#5-trajectory-metrics)
+5. [Trajectory metrics (what `raw_data/` holds)](#5-trajectory-metrics), and [stopping rules](#stopping-rules) simulated on them
 6. [What the recorder stores, and why not the full $\hat p$](#6-what-the-recorder-stores-and-why-not-the-full-p)
 
 ## 1. How to use this file
@@ -247,6 +247,19 @@ which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV rew
 - step × slot maps of every metric for one problem, the decoded text at any step, and one slot in detail.
 
 It computes two of the quantities above from the stored arrays: the log-gap and the settling step. The settling step, the token changes and the content/tail split are computed for the decoded tokens $y_s$ of the decoder chosen on the page ($\eta_{\mathrm{raw}}$ by default, or argmax), so they agree with that decoder's correctness. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above; for Sudoku, the **blank cells** (regions: blank cells, clue cells, all); for Maze, the **open cells** (regions: open cells, the path cells of the chosen decoder's final decode, walls with start and goal, all).
+
+### Stopping rules
+
+Simulated offline on the recordings (since 2026-11-18): the dashboard's "Stopping rules" group (AGENT_DOCUMENTATION.md §5.3) and `scripts/stopping_rules.py` (§5.5). Stopping after pass $s$ leaves passes $1, \dots, s$ unchanged, so the simulation is exact: the answer is the decode $y_s$ of $p_s$ (the decoder of item 1), scored as recorded, at a cost of $s$ NFE.
+
+- **Signal.** For problem $i$, a metric $u^\ell_s$ of items 2–6 (with $-\log p_s^\ell(v^{(1)})$ and $-\log p_s^\ell(v^{(2)})$ for the surprisals) reduced over the slots $R_{i,s}$ of a region. Either the worst slot, $x_i(s) = \max_{\ell \in R_{i,s}} u^\ell_s$ for a metric whose low values mean a settled slot (entropy, JS, TV, top-1 surprisal) and $\min_{\ell}$ for a high one (margin, log-gap, top-2 surprisal), or the mean over $R_{i,s}$. Token changes give one more signal, the share $x_i(s) = \tfrac{1}{\lvert R_{i,s}\rvert}\,\#\{\ell \in R_{i,s} : y^\ell_s \ne y^\ell_{s-1}\}$, which is low when settled. A region defined by a decode (GSM8K's program, before the first EOS; Maze's path cells) is taken from $y_s$, not from $y_N$, so $x_i(s)$ is known at pass $s$.
+- **Rule.** Stop problem $i$ after pass $\sigma_i = \min\{s \ge 1 : x_i(s) \le \tau(s)\}$ (low metric) or $\min\{s \ge 1 : x_i(s) \ge \tau(s)\}$ (high metric), and $\sigma_i = N$ if there is none. The accuracy of the rule is $\tfrac1P \sum_i a_{\sigma_i}^{(i)}$, and its cost is the mean NFE, $\tfrac1P\sum_i \sigma_i$.
+- **Threshold.** Constant, $\tau(s) = \tau(1)$, or relaxing by $b$ decades from pass 1 to pass $N$:
+
+  $$\tau(s) = \tau(1)\cdot 10^{\pm b\,\varphi(s)}, \qquad \varphi(s) = \frac{s-1}{N-1} \ \text{(linear in } s\text{)} \quad\text{or}\quad \varphi(s) = \frac{\ln s}{\ln N} \ \text{(linear in } \log s\text{)},$$
+
+  with $+$ for a low metric and $-$ for a high one, so $b > 0$ always makes stopping easier as $s$ grows (a SchED-style schedule) and $b < 0$ harder. In log space a rule is one comparison: $q_i(s) = d \log_{10} x_i(s) - b\,\varphi(s) \le \theta$, with $d = +1$ (low) or $-1$ (high) and $\theta = d\log_{10}\tau(1)$, so every $\tau(1)$ is swept exactly.
+- **No-loss threshold:** the $\tau(1)$ with the fewest mean NFE whose accuracy is at least the full run's ($\sigma_i = N$ for all $i$); ties go to the most conservative. **Oracle:** the fewest mean NFE of any per-problem choice of stops with that accuracy. The problems needed stop at their first correct pass (the cheapest first), and the others after pass 1. It is a lower bound for every rule. **Fixed budget:** the smallest $s$ such that stopping every problem after pass $s$ keeps the accuracy.
 
 ## 6. What the recorder stores, and why not the full $\hat p$
 

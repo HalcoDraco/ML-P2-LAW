@@ -81,7 +81,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
 RAW = HERE / 'raw_data'
 OUT = HERE / 'dashboard' / 'data'
-BUILD_VERSION = 6  # bump when the output format changes: every experiment is rebuilt
+BUILD_VERSION = 7  # bump when the output format changes: every experiment is rebuilt
 
 # Tokenizers live in our own HF cache (experiments_pablo/.cache/huggingface). A tokenizer
 # missing from it (e.g. on a fresh clone) is downloaded into it once, unless --offline.
@@ -102,44 +102,47 @@ import registry  # noqa: E402  (models.toml: the models and the paper's numbers)
 #   transform    'neg' plots -x (log-probabilities become surprisals, >= 0)
 #   default      whether its plots are shown before the user picks (checkboxes)
 #   order        position in lists and menus
+#   settled      'low' or 'high': which values of the plotted quantity mean a settled slot. The
+#                page's stopping rules stop when the signal crosses a threshold in that
+#                direction; a metric without it is not offered as a stopping signal
 METRICS = {
   'margin': {
     'label': 'Margin', 'tex': r'm_s^\ell',
     'tex_def': r'm_s^\ell = p_s^\ell(v^{(1)}) - p_s^\ell(v^{(2)})',
-    'unit': '', 'scale': 'linear', 'range': [0.0, 1.0], 'default': True, 'order': 10,
+    'unit': '', 'scale': 'linear', 'range': [0.0, 1.0], 'default': True, 'order': 10, 'settled': 'high',
     'note': 'Saturates at exactly 1 when p_s is nearly one-hot (most slots at low T); the '
             'log-gap keeps the information (NOTATION.md §5, item 3).'},
   'log_gap': {
     'label': 'Log-gap', 'tex': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)})',
     'tex_def': r'\log p_s^\ell(v^{(1)}) - \log p_s^\ell(v^{(2)}) = \big(g^{(1)} - g^{(2)}\big)/T',
-    'unit': 'nats', 'scale': 'linear', 'default': True, 'order': 11,
+    'unit': 'nats', 'scale': 'linear', 'default': True, 'order': 11, 'settled': 'high',
     'note': 'Derived here from top1_logp - top2_logp: the top-1 vs top-2 margin in log '
             'space, which does not saturate. Infinite, so not shown, at step 0 of the lab\'s '
             'start: its input is one-hot.'},
   'entropy': {
     'label': 'Entropy', 'tex': r'H_s^\ell',
     'tex_def': r'H_s^\ell = -\sum_{v \in V} p_s^\ell(v) \log p_s^\ell(v)',
-    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 20},
+    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 20, 'settled': 'low'},
   'js_prev': {
     'label': 'JS divergence to step s−1', 'tex': r'\mathrm{JS}(p_s^\ell, p_{s-1}^\ell)',
     'tex_def': r'\mathrm{JS}(p_s, p_{s-1}) = \tfrac12 \mathrm{KL}(p_s \Vert m) + '
                r'\tfrac12 \mathrm{KL}(p_{s-1} \Vert m),\ m = \tfrac12 (p_s + p_{s-1})',
-    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 30,
+    'unit': 'nats', 'scale': 'log', 'default': True, 'order': 30, 'settled': 'low',
     'note': 'Undefined at the first step shown: s = 0, or s = 1 for a recording without step 0.'},
   'tv_prev': {
     'label': 'TV distance to step s−1', 'tex': r'd_{\mathrm{TV}}(p_s^\ell, p_{s-1}^\ell)',
     'tex_def': r'd_{\mathrm{TV}}(p_s, p_{s-1}) = \tfrac12 \sum_{v \in V} '
                r'\lvert p_s(v) - p_{s-1}(v) \rvert',
-    'unit': '', 'scale': 'log', 'default': True, 'order': 40,
+    'unit': '', 'scale': 'log', 'default': True, 'order': 40, 'settled': 'low',
     'note': 'Undefined at the first step shown: s = 0, or s = 1 for a recording without step 0.'},
   'top1_logp': {
     'label': 'Top-1 surprisal', 'tex': r'-\log p_s^\ell(v^{(1)})',
     'tex_def': r'-\log p_s^\ell(v^{(1)})', 'transform': 'neg',
-    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 50},
+    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 50, 'settled': 'low'},
   'top2_logp': {
     'label': 'Top-2 surprisal', 'tex': r'-\log p_s^\ell(v^{(2)})',
     'tex_def': r'-\log p_s^\ell(v^{(2)})', 'transform': 'neg',
-    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51,
+    'unit': 'nats', 'scale': 'log', 'default': False, 'order': 51, 'settled': 'high',
     'note': 'Infinite, so not shown, at step 0 of the lab\'s start: its input is one-hot.'},
 }
 
@@ -233,6 +236,27 @@ GRID_TASKS = {
 }
 
 SUDOKU_BOS_ID = 11
+
+
+def task_regions(final, gen_mask, eos, pad, grid_task, grids, region_names):
+  """Content length (P,) and the slot regions {name: (P, J) bool} of region_names, for the decoded
+  tokens `final` (P, J), or None without tokens. GSM8K: content = the slots before the first EOS
+  or [PAD] of `final`, tail = from there on. A grid task: its GRID_TASKS regions, from the puzzle
+  (and, for Maze's path cells, from `final`). Shared with scripts/stopping_rules.py."""
+  gen_len = gen_mask.sum(1)
+  if final is not None and (eos is not None or pad is not None):
+    stops = np.isin(final, [x for x in (eos, pad) if x is not None]) & gen_mask
+    clen = np.where(stops.any(1), stops.argmax(1), gen_len)
+  else:
+    clen = gen_len.copy()
+  content = (np.arange(gen_mask.shape[1])[None, :] < clen[:, None]) & gen_mask
+  if grid_task:
+    out = {'all': gen_mask}
+    if grids is not None:
+      out.update(grid_task['regions'](grids['kind'], final, gen_mask))
+  else:
+    out = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
+  return clen, {name: out[name] for name in region_names}
 
 
 def config_value(d, dotted):
@@ -453,13 +477,15 @@ class Vocab:
       return
     self.tok = Vocab.load(name)
     self.ok = self.tok is not None
+    # len() of a transformers tokenizer recounts its vocabulary (about 1.6 ms): count it once.
+    self.n = len(self.tok) if self.ok else 0
 
   def __call__(self, i):
     i = int(i)
     if i not in self.cache:
       if i in self.specials:
         s = self.specials[i]
-      elif self.tok is None or not 0 <= i < len(self.tok):
+      elif self.tok is None or not 0 <= i < self.n:
         s = f'⟨{i}⟩'
       else:
         s = self.tok.decode([i], clean_up_tokenization_spaces=False)
@@ -659,24 +685,46 @@ def build_experiment(d, rel, out_root, args):
     region_names = ('all',)
   streams = {k: v['tokens'] for k, v in sorted(DECODERS.items(), key=lambda kv: kv[1]['order'])
              if v.get('tokens') in arrays and arrays[v['tokens']].shape == (P, S, J)}
+  def regions_from(final):
+    return task_regions(final, gen_mask, eos, pad, grid_task, grids, region_names)
+
   content_len, regions, settle = {}, {}, {}
   for k, key in (streams.items() or [('none', None)]):
-    final = arrays[key][:, -1, :] if key else None
-    if final is not None and (eos is not None or pad is not None):
-      stops = np.isin(final, [x for x in (eos, pad) if x is not None]) & gen_mask
-      content_len[k] = np.where(stops.any(1), stops.argmax(1), gen_len)
-    else:
-      content_len[k] = gen_len.copy()
-    content = (np.arange(J)[None, :] < content_len[k][:, None]) & gen_mask
-    if grid_task:
-      regions[k] = {'all': gen_mask}
-      if grids is not None:
-        regions[k].update(grid_task['regions'](grids['kind'], final, gen_mask))
-    else:
-      regions[k] = {'content': content, 'tail': gen_mask & ~content, 'all': gen_mask}
-    regions[k] = {name: regions[k][name] for name in region_names}
+    content_len[k], regions[k] = regions_from(arrays[key][:, -1, :] if key else None)
     if key:
       settle[k] = (settle_steps(arrays[key]) + (s0 - 1)).astype(np.int16)  # step numbers
+
+  # Stopping rules (the page's "Stopping rules" group) may use only what is known at step s. A
+  # region taken from the final decode (GSM8K's program and tail, Maze's path cells) is therefore
+  # recomputed from the decode at each step, with the same code: per stream, every region whose
+  # slots change over the steps gets, per problem and step, the mean, min and max of every metric
+  # over its slots at that step, and the share of them whose token changed since step s - 1. The
+  # other regions do not depend on the decode, and their per-problem aggregates (metric_summary,
+  # token_summary) serve as they are. Step 0 is the input, never a place to stop: its row is NaN.
+  stop_signals = {}
+  for k, key in streams.items():
+    toks = arrays[key]
+    per_step = [regions_from(toks[:, s])[1] for s in range(S)]
+    changed = np.zeros(toks.shape, bool)
+    changed[:, 1:] = toks[:, 1:] != toks[:, :-1]
+    for name in region_names:
+      masks = np.stack([r[name] for r in per_step], 1)                 # (P, S, J)
+      if (masks == regions[k][name][:, None, :]).all():
+        continue
+      sig = {'metrics': {}}
+      with warnings.catch_warnings(), np.errstate(invalid='ignore', divide='ignore'):
+        warnings.simplefilter('ignore', RuntimeWarning)  # all-NaN rows: an empty region at that step
+        for m in metric_keys:
+          x = np.where(masks, disp[m], np.nan)
+          agg = {'pp_mean': np.nanmean(x, 2), 'pp_min': np.nanmin(x, 2), 'pp_max': np.nanmax(x, 2)}
+          if s0 == 0:
+            for a in agg.values():
+              a[:, 0] = np.nan
+          sig['metrics'][m] = {a: enc(v.astype(np.float32), 'f32') for a, v in agg.items()}
+        change = (changed & masks).sum(2) / masks.sum(2)
+      change[:, 0] = np.nan  # step 0 (the input), or step 1 without a step 0: no previous step
+      sig['pp_change'] = enc(change.astype(np.float32), 'f32')
+      stop_signals.setdefault(k, {})[name] = sig
   # Per stream, problem and slot: bit r set when the slot is in region region_names[r]. The
   # page reads its region slots from these masks, whatever the task.
   region_bits = {k: sum(r.astype(np.uint8) << b for b, r in enumerate(regs.values())).astype(np.uint8)
@@ -821,6 +869,7 @@ def build_experiment(d, rel, out_root, args):
     'metrics': metric_out,
     'streams': {k: TOKEN_NAMES.get(key, key) for k, key in streams.items()},
     'tokens': {k: token_summary(arrays[streams[k]], settle[k], regions[k], s0) for k in settle},
+    'stop': {'signals': stop_signals},
     'has': has,
     'arrays': shapes,
   }
