@@ -167,6 +167,7 @@ table.data th {
 table.data td { padding: 6px 10px; border-top: 1px solid var(--grid); font-variant-numeric: tabular-nums; vertical-align: top; }
 table.data td.num, table.data th.num { text-align: right; }
 table.data tr.clickable { cursor: pointer; }
+table.data tr.group-start td { border-top: 2px solid var(--grid); }  /* first experiment of a task */
 table.data tr.clickable:hover td { background: var(--surface-2); }
 table.data tr.selected td { background: color-mix(in srgb, var(--s1) 11%, transparent); }
 table.data td .ell { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -206,6 +207,8 @@ dl.meta dd { margin: 0; overflow-wrap: anywhere; }
 .table-scroll { max-height: 360px; overflow: auto; border: 1px solid var(--grid); border-radius: 6px; }
 .cmp-list { display: flex; flex-direction: column; gap: 2px; width: 100%; }
 .cmp-list label.chk { align-items: center; }
+.cmp-group { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.cmp-group:first-child { margin-top: 0; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0 6px; font-size: 13px; color: var(--ink-2); }
 .toolbar input[type="range"] { width: min(360px, 60vw); accent-color: var(--s1); }
 .toolbar .stepnum { font-variant-numeric: tabular-nums; min-width: 9ch; color: var(--ink-1); }

@@ -96,7 +96,7 @@ case "${1:-}" in
     [ -n "$url" ] && [ -d "$sub" ] || { echo "No lab repo $sub: add it with scripts/lab.sh add <owner>/<name>" >&2; exit 1; }
     dest=checkpoints
     [ "$sub" = hf/law ] || dest="checkpoints/${sub#hf/}"
-    command -v hf >/dev/null || { echo "Needs the Hugging Face CLI (hf): pipx install huggingface_hub, or use experiments_pablo/scripts/download.sh" >&2; exit 1; }
+    command -v hf >/dev/null || { echo "Needs the Hugging Face CLI (hf): pipx install huggingface_hub, or use scripts/download.sh" >&2; exit 1; }
     hf download "${url#https://huggingface.co/}" "$@" --revision "$(git -C "$sub" rev-parse HEAD)" --local-dir "$dest"
     ;;
   *)

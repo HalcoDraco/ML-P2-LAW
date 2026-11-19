@@ -16,7 +16,7 @@ os, subprocess, posix, builtins.eval / exec / getattr / __import__, importlib, r
 similar.
 
 Usage
-  experiments_pablo/.venv/bin/python -I experiments_pablo/scripts/audit_checkpoint.py <file.ckpt>
+  .venv/bin/python -I scripts/audit_checkpoint.py <file.ckpt>
 Exit status 1 if a global outside the expected modules shows up.
 """
 import collections

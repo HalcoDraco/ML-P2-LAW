@@ -7,7 +7,7 @@ step0.npz and decodes_step0.jsonl (AGENT_DOCUMENTATION.md §5.2). Older recordin
 and they cannot be computed afterwards: z comes from the global RNG stream, which moves on
 with every batch. So this script re-runs the recorder with the recording's own settings
 (model, problems, steps, T, batch size, seed, --init, --state-update, top-K) into
-experiments_pablo/.cache/step0_rerun/, and checks that the rerun reproduces the recording:
+.cache/step0_rerun/, and checks that the rerun reproduces the recording:
 every array of metrics.npz and topk.npz bit-identical (NaN = NaN), decodes.jsonl and
 problems.jsonl with the same records. Only then does it copy step0.npz and
 decodes_step0.jsonl into the recording, and add the rerun's "step0" block (plus a
@@ -17,11 +17,11 @@ does not reproduce the recording is kept for inspection, and nothing is added.
 A rerun takes as long as the recording did (meta.json duration_s) and needs the GPU.
 
 Usage (from the repo root)
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --list
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py \\
+  .venv/bin/python scripts/add_step0.py --list
+  .venv/bin/python scripts/add_step0.py \\
       sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --all
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --compare A B
+  .venv/bin/python scripts/add_step0.py --all
+  .venv/bin/python scripts/add_step0.py --compare A B
       (only the check: does recording B reproduce recording A?)
 """
 import argparse
@@ -34,13 +34,13 @@ import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-RAW = HERE / 'raw_data'
-RERUNS = HERE / '.cache' / 'step0_rerun'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+RAW = ROOT / 'raw_data'
+RERUNS = ROOT / '.cache' / 'step0_rerun'
 RECORDER = Path(__file__).resolve().with_name('record_trajectories.py')
 STEP0_FILES = ('step0.npz', 'decodes_step0.jsonl')
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
-sys.path.insert(0, str(HERE / 'scripts'))
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 import numpy as np  # noqa: E402
 
@@ -74,7 +74,7 @@ def recorder_command(rec, out):
          '--out-dir', str(out)]
   ckpt = meta.get('checkpoint')
   if ckpt and ckpt != model.checkpoint_rel:
-    cmd += ['--ckpt', str(HERE / ckpt) if not Path(ckpt).is_absolute() else ckpt]
+    cmd += ['--ckpt', str(ROOT / ckpt) if not Path(ckpt).is_absolute() else ckpt]
   return cmd, meta
 
 
@@ -156,7 +156,7 @@ def add_step0(rec, keep=False):
   meta['step0'] = new_meta['step0']
   meta['step0_added'] = {
     'date': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}',
-    'by': 'experiments_pablo/scripts/add_step0.py: step0.npz and decodes_step0.jsonl come from a '
+    'by': 'scripts/add_step0.py: step0.npz and decodes_step0.jsonl come from a '
           'rerun of the recorder with this recording\'s settings, which reproduced it',
     'rerun_command': ' '.join(cmd[1:]),
     'checked': checked,

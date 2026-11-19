@@ -1,10 +1,10 @@
 # Runnable models: one of the lab's sampling scripts plus a released checkpoint. Every script
-# in experiments_pablo/scripts/ takes a model name from this file:
+# in scripts/ takes a model name from this file:
 #   scripts/download.sh <model>              download its checkpoint
 #   scripts/run_lab_sample.sh <model>        the lab's own evaluation (final answers)
 #   scripts/record_trajectories.py <model>   per-step trajectories into raw_data/<model>/
 # and scripts/build_dashboard.py reads the paper's numbers from it. List the models with
-#   experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py
+#   .venv/bin/python scripts/registry.py
 #
 # Adding a model (AGENT_DOCUMENTATION.md §4.7): add a [<name>] table below. If the checkpoint
 # is in a new Hugging Face repo of the lab, first add that repo as a submodule:
@@ -16,8 +16,8 @@
 #                Its mode= is the task (gsm8k_eval -> gsm8k, sudoku_eval -> sudoku,
 #                maze_eval -> maze).
 #   checkpoint   "<lab repo>:<path>", the file hf/<lab repo>/<path>. It is downloaded to
-#                experiments_pablo/checkpoints/<path> for hf/law and to
-#                experiments_pablo/checkpoints/<lab repo>/<path> for any other lab repo.
+#                checkpoints/<path> for hf/law and to
+#                checkpoints/<lab repo>/<path> for any other lab repo.
 #   env          (optional) environment for the lab script, e.g. DIFFICULTY for Sudoku
 #   [<name>.paper]  (optional) accuracy (%) the paper reports: "<T>" = { <NFE> = accuracy }
 

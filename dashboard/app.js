@@ -295,7 +295,33 @@
   const initOf = e => (e && e.init) || 'tokens';  // recordings before 2026-11-16 21:30: tokens
   const isLabSampler = e => updateOf(e) === 'law' && initOf(e) === 'tokens';
   const updateTag = e => (initOf(e) === 'tokens' ? '' : ` · ${initOf(e)} init`) + (updateOf(e) === 'law' ? '' : ` · ${updateOf(e)} update`);
-  const expLabel = e => `${e.task_label} · ${e.model || '?'} @ ${e.checkpoint_step || '?'} · N=${e.steps} · T=${e.temperature}${updateTag(e)} · ${e.num_problems} problems · seed ${e.seed} · ${(e.started || '').slice(0, 16)}`;
+  // An experiment in a list grouped by task (the experiment menu, the compare panel), whose
+  // heading names the task; expLabel adds the task, for a name that stands alone.
+  const expItem = e => `${e.model || '?'} @ ${e.checkpoint_step || '?'} · N=${e.steps} · T=${e.temperature}${updateTag(e)} · ${e.num_problems} problems · seed ${e.seed} · ${(e.started || '').slice(0, 16)}`;
+  const expLabel = e => `${e.task_label} · ${expItem(e)}`;
+  // Every list of experiments (the menu, the experiments table, the compare panel) is grouped
+  // by task and ordered by model and checkpoint, then N, T, problems and seed, the lab's sampler
+  // before its variants (so a variant sits right under the run it pairs with), then the oldest
+  // first. The index stays newest first: without an experiment in the URL the page opens the
+  // newest recording.
+  const cmpText = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), undefined, {numeric: true});
+  const cmpNum = (a, b) => (Number.isFinite(a) ? a : Infinity) - (Number.isFinite(b) ? b : Infinity) || 0;
+  const variantKey = (v, lab) => (v === lab ? '' : v);  // '' sorts first: the lab's sampler
+  const expOrder = (a, b) => cmpText(a.task_label, b.task_label) || cmpText(a.model, b.model)
+    || cmpText(a.checkpoint_step, b.checkpoint_step) || cmpNum(a.steps, b.steps) || cmpNum(a.temperature, b.temperature)
+    || cmpNum(a.num_problems, b.num_problems) || cmpNum(a.seed, b.seed)
+    || cmpText(variantKey(initOf(a), 'tokens'), variantKey(initOf(b), 'tokens'))
+    || cmpText(variantKey(updateOf(a), 'law'), variantKey(updateOf(b), 'law')) || cmpText(a.started, b.started);
+  // The experiments by task, in that order: [{label, exps}].
+  function expGroups() {
+    const groups = new Map();
+    for (const e of [...RAW.index.experiments].sort(expOrder)) {
+      const key = e.task || e.task_label;
+      if (!groups.has(key)) groups.set(key, {label: e.task_label || e.task || '?', exps: []});
+      groups.get(key).exps.push(e);
+    }
+    return [...groups.values()];
+  }
   // Step 0, the first pass's input, in a few words.
   const step0What = S => (initOf(S.meta) === 'tokens' ? 'the random tokens $z$, one-hot'
     : initOf(S.meta) === 'gauss' ? 'the random mixture $q_0 = \\mathrm{softmax}(\\varepsilon / T)$ of gauss init'
@@ -711,8 +737,8 @@
     expPanel.append(h('summary', null, 'Experiments', h('span', {class: 'count'}, `${RAW.index.experiments.length} recorded · data built ${RAW.index.built}`)));
     const tbody = h('tbody');
     els.expRows = [];
-    for (const e of RAW.index.experiments) {
-      const tr = h('tr', {class: 'clickable', tabindex: 0, dataset: {id: e.id}},
+    for (const [g, group] of expGroups().entries()) for (const [k, e] of group.exps.entries()) {
+      const tr = h('tr', {class: g > 0 && k === 0 ? 'clickable group-start' : 'clickable', tabindex: 0, dataset: {id: e.id}},
         h('td', null, e.task_label),
         h('td', null, h('span', {class: 'ell', title: e.setting || ''}, e.model || '–')),
         h('td', null, h('span', {class: 'ell', title: e.checkpoint || ''}, e.checkpoint_step || '–')),
@@ -794,9 +820,11 @@
     const e = entry();
     const all = !changed;
     if (all || els.exp.options.length !== RAW.index.experiments.length) {
-      els.exp.replaceChildren(...RAW.index.experiments.map(x => h('option', {value: x.id}, expLabel(x))));
+      els.exp.replaceChildren(...expGroups().map(g => h('optgroup', {label: `${g.label} · ${g.exps.length} recording${g.exps.length === 1 ? '' : 's'}`},
+        g.exps.map(x => h('option', {value: x.id}, expItem(x))))));
     }
     els.exp.value = state.exp;
+    els.exp.title = expLabel(e);  // the closed menu shows the run without its task heading
     if (all || changed.has('exp')) {
       els.region.replaceChildren(...regionsOfExp(e).map(r => h('option', {value: r, title: REGION[r] ? REGION[r].desc : null}, REGION[r] ? REGION[r].label : r)));
     }
@@ -871,7 +899,8 @@
     box.replaceChildren();
     const used = Object.keys(state.compare).length;
     const list = h('div', {class: 'cmp-list'});
-    for (const e of RAW.index.experiments) {
+    for (const g of expGroups()) for (const [k, e] of g.exps.entries()) {
+      if (k === 0) list.append(h('div', {class: 'cmp-group'}, g.label));
       const on = e.id in state.compare;
       const cb = h('input', {type: 'checkbox'});
       cb.checked = on;
@@ -887,7 +916,7 @@
         set({compare: next});
       });
       const key = h('span', {class: 'key thick', style: {background: on ? T.series[state.compare[e.id]] : 'transparent'}});
-      list.append(h('label', {class: 'chk'}, cb, key, h('span', null, expLabel(e))));
+      list.append(h('label', {class: 'chk'}, cb, key, h('span', null, expItem(e))));
     }
     box.append(list, h('span', {class: 'ctl'}, 'x-axis', seg([['step', 'step $s$'], ['progress', 'progress $s/N$']], state.xmode, v => set({xmode: v}), 'x-axis')));
   }
@@ -2349,7 +2378,7 @@
     } catch (e) { /* handled below */ }
     if (!RAW.index || !RAW.index.experiments || !RAW.index.experiments.length) {
       showStatus([h('p', null, 'No data yet. Build it from raw_data/ (run from the repo root), then reload this page:'),
-        h('pre', null, 'experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py')], true);
+        h('pre', null, '.venv/bin/python scripts/build_dashboard.py')], true);
       return;
     }
     if (!('DecompressionStream' in window)) {

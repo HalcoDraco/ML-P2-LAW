@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # never write __pycache__ into github/law
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'github' / 'law'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'github' / 'law'))
 import sandbox_gsm8k as sb  # noqa: E402
 
 

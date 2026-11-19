@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Build the data files of the trajectory dashboard (experiments_pablo/dashboard/).
+"""Build the data files of the trajectory dashboard (dashboard/).
 
 The dashboard, dashboard/index.html, is a static page that reads only the files written
 here, so it opens straight from disk with no server. This script reads every recording in
@@ -60,8 +60,8 @@ Adding data
   AGENT_DOCUMENTATION.md §5.3).
 
 Usage (from the repo root; a few seconds per experiment; unchanged ones are skipped)
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py
-then open experiments_pablo/dashboard/index.html in a browser.
+  .venv/bin/python scripts/build_dashboard.py
+then open dashboard/index.html in a browser.
 """
 import argparse
 import base64
@@ -78,17 +78,17 @@ import warnings
 import zlib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-RAW = HERE / 'raw_data'
-OUT = HERE / 'dashboard' / 'data'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+RAW = ROOT / 'raw_data'
+OUT = ROOT / 'dashboard' / 'data'
 BUILD_VERSION = 7  # bump when the output format changes: every experiment is rebuilt
 
-# Tokenizers live in our own HF cache (experiments_pablo/.cache/huggingface). A tokenizer
+# Tokenizers live in our own HF cache (.cache/huggingface). A tokenizer
 # missing from it (e.g. on a fresh clone) is downloaded into it once, unless --offline.
-os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
+os.environ.setdefault('HF_HOME', str(ROOT / '.cache' / 'huggingface'))
 os.environ.setdefault('TRANSFORMERS_VERBOSITY', 'error')
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
-sys.path.insert(0, str(HERE / 'scripts'))
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 import numpy as np  # noqa: E402
 
@@ -299,7 +299,7 @@ def prompt_tokens(d, task, info, vocab):
   return [int(t) for t in ids], bos
 
 
-# The paper's numbers come from the model registry (experiments_pablo/models.toml, scripts/registry.py):
+# The paper's numbers come from the model registry (models.toml, scripts/registry.py):
 # a recording's model is its meta 'model', or the model whose checkpoint it used.
 
 REGIONS = ('content', 'tail', 'all')  # GSM8K's; TASK_REGIONS has every task's
@@ -956,7 +956,7 @@ def main():
 
   entries.sort(key=lambda e: e.get('started') or '', reverse=True)
   index = {'build_version': BUILD_VERSION, 'built': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}',
-           'raw_dir': str(raw.relative_to(HERE)) if raw.is_relative_to(HERE) else str(raw),
+           'raw_dir': str(raw.relative_to(ROOT)) if raw.is_relative_to(ROOT) else str(raw),
            'experiments': entries,
            'metrics': dict(sorted(specs.items(), key=lambda kv: (kv[1].get('order', 100), kv[0]))),
            'decoders': DECODERS, 'regions': list(REGIONS), 'regions_spec': REGION_SPECS}

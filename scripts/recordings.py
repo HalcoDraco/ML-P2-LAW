@@ -35,9 +35,9 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
-HERE = Path(__file__).resolve().parent.parent  # experiments_pablo/
-RAW = HERE / 'raw_data'
-EXPORTS = HERE / 'exports'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+RAW = ROOT / 'raw_data'
+EXPORTS = ROOT / 'exports'
 FORMAT = 'law-recordings/1'
 MANIFEST = 'manifest.json'
 PREFIX = 'recordings'  # archive layout: manifest.json, recordings/<path>/<files>
@@ -305,8 +305,8 @@ def cmd_import(args):
   verb = 'would add' if args.dry_run else 'added'
   print(f'[import] {verb} {totals[0]}, already had {totals[1]}, failed {totals[2]}')
   if totals[0] and not args.dry_run:
-    print('[import] rebuild the dashboard: experiments_pablo/.venv/bin/python '
-          'experiments_pablo/scripts/build_dashboard.py')
+    print('[import] rebuild the dashboard: .venv/bin/python '
+          'scripts/build_dashboard.py')
   if totals[2]:
     sys.exit(1)
 
@@ -318,7 +318,7 @@ def main():
   p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                               formatter_class=argparse.RawDescriptionHelpFormatter,
                               epilog='\n\n'.join(__doc__.split('\n\n')[1:]))
-  p.add_argument('--raw-dir', default=str(RAW), help='recordings folder (default experiments_pablo/raw_data/)')
+  p.add_argument('--raw-dir', default=str(RAW), help='recordings folder (default raw_data/)')
   sub = p.add_subparsers(dest='cmd', required=True)
   sub.add_parser('list', help='list local recordings with their ids').set_defaults(func=cmd_list)
 
@@ -328,7 +328,7 @@ def main():
                       'a unique part of it (e.g. the tag), or an id prefix')
   e.add_argument('--all', action='store_true', help='export every recording')
   e.add_argument('-o', '--output',
-                 help='archive to write (default experiments_pablo/exports/recordings_<name>_<date>.tar.gz)')
+                 help='archive to write (default exports/recordings_<name>_<date>.tar.gz)')
   e.set_defaults(func=cmd_export)
 
   i = sub.add_parser('import', help='add the recordings of archives that you do not have yet')

@@ -32,7 +32,7 @@ at each pass, as a rule running during sampling would. Definitions: AGENT_DOCUME
 ("Stopping rules"); the page's version of the math is dashboard/stopping.js.
 
 Usage (from the repo root; about 1 min for all 15 recordings of 2026-11-18)
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py
+  .venv/bin/python scripts/stopping_rules.py
   ... --only sudoku-hard/steps256_T1_n128_bs64_seed1_2026 --decoder argmax --region all
   ... --signals entropy:worst,tv_prev:mean,change --no-cv --json /path/out.json
 """
@@ -42,15 +42,15 @@ import sys
 import warnings
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
-sys.path.insert(0, str(HERE / 'scripts'))
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 import numpy as np  # noqa: E402
 
 import build_dashboard as bd  # noqa: E402  (METRICS, GRID_TASKS, TASK_REGIONS, task_regions)
 
-RAW = HERE / 'raw_data'
+RAW = ROOT / 'raw_data'
 B_GRID = (-2, -1, -0.5, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16)  # decades of relaxation, pass 1 -> N
 DEFAULT_SIGNALS = ('entropy:worst', 'entropy:mean', 'log_gap:worst', 'margin:worst', 'top1_logp:worst',
                    'js_prev:worst', 'js_prev:mean', 'tv_prev:worst', 'tv_prev:mean', 'change')

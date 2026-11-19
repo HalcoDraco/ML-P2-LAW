@@ -1,6 +1,6 @@
 # Notation, LAW sampling and trajectory metrics
 
-This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](../related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions, and the Maze parts (§2, §5 item 8) on 2026-11-17, against the same code and the Maze checkpoints of `hf/LAW-cs433` at `acdfd24`. Step 0 (§5) was added on 2026-11-17, and its note on the prompt slots the same day. The stopping rules (§5, last subsection) were added on 2026-11-18.
+This file is the shared vocabulary for writing about LAW. It covers Pablo's notation and its equivalents in the paper (arXiv 2610.30068, [`related_work/2610.30068.pdf`](related_work/2610.30068.pdf)) and in the lab's code (`github/law/`). It also gives the sampling procedure, checked against both, and defines the per-step quantities recorded for the stopping-time study. **Last checked: 2026-11-14**, against the paper (v3) and `github/law` at `3055c55`; the Sudoku parts (§2, §5 item 7) and the variants of the state update and of the initial state (§3) were added on 2026-11-16 against the same versions, and the Maze parts (§2, §5 item 8) on 2026-11-17, against the same code and the Maze checkpoints of `hf/LAW-cs433` at `acdfd24`. Step 0 (§5) was added on 2026-11-17, and its note on the prompt slots the same day. The stopping rules (§5, last subsection) were added on 2026-11-18.
 
 ## Index
 
@@ -14,7 +14,7 @@ This file is the shared vocabulary for writing about LAW. It covers Pablo's nota
 ## 1. How to use this file
 
 - Write math about LAW in Pablo's notation, in LaTeX (`$...$` inline, `$$...$$` for display). When the paper or the code uses a different symbol, look it up in §2.
-- §5 defines every quantity stored in `raw_data/`. AGENT_DOCUMENTATION.md §5.2 gives the array names and shapes. To change a definition, edit §5 first, then `scripts/record_trajectories.py`, and log the change in RESEARCH_NOTEBOOK.md.
+- §5 defines every quantity stored in `raw_data/`. AGENT_DOCUMENTATION.md §5.2 gives the array names and shapes. To change a definition, edit §5 first, then `scripts/record_trajectories.py`, and log the change in the research notebook (Pablo's: `experiments_pablo/RESEARCH_NOTEBOOK.md`).
 - Edit in place. Keep the "Last checked" line current when you re-check against a new paper version or lab commit.
 
 ## 2. Symbols: Pablo, paper, code
@@ -128,7 +128,7 @@ Step 1 starts from the embeddings of random tokens, the vertices of the simplex 
 
 ## 4. Check of the diagram
 
-[`related_work/Diffusion_Loopholing_LAW.html`](../related_work/Diffusion_Loopholing_LAW.html), checked against the paper and the code on 2026-11-14.
+[`related_work/Diffusion_Loopholing_LAW.html`](related_work/Diffusion_Loopholing_LAW.html), checked against the paper and the code on 2026-11-14.
 
 **Correct as drawn.**
 
@@ -164,11 +164,11 @@ Step 1 starts from the embeddings of random tokens, the vertices of the simplex 
    - The toy decodes LAW with the argmax, whereas the GSM8K setting samples. Both agree at $T = 0.1$ almost always.
 8. **Not checked.** The flow-LM (FLM) panel and column, because that paper isn't in `related_work/`.
 
-**What the first recording adds** (16 problems, $T = 0.1$, 32 steps; RESEARCH_NOTEBOOK.md 2026-11-14 18:40). The geometry panel draws LAW moving gradually through the interior of the hull. At $T = 0.1$ that is not what happens. The first prediction $\hat p_N$ is already sharp: its mean entropy is 0.04 nats, and half of the slots already have their final top-1 token. One update therefore takes the state from the random-token vertex to near a vertex, and later steps move only a few slots. The gradual interior path may fit $T = 1$, which hasn't been measured yet.
+**What the first recording adds** (16 problems, $T = 0.1$, 32 steps; `experiments_pablo/RESEARCH_NOTEBOOK.md` 2026-11-14 18:40). The geometry panel draws LAW moving gradually through the interior of the hull. At $T = 0.1$ that is not what happens. The first prediction $\hat p_N$ is already sharp: its mean entropy is 0.04 nats, and half of the slots already have their final top-1 token. One update therefore takes the state from the random-token vertex to near a vertex, and later steps move only a few slots. The gradual interior path may fit $T = 1$, which hasn't been measured yet.
 
 ## 5. Trajectory metrics
 
-These are the quantities recorded for the stopping-time study (RESEARCH_PLAN.md O5). Pablo will plot them later (O6).
+These are the quantities recorded for the stopping-time study (`experiments_pablo/RESEARCH_PLAN.md` O5). Pablo will plot them later (O6).
 
 They are defined for problem $i$, pass $s = 1, \dots, N$ in sampling order ($n = N - s + 1$), and generated slot $\ell \ge P_i$; prompt slots are excluded. $p_s^\ell \in \Delta^{\lvert V\rvert}$ denotes $\hat p$ at pass $s$ and slot $\ell$, and $p^\ell_s(v)$ its value at token $v$. Logarithms are natural (nats).
 
@@ -239,7 +239,7 @@ which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV rew
 
 **Which slots.** All generated slots are stored, including the tail after the program (EOS, then `[PAD]`), which the model predicts too. For per-program statistics, restrict to the slots before the first EOS of the final decode. For Sudoku, restrict to the **blank cells** ($Z(r, c) = 0$, 51 per hard puzzle): the 30 clue cells and the 8 separators are copied from the prompt. For Maze, restrict to the **open cells** ($M(r, c) = $ `.`, about 250 per maze), where the model chooses path or open; the walls, S and G are copied from the prompt. The cells the final decode marks as path (70–89 per solved maze) are a narrower choice.
 
-**Plots.** The dashboard in `experiments_pablo/dashboard/` (AGENT_DOCUMENTATION.md §5.3) plots all of these, per experiment and across experiments:
+**Plots.** The dashboard in `dashboard/` (AGENT_DOCUMENTATION.md §5.3) plots all of these, per experiment and across experiments:
 
 - per-step accuracy $a_s$ (both decoders), per problem and averaged;
 - top-1 changes, settled slots and settling steps;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Record the per-step trajectory of LAW sampling for a model of experiments_pablo/models.toml
-(raw data for the stopping-time study; RESEARCH_PLAN.md O5, definitions in NOTATION.md).
+"""Record the per-step trajectory of LAW sampling for a model of models.toml
+(raw data for the stopping-time study, experiments_pablo/RESEARCH_PLAN.md O5; definitions in NOTATION.md).
 
 What it records
   It runs the lab's own LAW sampler (github/law/samplers.py, LAWSampler) on the first N
@@ -71,21 +71,21 @@ Faithfulness
   noise stay the lab's too, and runs that differ only in --state-update share their c_N.
 
 Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
-  experiments_pablo/raw_data/<model>/<tag>/
+  raw_data/<model>/<tag>/
     meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  step0.npz
     decodes_step0.jsonl  config.yaml  run.log
   scripts/build_dashboard.py turns these into the dashboard's data (AGENT_DOCUMENTATION.md §5.3).
 
 Usage (from the repo root; the models: scripts/registry.py, or --list)
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+  .venv/bin/python scripts/record_trajectories.py \\
       gsm8k-ft50k --num-examples 16 --steps 32 --temperature 0.1      # about 1.5 min
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+  .venv/bin/python scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3     # about 16 s
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+  .venv/bin/python scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --state-update flow
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+  .venv/bin/python scripts/record_trajectories.py \\
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --init gauss
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \\
+  .venv/bin/python scripts/record_trajectories.py \\
       maze-hard --num-examples 16 --steps 256 --temperature 1
 """
 import argparse
@@ -103,21 +103,20 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-REPO = HERE.parent
-LAB = REPO / 'github' / 'law'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+LAB = ROOT / 'github' / 'law'
 SCORER = Path(__file__).resolve().with_name('gsm8k_score.py')
 
-# Everything the lab's code writes stays inside experiments_pablo/ (AGENTS.md).
-os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
+# Everything the lab's code writes stays in our folders, never in github/law (AGENTS.md).
+os.environ.setdefault('HF_HOME', str(ROOT / '.cache' / 'huggingface'))
 os.environ.setdefault('PYTORCH_CUDA_ALLOC_CONF', 'expandable_segments:True')
 os.environ.setdefault('TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD', '1')  # as in the lab's sample scripts
 os.environ.setdefault('WANDB_MODE', 'offline')
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
-sys.path[:0] = [str(HERE / 'shims'), str(LAB)]  # flash-attn stand-in, then the lab's modules
-sys.path.append(str(HERE / 'scripts'))           # registry, sudoku_data, maze_data
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
+sys.path[:0] = [str(ROOT / 'shims'), str(LAB)]  # flash-attn stand-in, then the lab's modules
+sys.path.append(str(ROOT / 'scripts'))           # registry, sudoku_data, maze_data
 
-import registry  # noqa: E402  (experiments_pablo/scripts/registry.py: the models of models.toml)
+import registry  # noqa: E402  (scripts/registry.py: the models of models.toml)
 
 
 class Tee:
@@ -139,7 +138,7 @@ class Tee:
 def parse_args():
   p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                               formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument('model', nargs='?', help='model of experiments_pablo/models.toml (see --list)')
+  p.add_argument('model', nargs='?', help='model of models.toml (see --list)')
   p.add_argument('--list', action='store_true', help='list the models and exit')
   p.add_argument('--num-examples', type=int, default=16,
                  help='first N problems of the task: GSM8K test problems, Sudoku validation puzzles, '
@@ -166,7 +165,7 @@ def parse_args():
   p.add_argument('--timeout', type=float, default=5.0, help='GSM8K: sandbox timeout (lab default 5 s)')
   p.add_argument('--workers', type=int, default=8, help='GSM8K: parallel sandbox processes')
   p.add_argument('--tag', help='run folder name (default steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>)')
-  p.add_argument('--out-dir', help='output folder (default experiments_pablo/raw_data/<model>/<tag>)')
+  p.add_argument('--out-dir', help='output folder (default raw_data/<model>/<tag>)')
   return p.parse_args()
 
 
@@ -411,7 +410,7 @@ class Gsm8kTask(Task):
 
   def prepare(self, n_examples, steps, temperature, batch_size, out):
     # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache).
-    cache_dir = HERE / 'data_cache' / f'gsm8k_first{n_examples}'
+    cache_dir = ROOT / 'data_cache' / f'gsm8k_first{n_examples}'
     subset_json = cache_dir / 'gsm8k_test.json'
     if not subset_json.exists():
       cache_dir.mkdir(parents=True, exist_ok=True)
@@ -661,7 +660,7 @@ class SudokuTask(Task):
       'dataset': {'name': 'sudoku', 'split': 'validation', 'difficulty': self.difficulty,
                   'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
                   'data_seed': int(config.data.data_seed),
-                  'cache': str((self.cache_dir / sudoku_data.dataset_dir_name(config)).relative_to(HERE))},
+                  'cache': str((self.cache_dir / sudoku_data.dataset_dir_name(config)).relative_to(ROOT))},
       'row_separator_id': sep, 'empty_cell_id': tokenizer.empty_token_id,
       'malformed_decodes': n_malformed, 'violations_correct_inconsistencies': inconsistent,
     }
@@ -861,7 +860,7 @@ class MazeTask(Task):
       'dataset': {'name': 'maze', 'split': 'validation', 'generator': str(config.data.generator),
                   'grid_size': int(config.data.grid_size), 'min_rating': int(config.data.min_rating),
                   'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
-                  'data_seed': int(config.data.data_seed), 'cache': str(self.dataset_dir.relative_to(HERE))},
+                  'data_seed': int(config.data.data_seed), 'cache': str(self.dataset_dir.relative_to(ROOT))},
       'token_ids': {'reserved': tokenizer.blank_id, 'wall': tokenizer.wall_id, 'open': tokenizer.open_id,
                     'start': tokenizer.start_id, 'goal': tokenizer.goal_id, 'path': tokenizer.path_id},
       'final_scores': {**final, 'what': ("final eta_raw decode, the lab's four criteria: correct = "
@@ -946,7 +945,7 @@ def main():
   ckpt = Path(args.ckpt).resolve() if args.ckpt else model.checkpoint
   if not ckpt.is_file():
     raise SystemExit(f'Missing checkpoint {ckpt}; download it with '
-                     f'experiments_pablo/scripts/download.sh {model.name}')
+                     f'scripts/download.sh {model.name}')
   ckpt_source = None if args.ckpt else model.source()
   n_examples, temperature = args.num_examples, args.temperature
   steps = args.steps or lab_default_steps(model.script)
@@ -957,7 +956,7 @@ def main():
              + ('' if args.state_update == 'law' else f'_{args.state_update}'))
   tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{batch_size}_'
                      f'seed{args.seed}{variant}_{start:%Y%m%d-%H%M%S}')
-  out = Path(args.out_dir) if args.out_dir else HERE / 'raw_data' / model.name / tag
+  out = Path(args.out_dir) if args.out_dir else ROOT / 'raw_data' / model.name / tag
   out.mkdir(parents=True, exist_ok=False)
   log_file = open(out / 'run.log', 'w')
   sys.stdout = Tee(sys.__stdout__, log_file)
@@ -1232,16 +1231,16 @@ def main():
     'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
                    + ('' if init_fn is None else f', {args.init} initial state')
                    + ('' if update_fn is None else f', {args.state_update} state update')
-                   + '; stopping-time study). Definitions: experiments_pablo/NOTATION.md; file '
-                   'layout: experiments_pablo/AGENT_DOCUMENTATION.md §5.2.',
+                   + '; stopping-time study). Definitions: NOTATION.md; file '
+                   'layout: AGENT_DOCUMENTATION.md §5.2.',
     'started': f'{start:%Y-%m-%d %H:%M:%S}', 'finished': f'{end:%Y-%m-%d %H:%M:%S}',
     'duration_s': round((end - start).total_seconds(), 1),
     'gpu_stage_s': round(gpu_seconds, 1), 'scoring_s': round(scoring_seconds, 1),
     'mean_sampler_step_s': round(float(np.mean(step_seconds)), 4),
     'command': ' '.join([sys.executable] + sys.argv),
     'model': model.name, 'task': task.name, 'setting': model.lab_script,
-    'lab_script': str(model.script.relative_to(REPO)),
-    'checkpoint': str(ckpt.relative_to(HERE)) if ckpt.is_relative_to(HERE) else str(ckpt),
+    'lab_script': str(model.script.relative_to(ROOT)),
+    'checkpoint': str(ckpt.relative_to(ROOT)) if ckpt.is_relative_to(ROOT) else str(ckpt),
     'checkpoint_bytes': ckpt.stat().st_size, 'checkpoint_source': ckpt_source,
     'hydra_overrides': overrides,
     'num_problems': n,
@@ -1283,7 +1282,7 @@ def main():
     'accuracy_per_step_argmax': [round(float(a), 4) for a in acc_argmax],
     'versions': {'python': sys.version.split()[0], 'torch': torch.__version__,
                  'cuda': torch.version.cuda, 'gpu': torch.cuda.get_device_name(0)},
-    'git': {'repo': git_head(REPO), 'github/law': git_head(LAB),
+    'git': {'repo': git_head(ROOT), 'github/law': git_head(LAB),
             **({ckpt_source['submodule']: ckpt_source['revision']} if ckpt_source else {})},
     'conventions': {**CONVENTIONS, **task.conventions},
     'files': files_doc,
@@ -1298,8 +1297,8 @@ def main():
   sizes = {p.name: f'{p.stat().st_size / 1e6:.1f} MB' for p in sorted(out.iterdir())}
   print(f'[record] wrote {out}: {sizes}')
   print(f'[record] done in {(end - start).total_seconds():.0f} s')
-  print('[record] to view it: experiments_pablo/.venv/bin/python experiments_pablo/scripts/'
-        'build_dashboard.py, then open experiments_pablo/dashboard/index.html')
+  print('[record] to view it: .venv/bin/python scripts/'
+        'build_dashboard.py, then open dashboard/index.html')
 
 
 if __name__ == '__main__':

@@ -11,7 +11,7 @@ the target). The generator's output depends only on the seed, not on the number 
 processes. This script:
 
   1. generates the dataset with the lab's own function and config (data=maze), into
-     experiments_pablo/data_cache/maze_hrmhard_twocopy_grid20_rating71_train1000_valid1000_seed42/,
+     data_cache/maze_hrmhard_twocopy_grid20_rating71_train1000_valid1000_seed42/,
      unless it is already there (the lab's maze_eval and the recorder both read that folder);
   2. with --check FILE (a results.json of the lab's maze_eval, e.g. the ones released next to
      the checkpoints in hf/LAW-cs433/maze/*/), checks the validation mazes: each record's
@@ -24,8 +24,8 @@ first N validation mazes, and the recorder slices the same N.
 
 Usage (from the repo root). The first call generates the 2,000 mazes: 21.5 min here, on the 8
 processes the generator always uses (102.8 million trials at an acceptance of about 2e-5).
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/maze_data.py
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/maze_data.py \\
+  .venv/bin/python scripts/maze_data.py
+  .venv/bin/python scripts/maze_data.py \\
       --check hf/LAW-cs433/maze/rho2-seed1/results.json
 The last line printed on stdout is the folder to pass as data.cache_dir (CACHE_DIR); the
 progress goes to stderr.
@@ -36,12 +36,12 @@ import os
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-LAB = HERE.parent / 'github' / 'law'
-CACHE = HERE / 'data_cache'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+LAB = ROOT / 'github' / 'law'
+CACHE = ROOT / 'data_cache'
 
-os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
+os.environ.setdefault('HF_HOME', str(ROOT / '.cache' / 'huggingface'))
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
 if str(LAB) not in sys.path:
   sys.path.insert(0, str(LAB))
 

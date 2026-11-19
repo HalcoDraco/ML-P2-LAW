@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""The registry of runnable models, experiments_pablo/models.toml, for every script here.
+"""The registry of runnable models, models.toml, for every script here.
 (Named registry, not models: the lab code has a package `models`.)
 
 A model is one of the lab's sampling scripts plus a released checkpoint in one of the lab's
@@ -10,8 +10,8 @@ Hugging Face repos (the submodules hf/<name>). The scripts take a model name:
 and scripts/build_dashboard.py reads the paper's numbers from it.
 
 Usage (from the repo root)
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py              # list the models
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py shell <model>
+  .venv/bin/python scripts/registry.py              # list the models
+  .venv/bin/python scripts/registry.py shell <model>
       prints shell assignments (MODEL_SCRIPT, MODEL_CKPT, ..., and the model's env as exports)
       for the .sh scripts; exit status 2 for an unknown model
 """
@@ -23,10 +23,9 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-REPO = HERE.parent
-LAB = REPO / 'github' / 'law'
-REGISTRY = HERE / 'models.toml'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+LAB = ROOT / 'github' / 'law'
+REGISTRY = ROOT / 'models.toml'
 TASK_OF_MODE = {'gsm8k_eval': 'gsm8k', 'sudoku_eval': 'sudoku', 'maze_eval': 'maze'}
 FIELDS = {'description', 'lab_script', 'checkpoint', 'env', 'paper'}
 
@@ -48,16 +47,16 @@ class Model:
   @property
   def checkpoint(self):
     """Where the downloaded checkpoint lives (scripts/download.sh)."""
-    return HERE / 'checkpoints' / (self.path if self.repo == 'law' else f'{self.repo}/{self.path}')
+    return ROOT / 'checkpoints' / (self.path if self.repo == 'law' else f'{self.repo}/{self.path}')
 
   @property
   def checkpoint_rel(self):
-    return str(self.checkpoint.relative_to(HERE))
+    return str(self.checkpoint.relative_to(ROOT))
 
   @property
   def pointer(self):
     """The Git LFS pointer of the checkpoint in our submodule of the lab repo."""
-    return REPO / 'hf' / self.repo / self.path
+    return ROOT / 'hf' / self.repo / self.path
 
   @property
   def task(self):
@@ -74,7 +73,7 @@ class Model:
   def source(self):
     """Hugging Face repo id, submodule and pinned revision of the checkpoint."""
     return {'repo': hf_repo_id(self.repo), 'submodule': f'hf/{self.repo}', 'path': self.path,
-            'revision': _git(REPO / 'hf' / self.repo, 'rev-parse', 'HEAD')}
+            'revision': _git(ROOT / 'hf' / self.repo, 'rev-parse', 'HEAD')}
 
 
 def _git(path, *args):
@@ -87,7 +86,7 @@ def _git(path, *args):
 
 def hf_repo_id(repo):
   """'nadjushenka12/law' for hf/law: from the submodule's URL in .gitmodules."""
-  url = _git(REPO, 'config', '-f', '.gitmodules', '--get', f'submodule.hf/{repo}.url')
+  url = _git(ROOT, 'config', '-f', '.gitmodules', '--get', f'submodule.hf/{repo}.url')
   return url.removeprefix('https://huggingface.co/') if url else None
 
 
@@ -110,7 +109,7 @@ def load():
 def get(name):
   models = load()
   if name not in models:
-    raise SystemExit(f'Unknown model {name!r}. Models in {REGISTRY.relative_to(REPO)}: '
+    raise SystemExit(f'Unknown model {name!r}. Models in {REGISTRY.relative_to(ROOT)}: '
                      + ', '.join(models))
   return models[name]
 
@@ -131,7 +130,7 @@ def print_list(file=sys.stdout):
   for m in models.values():
     print(f'{m.name:<{width}}  {m.task or "?":<6}  {"downloaded" if m.downloaded else "-":<10}  '
           f'{m.description}', file=file)
-  print(f'\n(models.toml: {REGISTRY}; download with experiments_pablo/scripts/download.sh <model>)',
+  print(f'\n(models.toml: {REGISTRY}; download with scripts/download.sh <model>)',
         file=file)
 
 

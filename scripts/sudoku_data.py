@@ -9,7 +9,7 @@ therefore depends on the whole generation, and data.num_valid=16 would give 16 o
 puzzles, not the first 16 of the 2000 the checkpoints are evaluated on. This script:
 
   1. generates the full dataset with the lab's own function and config (data=sudoku), into
-     experiments_pablo/data_cache/sudoku_<difficulty>_train48000_valid2000_seed42/, unless it
+     data_cache/sudoku_<difficulty>_train48000_valid2000_seed42/, unless it
      is already there (the lab's sudoku_eval reads the same folder);
   2. with --first N, writes a copy that holds only the first N validation puzzles, for the
      lab's sudoku_eval (scripts/run_lab_sample.sh with NUM_EXAMPLES=N):
@@ -23,8 +23,8 @@ by its index and Pool.imap returns them in order.
 
 Usage (from the repo root). The first call generates 50,000 puzzles: about 10 min for 'hard'
 on 16 processes (132 ms per puzzle and process).
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/sudoku_data.py --difficulty hard
-  experiments_pablo/.venv/bin/python experiments_pablo/scripts/sudoku_data.py --difficulty hard --first 16
+  .venv/bin/python scripts/sudoku_data.py --difficulty hard
+  .venv/bin/python scripts/sudoku_data.py --difficulty hard --first 16
 The last line printed on stdout is the folder to pass as data.cache_dir (CACHE_DIR); the
 progress goes to stderr.
 """
@@ -33,12 +33,12 @@ import os
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]  # experiments_pablo/
-LAB = HERE.parent / 'github' / 'law'
-CACHE = HERE / 'data_cache'
+ROOT = Path(__file__).resolve().parents[1]  # the repo root
+LAB = ROOT / 'github' / 'law'
+CACHE = ROOT / 'data_cache'
 
-os.environ.setdefault('HF_HOME', str(HERE / '.cache' / 'huggingface'))
-sys.pycache_prefix = str(HERE / '.cache' / 'pycache')
+os.environ.setdefault('HF_HOME', str(ROOT / '.cache' / 'huggingface'))
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
 if str(LAB) not in sys.path:
   sys.path.insert(0, str(LAB))
 

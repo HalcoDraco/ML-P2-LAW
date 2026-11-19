@@ -1,7 +1,7 @@
-# Real checkpoints downloaded from Hugging Face (scripts/lab.sh download). ~2.5 GB each, never commit.
+# Real checkpoints downloaded from Hugging Face (scripts/lab.sh download, scripts/download.sh). ~2.5 GB each, never commit.
 checkpoints/
 
-# Dataset cache used by the lab's scripts (CACHE_DIR).
+# Dataset cache used by the lab's scripts (CACHE_DIR), including the generated Sudoku puzzles and mazes.
 data_cache/
 
 # Large model/weight files anywhere in our repo (GitHub rejects files > 100 MB).
@@ -17,3 +17,19 @@ __pycache__/
 venv/
 .ipynb_checkpoints/
 .env
+
+# HF cache (tokenizers), redirected .pyc files and other local caches of our scripts
+.cache/
+
+# Per-rank sample dumps: for single-GPU runs they duplicate results.json["records"]
+runs/**/rank_*.json
+
+# Dashboard data: generated from raw_data/ by scripts/build_dashboard.py (rebuild, don't commit)
+dashboard/data/
+
+# Trajectory recordings: too large for git (149 MB for one Sudoku run). Share them with
+# scripts/recordings.py export / import instead (AGENT_DOCUMENTATION.md §5.4).
+raw_data/
+
+# Archives written by scripts/recordings.py export
+exports/

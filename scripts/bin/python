@@ -7,7 +7,7 @@
 #   - our extra Hydra overrides (LAW_EXTRA_OVERRIDES, one per line) are appended. Hydra
 #     keeps the last value of a repeated key, so they win over the lab script's values.
 set -euo pipefail
-: "${LAW_VENV_PYTHON:?only meant to be used through experiments_pablo/scripts/run_lab_sample.sh}"
+: "${LAW_VENV_PYTHON:?only meant to be used through scripts/run_lab_sample.sh}"
 args=("$@")
 for i in "${!args[@]}"; do
   if [ "${args[$i]}" = "-m" ] && [ "${args[$((i + 1))]:-}" = "main" ]; then

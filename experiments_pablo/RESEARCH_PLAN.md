@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-18.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-19.**
 
 ## Index
 
@@ -16,7 +16,8 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 1. How to use this file
 
-- This is a **living document**: edit sections in place so they always describe *now*, and bump "Last updated". The history of how we got here goes in [RESEARCH_NOTEBOOK.md](RESEARCH_NOTEBOOK.md) (append-only). Procedures go in [AGENT_DOCUMENTATION.md](AGENT_DOCUMENTATION.md).
+- This is a **living document**: edit sections in place so they always describe *now*, and bump "Last updated". The history of how we got here goes in [RESEARCH_NOTEBOOK.md](RESEARCH_NOTEBOOK.md) (append-only). Procedures go in the repo's [AGENT_DOCUMENTATION.md](../AGENT_DOCUMENTATION.md).
+- **Paths are relative to the repo root**, where the shared setup lives since 2026-11-19: `models.toml`, `scripts/`, `runs/`, `raw_data/`, `dashboard/` (before, they were in this folder).
 - **Objectives** (§4) and **hypotheses** (§5) have stable IDs (O1, H1, …). Never reuse an ID. Set the status to *done* or *dropped* (objectives), or *supported*, *refuted* or *inconclusive* (hypotheses), and give the evidence: run folder plus notebook date.
 - Items marked *(proposed)* are the agent's suggestions, not agreed with Pablo or the lab yet. Pablo confirms or deletes them.
 - Keep it short. If a section grows past a screen, move details to the notebook and link them.
@@ -25,20 +26,21 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 - **Project:** research with the lab on LAW, *Loopholing All the Way: Language Modeling with pure Self-Conditioning* ([arXiv 2610.30068](https://arxiv.org/abs/2610.30068); code in `github/law/`, checkpoints in `hf/law/`). LAW is a continuous generative model built purely on self-conditioning. Each sampling step feeds the next one the *expected embedding* under the denoiser's prediction, and tokens are decoded once, at the end.
 - **Main objective of the project** (shared with the team, [../AGENTS.md](../AGENTS.md#research-objective)): **find out when to stop reasoning in LAW.** LAW refines its state for a fixed $N$ steps and decodes once at the end. The question is when the refinement can stop without losing accuracy, judged from signals visible during sampling. Ideas to borrow come from `related_work/`: Prophet's top-1 vs top-2 gap, SchED's progress-dependent threshold, and the temporal stability of answers from *Time Is a Feature*.
-- **This folder:** my own experiments, run locally on an RTX 2060 (6 GB), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. Since 2026-11-16, also **hard Sudoku** (exact match): the lab released its main Sudoku checkpoints separately, in `aerdna/LAW-cs433`. Since 2026-11-17, also **Maze-Hard 20×20** (valid shortest path), from the same repo. OWT has checkpoints but is scored by perplexity and is much more expensive.
-- **Approach:** record what the model predicts at every step (`raw_data/`, AGENT_DOCUMENTATION.md §4.6), plot it, then derive and test stopping rules. Notation and metric definitions: [NOTATION.md](NOTATION.md).
+- **My experiments:** run locally on an RTX 2060 (6 GB), with the team's shared setup at the repo root (in this folder until 2026-11-19), on the smallest task with released checkpoints: **TinyGSM → GSM8K accuracy**. Since 2026-11-16, also **hard Sudoku** (exact match): the lab released its main Sudoku checkpoints separately, in `aerdna/LAW-cs433`. Since 2026-11-17, also **Maze-Hard 20×20** (valid shortest path), from the same repo. OWT has checkpoints but is scored by perplexity and is much more expensive.
+- **Approach:** record what the model predicts at every step (`raw_data/`, AGENT_DOCUMENTATION.md §4.6), plot it, then derive and test stopping rules. Notation and metric definitions: [NOTATION.md](../NOTATION.md).
 
 ## 3. Current status
 
-*As of 2026-11-18 15:00.*
+*As of 2026-11-19 18:30.*
 
+- ✅ **Shared setup at the repo root; experiment menu grouped by task** (2026-11-19, Pablo's request; tooling, no new results). The dashboard, the scripts, `models.toml`, the venv, checkpoints, data cache, recordings and evaluation runs moved from `experiments_pablo/` to the repo root, with AGENT_DOCUMENTATION.md and NOTATION.md, so the whole team can use them; this folder keeps my plan and notebook. Experiment ids are unchanged, so bookmarked dashboard links still work. The dashboard's experiment menu now groups the runs by task, ordered by model and settings, with each variant under the run it pairs with (AGENT_DOCUMENTATION.md §5.3, "Finding an experiment"). Notebook 2026-11-19.
 - ✅ **Threshold stopping rules, simulated on the existing recordings** (O7, 2026-11-18, Pablo's request; no new runs). A rule stops each problem at the first pass where one signal (a metric over the region's worst slot or its mean, or the share of changed tokens) crosses a threshold, constant or relaxing with progress, and keeps the decode there. The thresholds are set per experiment.
   - **A constant threshold works.** It keeps the full run's accuracy at 5–21 mean NFE (5–27% of $N$) on every lab-sampler recording, where a fixed budget needs 7–114 and the oracle 3–8 (H5). Examples: Sudoku 128 × 256, 10.2 NFE, against 88 for a fixed budget; Maze (argmax), 16.9 against 113; GSM8K 32 × 64 at T=0.1, 6.6 against 18. Cross-validated, it loses 0–2 problems.
   - **A relaxing threshold** only gives up on the problems that never settle, as a step cap would (H11). It halves the NFE of the Sudoku-128 runs, also cross-validated, but brings little elsewhere.
   - **Maze must decode the argmax at the stop.**
   - Tools: the dashboard's new "Stopping rules" group, which sweeps every threshold (BUILD_VERSION 7), and `scripts/stopping_rules.py` (cross-validation; AGENT_DOCUMENTATION.md §5.3, §5.5; NOTATION.md §5, "Stopping rules"). Notebook 2026-11-18 14:55 and 15:00.
 - ✅ **Step 0 is recorded and shown** (2026-11-17, Pablo's request). Every recording now also holds step 0, the first pass's input as weights $q_0$ (one-hot on $z$, or the `gauss` mixture), recorded like a step (NOTATION.md §5, "Step 0"; files `step0.npz`, `decodes_step0.jsonl`). The dashboard starts every plot at $s = 0$ (BUILD_VERSION 5). All 15 existing recordings got it from `scripts/add_step0.py`, whose reruns reproduced every file of steps 1..N byte for byte. Step 0 is correct for no problem; at step 1 the sampled tokens change in every GSM8K generated slot and in 84–92% of the Sudoku and Maze slots (notebook 15:50). Only the generated slots start random; the prompt is clean at every step. The dashboard can also show the prompt (slot option "Whole sequence") and marks each slot's type (prompt, generated content, generated copy of the prompt, tail) with a thin strip (BUILD_VERSION 6, notebook 23:30).
-- ✅ **Maze is a third task** (2026-11-17). The lab released four Maze-Hard 20×20 checkpoints in `hf/LAW-cs433/maze/` (the submodule bump to `acdfd24` is not committed yet). Models: `maze-hard` (the paper's main configuration, $\rho = 2$, seed 1), `maze-hard-seed2`, `maze-hard-seed3` and `maze-hard-noreg` (sha256 and pickle audit OK). The lab's 1,000 validation mazes were generated locally and match the ground truths of its released results (1000/1000). Correct = a valid shortest path with the maze copied, the paper's metric; the recorder also keeps exact match with the labelled path, the wrong cells and a violation count that needs no label (0 exactly when correct; NOTATION.md §5, item 8). The dashboard shows the decoded maze at every step (AGENT_DOCUMENTATION.md §4.7, §5.3).
+- ✅ **Maze is a third task** (2026-11-17). The lab released four Maze-Hard 20×20 checkpoints in `hf/LAW-cs433/maze/` (the submodule bump to `acdfd24` was committed with the Maze work, `400640a`). Models: `maze-hard` (the paper's main configuration, $\rho = 2$, seed 1), `maze-hard-seed2`, `maze-hard-seed3` and `maze-hard-noreg` (sha256 and pickle audit OK). The lab's 1,000 validation mazes were generated locally and match the ground truths of its released results (1000/1000). Correct = a valid shortest path with the maze copied, the paper's metric; the recorder also keeps exact match with the labelled path, the wrong cells and a violation count that needs no label (0 exactly when correct; NOTATION.md §5, item 8). The dashboard shows the decoded maze at every step (AGENT_DOCUMENTATION.md §4.7, §5.3).
 - ✅ **First Maze recording:** `maze-hard`, 16 mazes × 256 NFE, T=1: **15/16** valid solutions, all 15 with the labelled path. The lab's evaluation gives identical final grids (16/16). One pass already solves 8/16 (η_raw). Folder: `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851/` (notebook 13:20 and 13:30; H10).
 - ✅ **Models are first-class** (2026-11-16). Every run is a model of `models.toml`: a lab script plus a released checkpoint (`gsm8k-ft50k`, `gsm8k-ft15k`, `gsm8k-scratch`, `sudoku-hard` and seeds 2–3). Every script takes the model's name, and outputs go to `runs/<model>/` and `raw_data/<model>/`. The lab's Hugging Face repos are submodules `hf/<name>`: `hf/law` and, since today, `hf/LAW-cs433` (hard Sudoku). New checkpoints are added as described in AGENT_DOCUMENTATION.md §4.7.
 - ✅ **Hard Sudoku is a second task** (2026-11-16). The model is `sudoku-hard`, seed 1 of the paper's main Sudoku configuration (sha256 and pickle audit OK). The lab's 2,000 validation puzzles were generated locally and checked. The recorder and the dashboard handle Sudoku: grid view, wrong cells, violations (AGENT_DOCUMENTATION.md §4.7).
@@ -118,7 +120,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 8. *(proposed)* Sudoku against the paper at its setting: 180 NFE, T=1, on all 2,000 validation puzzles (about 25 min with the lab's evaluation) and the three seeds. 128 puzzles at 256 NFE, T=1 gave 95.3% (seed-1 README: 95.7% at 180).
 9. ~~*(proposed)* O8: simulate the 0-violations rule and the signal rules (TV/JS, log-gap, settling) offline on the 128-puzzle T=1 recording, and check whether the signal rules stop as early without any solution-free verifier.~~ Done 2026-11-18 (threshold rules; O8 row).
 10. O9: Pablo's next sampler variants. Each one is a function in `STATE_UPDATES` or `INITS` (AGENT_DOCUMENTATION.md §4.6), recorded at the existing settings. *(proposed)* The missing cell at GSM8K 32 × 64, T=0.1: random tokens with `flow` (about 6.5 min), to compare the two starts under `flow` there. *(proposed)* For H8: the flow step started from the first prediction $\hat p_N E$ instead of $E(z)$.
-11. Commit the `hf/LAW-cs433` bump (c542f0d → acdfd24, the Maze checkpoints) on its own, as the repo's rules ask: `git add hf/LAW-cs433 && git commit -m "Bump hf/LAW-cs433"`.
+11. ~~Commit the `hf/LAW-cs433` bump (c542f0d → acdfd24, the Maze checkpoints) on its own, as the repo's rules ask.~~ Done: committed on 2026-11-17 in `400640a` ("maze"), together with the Maze work rather than on its own.
 12. *(proposed)* Maze on more mazes: 128 mazes × 256 NFE at T=1 (about 7.5 min, about 400 MB), then the other three Maze models at the same settings (H10, O10). The paper's setting, 800 NFE on all 1,000 mazes, takes about 3 h with the lab's evaluation; the released checkpoints score 84.5–88.2% there (paper 92.2%).
 
 ## 8. Reference numbers
@@ -157,7 +159,7 @@ All values checked against the PDF (`related_work/2610.30068.pdf`). The 1–64 N
 
 The paper also says LAW is the most accurate model from 2 to 64 NFE, and that LDDM-M is slightly more accurate from 512 NFE (both about 92%).
 
-**Ours** (regenerate with `experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py`):
+**Ours** (regenerate with `.venv/bin/python scripts/summarize_runs.py`):
 
 | Run (under `runs/gsm8k-ft50k/`) | NFE | T | n | Accuracy | 95% CI | Paper | Duration |
 |---|---|---|---|---|---|---|---|

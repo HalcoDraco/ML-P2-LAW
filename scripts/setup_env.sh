@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Create (or update) experiments_pablo/.venv: Python 3.12 + env/requirements.txt.
+# Create (or update) the repo's .venv: Python 3.12 + env/requirements.txt.
 # Needs uv (https://docs.astral.sh/uv/). Safe to re-run.
 #
-#   experiments_pablo/scripts/setup_env.sh
+#   scripts/setup_env.sh
 set -euo pipefail
-HERE="$(cd "$(dirname "$0")/.." && pwd)"   # experiments_pablo/
-cd "$HERE"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"   # the repo root
+cd "$ROOT"
 
 command -v uv >/dev/null || { echo "Needs uv: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2; exit 1; }
 [ -x .venv/bin/python ] || uv venv --python 3.12 .venv

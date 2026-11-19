@@ -1,6 +1,8 @@
-# Agent documentation: procedures for experiments_pablo/
+# Agent documentation: procedures for running LAW experiments
 
-How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RTX 2060 6 GB). Paths are relative to the repo root (`/home/pablo/ML-P2-LAW`) unless they start with `/`.
+How to run the lab's models locally, record what they predict at every step and read the recordings in the dashboard, with the shared setup at the repo root: `models.toml`, `scripts/`, `shims/`, `env/`, `dashboard/`, and the local `.venv/`, `checkpoints/`, `data_cache/`, `raw_data/`, `runs/`. The setup was built on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RTX 2060 6 GB), and every time and memory figure below was measured there. Paths are relative to the repo root (`/home/pablo/ML-P2-LAW` on Pablo's machine) unless they start with `/`.
+
+Until 2026-11-19 this setup lived in `experiments_pablo/`. Older notebook entries, `run_info.txt` files and recordings (`meta.json` `command`) name the old paths, such as `experiments_pablo/scripts/record_trajectories.py`; the same files are now at the root, without the `experiments_pablo/` prefix.
 
 ## Index
 
@@ -32,21 +34,21 @@ How to do things in this folder on Pablo's machine (Ryzen 7 5800X, 30 GB RAM, RT
 ## 1. How to use this file
 
 - Each section is a self-contained procedure. Use the index to jump to the one you need.
-- Change this file when a procedure changes or a new one is established, and say so in RESEARCH_NOTEBOOK.md. Keep measured numbers (timings, memory) up to date: future runs are planned from them.
-- Results do not go here. They go in RESEARCH_NOTEBOOK.md (events) and RESEARCH_PLAN.md §8 (reference table).
+- Change this file when a procedure changes or a new one is established, and say so in the research notebook of the person you work for (Pablo's: `experiments_pablo/RESEARCH_NOTEBOOK.md`). Keep measured numbers (timings, memory) up to date: future runs are planned from them.
+- Results do not go here. They go in that person's notebook (events) and research plan (Pablo's reference table: `experiments_pablo/RESEARCH_PLAN.md` §8).
 
 ## 2. Environment setup
 
 ```bash
-experiments_pablo/scripts/setup_env.sh
+scripts/setup_env.sh
 ```
 
-- Creates `experiments_pablo/.venv` with **Python 3.12**, the lab's version, using `uv`. The system Python is 3.14, which is too new for the pinned packages.
+- Creates `.venv` with **Python 3.12**, the lab's version, using `uv`. The system Python is 3.14, which is too new for the pinned packages.
 - Installs [env/requirements.txt](env/requirements.txt): **torch 2.7.0** (cu126 wheel; the driver supports CUDA 13.2) and **numpy 1.26.4**, as in the lab's README, plus the lab's pinned packages that sampling needs.
 - Not installed: flash-attn (no Turing support; replaced by `shims/`, see §7.1), lm-eval-harness, mauve, wandb, jupyter. Add packages to `env/requirements.txt` and re-run the script if a code path needs them.
 - Safe to re-run. It ends by printing the torch version and the GPU.
 - Check that the flash-attn stand-in still matches the reference math, after any torch or lab-code update:
-  `experiments_pablo/.venv/bin/python experiments_pablo/scripts/check_shim.py` (prints `shim OK`).
+  `.venv/bin/python scripts/check_shim.py` (prints `shim OK`).
 
 ## 3. Models and checkpoints
 
@@ -55,7 +57,7 @@ experiments_pablo/scripts/setup_env.sh
 Every run is a **model**: one of the lab's sampling scripts plus a released checkpoint. The models are listed in [`models.toml`](models.toml), and every script takes a model name: `download.sh`, `run_lab_sample.sh` (§4.1) and `record_trajectories.py` (§4.6). `build_dashboard.py` reads the paper's numbers from the same file. List the models and see which are downloaded:
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/registry.py
+.venv/bin/python scripts/registry.py
 ```
 
 | Model | Task | Checkpoint (lab repo: path) | What |
@@ -71,7 +73,7 @@ Each entry gives `lab_script` (under `github/law/scripts/sample/`, without `.sh`
 
 ### 3.2 The lab's Hugging Face repos
 
-The lab publishes checkpoints in more than one Hugging Face repo. Each one is a read-only submodule `hf/<name>` of our repo, like the code in `github/law` (repo-wide rules: [../AGENTS.md](../AGENTS.md)):
+The lab publishes checkpoints in more than one Hugging Face repo. Each one is a read-only submodule `hf/<name>` of our repo, like the code in `github/law` (repo-wide rules: [AGENTS.md](AGENTS.md)):
 
 | Submodule | Hugging Face repo | Holds |
 |---|---|---|
@@ -83,15 +85,15 @@ The `.ckpt` files there are Git LFS pointers; the configs and READMEs are real. 
 ### 3.3 Downloading
 
 ```bash
-experiments_pablo/scripts/download.sh <model>                                  # e.g. sudoku-hard
-experiments_pablo/scripts/download.sh <path in hf/law> ...                     # any file of hf/law
-experiments_pablo/scripts/download.sh --repo LAW-cs433 seed2/81-15385.ckpt     # any file of hf/<lab repo>
-experiments_pablo/scripts/download.sh --include "tinygsm/pretrain/lddm/**"
+scripts/download.sh <model>                                  # e.g. sudoku-hard
+scripts/download.sh <path in hf/law> ...                     # any file of hf/law
+scripts/download.sh --repo LAW-cs433 seed2/81-15385.ckpt     # any file of hf/<lab repo>
+scripts/download.sh --include "tinygsm/pretrain/lddm/**"
 ```
 
-- The same files as the repo's `scripts/lab.sh download`, but they land in `experiments_pablo/checkpoints/`: `checkpoints/<path>` for `hf/law`, `checkpoints/<lab repo>/<path>` for any other (e.g. `checkpoints/LAW-cs433/seed1/81-15385.ckpt`). The revision is the one the submodule is pinned to; the Hugging Face repo comes from its URL in `.gitmodules`. It uses the venv's `hf` CLI, with `HF_HOME` in `experiments_pablo/.cache/huggingface`.
+- The same files, in the same folder, as `scripts/lab.sh download` (which needs a system-wide `hf`; this script uses the venv's): `checkpoints/<path>` for `hf/law`, `checkpoints/<lab repo>/<path>` for any other (e.g. `checkpoints/LAW-cs433/seed1/81-15385.ckpt`). The revision is the one the submodule is pinned to; the Hugging Face repo comes from its URL in `.gitmodules`. It uses the venv's `hf` CLI, with `HF_HOME` in `.cache/huggingface`.
 - Every `.ckpt` named explicitly is checked against the `oid sha256:` of its LFS pointer (`[download] sha256 OK`). Check a size before downloading many: `grep '^size' hf/<lab repo>/<path>`.
-- **A checkpoint from a new source: audit its pickle before the first load.** The checkpoints are full pickles, and our scripts load them with `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`, as the lab's do, so `torch.load` runs whatever callables the pickle names. [`scripts/audit_checkpoint.py`](scripts/audit_checkpoint.py) lists them without running anything (a restricted unpickler that returns stubs) and exits with status 1 on a module outside torch, collections, omegaconf, typing, builtins, the lab's `dataloader` and the HF tokenizer libraries: `experiments_pablo/.venv/bin/python -I experiments_pablo/scripts/audit_checkpoint.py <file.ckpt>`. On 2026-11-16: 15 globals for `sudoku-hard` and 20 for `gsm8k-ft50k`, all expected. On 2026-11-17: 15 for each Maze model (the Sudoku set, with `dataloader.MazeTokenizer`).
+- **A checkpoint from a new source: audit its pickle before the first load.** The checkpoints are full pickles, and our scripts load them with `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`, as the lab's do, so `torch.load` runs whatever callables the pickle names. [`scripts/audit_checkpoint.py`](scripts/audit_checkpoint.py) lists them without running anything (a restricted unpickler that returns stubs) and exits with status 1 on a module outside torch, collections, omegaconf, typing, builtins, the lab's `dataloader` and the HF tokenizer libraries: `.venv/bin/python -I scripts/audit_checkpoint.py <file.ckpt>`. On 2026-11-16: 15 globals for `sudoku-hard` and 20 for `gsm8k-ft50k`, all expected. On 2026-11-17: 15 for each Maze model (the Sudoku set, with `dataloader.MazeTokenizer`).
 - Downloaded so far (keep this list current; `registry.py` shows it too):
 
 | Model | Local file (under `checkpoints/`) | Verified |
@@ -107,16 +109,16 @@ There are two ways to run a model (§3.1), and both take its name: the lab's own
 ### 4.1 With the wrapper (recommended)
 
 ```bash
-NUM_EXAMPLES=16 STEPS=64 TEMPERATURE=0.1 experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k
-NUM_EXAMPLES=16 STEPS=100 TEMPERATURE=0.3 experiments_pablo/scripts/run_lab_sample.sh sudoku-hard
-NUM_EXAMPLES=16 STEPS=256 TEMPERATURE=1 experiments_pablo/scripts/run_lab_sample.sh maze-hard
+NUM_EXAMPLES=16 STEPS=64 TEMPERATURE=0.1 scripts/run_lab_sample.sh gsm8k-ft50k
+NUM_EXAMPLES=16 STEPS=100 TEMPERATURE=0.3 scripts/run_lab_sample.sh sudoku-hard
+NUM_EXAMPLES=16 STEPS=256 TEMPERATURE=1 scripts/run_lab_sample.sh maze-hard
 ```
 
 [`scripts/run_lab_sample.sh`](scripts/run_lab_sample.sh) runs the model's lab script, **unmodified**, with the model's checkpoint and `env`. A path to a lab sampling script also works in place of a model name; the checkpoint is then the script's default under `checkpoints/`, or `CKPT_PATH`. It changes only the following:
 
 - `python` is our stand-in [`scripts/bin/python`](scripts/bin/python). It runs `.venv`'s Python, turns `-m main` into `-m law_local_main` (CPU checkpoint loading, §7.2), appends our Hydra overrides and prints the final command.
 - `shims/` goes on `PYTHONPATH` (flash-attn stand-in, §7.1).
-- Everything is kept inside `experiments_pablo/`:
+- Everything is kept in our own folders at the repo root, never in `github/law` or `hf/`:
   - `CKPT_PATH` defaults to the model's checkpoint (§3.3);
   - `OUTPUT_DIR` defaults to `runs/<model>/<RUN_TAG>` (with a lab script path: `runs/<script path under github/law/scripts/sample/>/<RUN_TAG>`);
   - `CACHE_DIR` defaults to `data_cache/`;
@@ -127,8 +129,8 @@ NUM_EXAMPLES=16 STEPS=256 TEMPERATURE=1 experiments_pablo/scripts/run_lab_sample
 To run long jobs in the background and follow them:
 
 ```bash
-STEPS=64 nohup experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k > /dev/null 2>&1 &
-tail -f experiments_pablo/runs/gsm8k-ft50k/<RUN_TAG>/run.log     # progress bar: "Rank 0 sampling: k/165"
+STEPS=64 nohup scripts/run_lab_sample.sh gsm8k-ft50k > /dev/null 2>&1 &
+tail -f runs/gsm8k-ft50k/<RUN_TAG>/run.log     # progress bar: "Rank 0 sampling: k/165"
 ```
 
 ### 4.2 Fully manual, without the wrapper
@@ -137,20 +139,20 @@ This is exactly what the wrapper runs for `gsm8k-ft50k`, with every piece visibl
 
 ```bash
 cd /home/pablo/ML-P2-LAW/github/law
-EXP=/home/pablo/ML-P2-LAW/experiments_pablo
-OUT=$EXP/runs/manual/steps64                      # any folder inside experiments_pablo/
-export PYTHONPATH=$EXP/shims                      # flash_attn stand-in + law_local_main
-export PYTHONPYCACHEPREFIX=$EXP/.cache/pycache    # no __pycache__ inside github/law
-export HF_HOME=$EXP/.cache/huggingface            # tokenizer downloads
+ROOT=/home/pablo/ML-P2-LAW                        # the repo root
+OUT=$ROOT/runs/manual/steps64                     # any folder of ours, outside github/law
+export PYTHONPATH=$ROOT/shims                     # flash_attn stand-in + law_local_main
+export PYTHONPYCACHEPREFIX=$ROOT/.cache/pycache   # no __pycache__ inside github/law
+export HF_HOME=$ROOT/.cache/huggingface           # tokenizer downloads
 export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1         # set by the lab scripts too (the checkpoints are full pickles)
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-$EXP/.venv/bin/python -u -m law_local_main \
+$ROOT/.venv/bin/python -u -m law_local_main \
     mode=gsm8k_eval \
-    eval.checkpoint_path=$EXP/checkpoints/tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt \
+    eval.checkpoint_path=$ROOT/checkpoints/tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt \
     data=gsm8k-test \
     data.tokenizer_name_or_path=HuggingFaceTB/SmolLM-135M \
     data.data_path=$PWD/data/gsm8k_test.json \
-    data.cache_dir=$EXP/data_cache \
+    data.cache_dir=$ROOT/data_cache \
     model=small-loop model.length=512 model.mode_embedding=False \
     algo=law sampler=law \
     sampler.steps=64 sampler.temperature_schedule=constant-1.0 \
@@ -175,7 +177,7 @@ Environment variables read by `run_lab_sample.sh` (the lab script reads `STEPS` 
 | `NUM_EXAMPLES` | all | Only the first N problems of the task's evaluation set (§4.7): 1319 GSM8K test problems, 2000 Sudoku validation puzzles, 1000 Maze validation mazes. |
 | `BATCH_SIZE` | per task: 8 (GSM8K), 64 (Sudoku), 16 (Maze) | Problems per batch (§4.7): `loader.eval_batch_size` for GSM8K, where 8 is the measured safe maximum on 6 GB (§4.4); `sudoku.batch_size` for Sudoku; `maze.batch_size` for Maze. |
 | `RUN_TAG` | `steps<S>_T<T>_n<N>_<date-time>` | Name of the output subfolder. |
-| `CKPT_PATH`, `OUTPUT_DIR`, `CACHE_DIR` | see §4.1 | Override only if needed. Keep them inside `experiments_pablo/`. |
+| `CKPT_PATH`, `OUTPUT_DIR`, `CACHE_DIR` | see §4.1 | Override only if needed. Keep them out of `github/law` and `hf/`. |
 
 - The model's `env` (models.toml) is exported for its lab script and wins over the same variable in your shell: `sudoku-hard` always runs with `DIFFICULTY=hard`.
 - **Extra Hydra overrides** can follow the model name. They are appended last, so they win over the lab script's own values, e.g. `... run_lab_sample.sh gsm8k-ft50k sampler.noise_removal=greedy seed=2`.
@@ -195,7 +197,7 @@ Measured on 2026-11-14 with `gsm8k-ft50k` and the lab's bf16 path, which this GP
 | Weights on the GPU | parameters plus the `ema.store()` backup: 1.25 GiB. The EMA shadow stays on the CPU (§7.2). |
 
 - Batch 4 and 8 ran out of memory without the CPU-loading patch. Batch 16 has not been tried and is unlikely to fit: each extra sample needs about 0.3 GiB for the 49k-vocabulary logits.
-- Possible speed-ups, not done yet (see RESEARCH_PLAN.md): fp16 matmuls run at about 23 TFLOPS on this GPU against about 3.3 for emulated bf16, and fp32 at 3.7–5.2. Both require changing the backbone's hard-coded `torch.autocast(dtype=torch.bfloat16)` (github/law/models/dit.py:688) in a copy or a patch, and validating the accuracy against bf16.
+- Possible speed-ups, not done yet (see `experiments_pablo/RESEARCH_PLAN.md`, H2): fp16 matmuls run at about 23 TFLOPS on this GPU against about 3.3 for emulated bf16, and fp32 at 3.7–5.2. Both require changing the backbone's hard-coded `torch.autocast(dtype=torch.bfloat16)` (github/law/models/dit.py:688) in a copy or a patch, and validating the accuracy against bf16.
 - **Sudoku** (`sudoku-hard`; 8 blocks of width 512, 180 tokens, $\lvert V\rvert = 12$) is cheap: 128 puzzles at 256 steps took 2 min 34 s with the lab's evaluation (2 batches of 64, 2026-11-16); 16 puzzles at 100 steps take 14 s, mostly start-up. The 2,000 validation puzzles at 180 NFE would be about 25 min.
 - **Maze** (`maze-hard*`; 8 blocks of width 256, 800 tokens, $\lvert V\rvert = 6$): **0.21 s per step** for a batch of 16, with the lab's evaluation and with the recorder alike, and 0.92 GiB at peak (2026-11-17). The 800 tokens make it slower per step than Sudoku. 16 mazes at 256 steps: 61 s; the 1,000 validation mazes at the lab's 800 NFE would be about 3 h (63 batches × 800 × 0.21 s).
 
@@ -204,23 +206,23 @@ Measured on 2026-11-14 with `gsm8k-ft50k` and the lab's bf16 path, which this GP
 GSM8K only. `gsm8k.input_file` skips sampling and only scores a saved list of records (`results.json` or `rank_0000.json`):
 
 ```bash
-experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k gsm8k.input_file=/abs/path/to/results.json
+scripts/run_lab_sample.sh gsm8k-ft50k gsm8k.input_file=/abs/path/to/results.json
 ```
 
 The checkpoint isn't loaded in this mode, but the wrapper still checks that it exists. Note that samples are only written at the end of sampling, so an interrupted run leaves nothing to re-score.
 
 ### 4.6 Recording per-step trajectories
 
-[`scripts/record_trajectories.py`](scripts/record_trajectories.py) runs a model exactly as its lab evaluation does (§4.1) and records what the model predicts after **every** step, not only the last. This is the raw data for the stopping-time study (RESEARCH_PLAN.md O5). NOTATION.md §5 defines the quantities, and NOTATION.md §6 explains why they are computed during the run instead of storing every $\hat p$ vector.
+[`scripts/record_trajectories.py`](scripts/record_trajectories.py) runs a model exactly as its lab evaluation does (§4.1) and records what the model predicts after **every** step, not only the last. This is the raw data for the stopping-time study (`experiments_pablo/RESEARCH_PLAN.md` O5). NOTATION.md §5 defines the quantities, and NOTATION.md §6 explains why they are computed during the run instead of storing every $\hat p$ vector.
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
+.venv/bin/python scripts/record_trajectories.py \
     gsm8k-ft50k --num-examples 16 --steps 32 --temperature 0.1     # the first recording, 2026-11-14
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
+.venv/bin/python scripts/record_trajectories.py \
     sudoku-hard --num-examples 128 --steps 256 --temperature 1     # 2026-11-16
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py \
+.venv/bin/python scripts/record_trajectories.py \
     maze-hard --num-examples 16 --steps 256 --temperature 1        # 2026-11-17
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/record_trajectories.py --list   # the models
+.venv/bin/python scripts/record_trajectories.py --list   # the models
 ```
 
 It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` prefix, `shims/` on the path and CPU checkpoint loading (§7.2). Check that the GPU is free first.
@@ -254,7 +256,7 @@ It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` pr
 
 ```bash
 NUM_EXAMPLES=16 STEPS=32 TEMPERATURE=0.1 BATCH_SIZE=4 RUN_TAG=steps32_T0.1_n16_bs4_check-recorder \
-  experiments_pablo/scripts/run_lab_sample.sh gsm8k-ft50k
+  scripts/run_lab_sample.sh gsm8k-ft50k
 # compare results.json["records"][i]["response"] (Sudoku, Maze: ["generated"]) with problems.jsonl "final_response"
 ```
 
@@ -271,10 +273,10 @@ After the restructuring of 2026-11-16 (tasks, registry), again after adding `--s
 **Adding step 0 to an older recording.** Step 0 cannot be computed afterwards: $z$ comes from the global RNG stream, which advances with every batch. [`scripts/add_step0.py`](scripts/add_step0.py) reruns the recorder with the recording's own settings (from its `meta.json`) into `.cache/step0_rerun/`, checks that the rerun reproduces it (every array of `metrics.npz` and `topk.npz` bit-identical, `decodes.jsonl` and `problems.jsonl` with the same records, the per-step accuracies), and only then copies `step0.npz` and `decodes_step0.jsonl` in and adds the rerun's `step0` block and a `step0_added` note to `meta.json`. Nothing else changes. If the rerun differs, the rerun is kept for inspection and nothing is added. A rerun takes as long as the recording did and needs the GPU.
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --list    # which recordings have step 0
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --all     # every one without it, shortest first
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/add_step0.py --compare A B   # only the check: does B reproduce A?
+.venv/bin/python scripts/add_step0.py --list    # which recordings have step 0
+.venv/bin/python scripts/add_step0.py --all     # every one without it, shortest first
+.venv/bin/python scripts/add_step0.py sudoku-hard/steps100_T0.3_n16_bs64_seed1_20261116-154742
+.venv/bin/python scripts/add_step0.py --compare A B   # only the check: does B reproduce A?
 ```
 
 A new task's recording also gets an independent recomputation of its arrays. For the first Maze recording (2026-11-17), 19 checks passed: entropy, margin, top-1/top-2, JS and TV recomputed from `topk.npz` (which holds all of $\hat p$); the four criteria, wrong cells and violations recomputed from the token arrays with the lab's checker and a separate BFS; `decodes.jsonl` and `problems.jsonl` against the arrays.
@@ -331,7 +333,7 @@ The task is the lab script's `mode=`. What differs between tasks lives in four p
 
 ### 5.1 Evaluation runs (`runs/`)
 
-Each run folder `experiments_pablo/runs/<model>/<RUN_TAG>/` (for a lab script given by path: `runs/<script path>/<RUN_TAG>/`) contains:
+Each run folder `runs/<model>/<RUN_TAG>/` (for a lab script given by path: `runs/<script path>/<RUN_TAG>/`) contains:
 
 | File | Content |
 |---|---|
@@ -342,15 +344,15 @@ Each run folder `experiments_pablo/runs/<model>/<RUN_TAG>/` (for a lab script gi
 | `rank_0000.json` | Raw records written before scoring (git-ignored; duplicates `results.json`) |
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py           # Markdown table of every run
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <run dir>
+.venv/bin/python scripts/summarize_runs.py           # Markdown table of every run
+.venv/bin/python scripts/summarize_runs.py <run dir>
 ```
 
 `summarize_runs.py` reports accuracy as `num_correct / num_total`. The lab's log line reports the bootstrap mean, which differs by a few hundredths of a point. To see individual generations: `jq -r '.records[0].response' <run dir>/results.json`, or load the JSON in Python.
 
 ### 5.2 Trajectory recordings (`raw_data/`)
 
-Folders mirror `runs/`: `experiments_pablo/raw_data/<setting>/<tag>/`, written by §4.6. About 6 MB per run of 16 problems at 32 steps, 149 MB for 128 Sudoku puzzles at 256 steps, 49 MB for 16 mazes at 256 steps. **Not in git** (`raw_data/` is in `experiments_pablo/.gitignore` since 2026-11-16): share recordings with §5.4.
+Folders mirror `runs/`: `raw_data/<setting>/<tag>/`, written by §4.6. About 6 MB per run of 16 problems at 32 steps, 149 MB for 128 Sudoku puzzles at 256 steps, 49 MB for 16 mazes at 256 steps. **Not in git** (`raw_data/` is ignored since 2026-11-16, now by the root `.gitignore`): share recordings with §5.4.
 
 | File | Content |
 |---|---|
@@ -383,7 +385,7 @@ Shapes use P problems, S steps, J slots and K top tokens. **Step axis:** index s
 
 ```python
 import json, numpy as np
-run = 'experiments_pablo/raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823'
+run = 'raw_data/gsm8k-ft50k/steps32_T0.1_n16_bs4_seed1_20261114-182823'
 m = np.load(f'{run}/metrics.npz')                 # m.files lists the arrays
 acc_per_step = m['correct_sample'].mean(0)        # (S,)
 H = np.where(m['gen_mask'][:, None, :], m['entropy'], np.nan)
@@ -416,12 +418,12 @@ decodes = [json.loads(l) for l in open(f'{run}/decodes.jsonl')]
 A static web page that plots every recording in `raw_data/`, for choosing and comparing experiments. Build its data, then open the page; it needs no server.
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py   # raw_data/ -> dashboard/data/
-xdg-open experiments_pablo/dashboard/index.html                                     # or open the file in any browser
+.venv/bin/python scripts/build_dashboard.py   # raw_data/ -> dashboard/data/
+xdg-open dashboard/index.html                                     # or open the file in any browser
 ```
 
 - **Rebuild after every recording.** The build takes 1–5 s per GSM8K run or 16-puzzle Sudoku run, 9 s for 16 mazes at 256 steps and 19 s for 128 Sudoku puzzles: about 2 min for all 15 experiments of 2026-11-18. It took 6 min until 2026-11-18, when the builder stopped calling `len()` of the GSM8K tokenizer for every token (`Vocab`; 1.6 ms a call); the output is byte-identical and skips recordings whose files have not changed (the stamp is in `data/<id>/entry.json`). It also deletes the data of recordings that no longer exist. Options: `--only <text>` (only paths containing it), `--force`, `--offline` (never download a tokenizer), `--topk K` (top tokens kept per step and slot, default 8), `--raw-dir`, `--out-dir`.
-- **Tokenizer.** GSM8K token text comes from the recording's HF tokenizer (`data.tokenizer_name_or_path` in its `config.yaml`, `HuggingFaceTB/SmolLM-135M`), loaded from `experiments_pablo/.cache/huggingface/`. On a fresh clone that cache is empty, so the first build downloads it (a few MB). Without network, or with `--offline`, tokens are shown as ids (`⟨123⟩`) and the experiment is marked `tokens_text: false`; the next build that can load the tokenizer rebuilds it, even though its files are unchanged. Sudoku and Maze use fixed vocabularies (`GRID_TASKS`) and never download anything.
+- **Tokenizer.** GSM8K token text comes from the recording's HF tokenizer (`data.tokenizer_name_or_path` in its `config.yaml`, `HuggingFaceTB/SmolLM-135M`), loaded from `.cache/huggingface/`. On a fresh clone that cache is empty, so the first build downloads it (a few MB). Without network, or with `--offline`, tokens are shown as ids (`⟨123⟩`) and the experiment is marked `tokens_text: false`; the next build that can load the tokenizer rebuilds it, even though its files are unchanged. Sudoku and Maze use fixed vocabularies (`GRID_TASKS`) and never download anything.
 - **`dashboard/data/` is generated and not committed.** It is about 4 MB per 16-problem run at 32 steps (about 250 KB per problem at top-8, linear in problems × steps × slots); 60 MB for 16 mazes at 256 steps, 914 MB for the 15 experiments of 2026-11-18. The page files (`index.html`, `app.js`, `charts.js`, `stopping.js`, `style.css`) are committed.
 - **Why scripts instead of JSON:** browsers refuse `fetch()` on `file://` URLs but do load `<script src>`. So every data file is a script that hands one object to the page. Numeric arrays inside it are zlib-compressed little-endian typed arrays in base64, which the page inflates with `DecompressionStream`.
 - **Math** is rendered by KaTeX from cdn.jsdelivr.net. Offline, it falls back to plain text and everything else still works.
@@ -439,6 +441,8 @@ xdg-open experiments_pablo/dashboard/index.html                                 
 | Compare experiments | Accuracy and the mean of each metric per step, for up to 8 experiments, against step $s$ or progress $s/N$. |
 
 **Controls.** The sticky bar holds the experiment, the slot region, the per-problem aggregate, the decoder and the problem. It scopes every plot.
+
+**Finding an experiment** (since 2026-11-19). The experiment menu groups the recordings by task, one heading per task with its number of recordings. Within a task they are ordered by model and checkpoint, then $N$, $T$, number of problems and seed, then the lab's sampler before its variants (`--init`, then `--state-update`), so each variant sits right under the run it pairs with; the oldest comes first among otherwise equal runs. The experiments table and the compare panel's list use the same order and grouping (`expOrder`, `expGroups` in `app.js`). Under a task heading the options leave out the task; the menu's tooltip gives the selected experiment's full name. Without an experiment in the URL the page opens the newest recording, as before: the index stays sorted newest first. A new task gets its own group from its `task_label`, with no page code.
 
 **One decoder for every plot.** The decoder switch chooses $y_s$, the tokens read out of $p_s$ at step $s$: $\eta_{\mathrm{raw}}$ (sampled, `sample_id`; the default, because it is what the lab's evaluation scores) or $\eta_{\max}$ (argmax, `top1_id`). Everything that depends on tokens follows it: per-step correctness, the decoded text and token map, token changes and settling steps, the bar on the raster, and the content/tail split (and so every per-region metric statistic). The two accuracy curves and the "answer at each step" rows still show both decoders side by side. Until 2026-11-16 the token plots always used argmax while correctness and the regions used $\eta_{\mathrm{raw}}$, so a step could look correct in one plot and unsettled in another. Under $\eta_{\mathrm{raw}}$ each intermediate step is a fresh draw from $p_s$, so part of its token changes is sampling noise, not a change in $p_s$. The state lives in the URL hash (`#exp=…&p=3&slot=99&step=12…`), so a view can be bookmarked. Every chart has a table view with CSV download.
 
@@ -524,7 +528,7 @@ Checks (2026-11-18): the builder's per-pass signals equal an independent computa
 
 ```bash
 google-chrome --headless=new --window-size=1400,3000 --virtual-time-budget=10000 \
-  --screenshot=/tmp/dashboard.png "file://$PWD/experiments_pablo/dashboard/index.html"
+  --screenshot=/tmp/dashboard.png "file://$PWD/dashboard/index.html"
 ```
 
 ### 5.4 Sharing recordings: export and import
@@ -532,14 +536,14 @@ google-chrome --headless=new --window-size=1400,3000 --virtual-time-budget=10000
 `raw_data/` is local only. Recordings travel between teammates as `.tar.gz` archives made by `scripts/recordings.py` (standard library only: any `python3` runs it, no venv needed).
 
 ```bash
-python3 experiments_pablo/scripts/recordings.py list                      # local recordings, size, id
-python3 experiments_pablo/scripts/recordings.py export --all              # every recording
-python3 experiments_pablo/scripts/recordings.py export steps256_T1_n128   # one (or several): path under raw_data/, unique part of it, or id prefix
-python3 experiments_pablo/scripts/recordings.py import FILE.tar.gz        # add what you don't have; -n = dry run
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py   # after an import
+python3 scripts/recordings.py list                      # local recordings, size, id
+python3 scripts/recordings.py export --all              # every recording
+python3 scripts/recordings.py export steps256_T1_n128   # one (or several): path under raw_data/, unique part of it, or id prefix
+python3 scripts/recordings.py import FILE.tar.gz        # add what you don't have; -n = dry run
+.venv/bin/python scripts/build_dashboard.py   # after an import
 ```
 
-- **Archives** go to `experiments_pablo/exports/recordings_<name>_<date>.tar.gz` (ignored by git), or to `-o FILE`. Inside: `manifest.json` (each recording's path, id, and every file's sha256 and size) and `recordings/<path>/<files>`. All 4 recordings of 2026-11-16 (194 MB) make a 161 MB archive in about 3 s.
+- **Archives** go to `exports/recordings_<name>_<date>.tar.gz` (ignored by git), or to `-o FILE`. Inside: `manifest.json` (each recording's path, id, and every file's sha256 and size) and `recordings/<path>/<files>`. All 4 recordings of 2026-11-16 (194 MB) make a 161 MB archive in about 3 s.
 - **Id of a recording** = sha256 over the sorted list of (file sha256, relative file name) of its folder, hidden files skipped. It does not depend on where the folder is or what it is called, so a renamed copy is still recognised as the same experiment.
 - **Import only adds; it never deletes or overwrites.** A recording whose id exists locally under any path is skipped. A new one goes to `raw_data/<its path>`; if that folder exists with different content, it goes to `raw_data/<path>__<id[:8]>`. Files are extracted to a hidden staging folder `raw_data/.import-*`, checked against the manifest's sha256, and moved in with one rename, so an interrupted import leaves no partial recording. Only regular files are extracted; paths with `..` or absolute paths are refused. Example: you have A, B, C, a teammate has A, B, D; after importing your `--all` archive they have A, B, C, D.
 - `--raw-dir DIR` points any command at another folder (used to test the script on copies).
@@ -550,10 +554,10 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/build_dashboard.py 
 `scripts/stopping_rules.py` simulates the dashboard's stopping rules (§5.3, "Stopping rules"; NOTATION.md §5) straight from `raw_data/`, for every recording at once, and adds what the page does not: a step cap as a control, and cross-validation. It needs no GPU and runs nothing; all 9 lab-sampler recordings take about 25 s.
 
 ```bash
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py                        # every lab-sampler recording, eta_raw
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py --decoder argmax --only maze-hard
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py --signals entropy:worst,tv_prev:mean,change --region all --no-cv
-experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py --include-variants --json /path/out.json   # flow recordings too; every number to JSON
+.venv/bin/python scripts/stopping_rules.py                        # every lab-sampler recording, eta_raw
+.venv/bin/python scripts/stopping_rules.py --decoder argmax --only maze-hard
+.venv/bin/python scripts/stopping_rules.py --signals entropy:worst,tv_prev:mean,change --region all --no-cv
+.venv/bin/python scripts/stopping_rules.py --include-variants --json /path/out.json   # flow recordings too; every number to JSON
 ```
 
 - **Signals:** `metric:worst`, `metric:mean` (metric keys of `METRICS` with a `settled` direction: `margin`, `log_gap`, `entropy`, `js_prev`, `tv_prev`, `top1_logp`, `top2_logp`) and `change`. **Region:** the task's first by default (GSM8K content, Sudoku blank cells, Maze open cells), taken from the decode at each pass as on the page. It imports `METRICS`, `GRID_TASKS`, `TASK_REGIONS` and `task_regions` from `build_dashboard.py`, and computes the signals in float32 as the builder does, so its in-sample numbers are the page's.
@@ -573,7 +577,7 @@ experiments_pablo/.venv/bin/python experiments_pablo/scripts/stopping_rules.py -
 
 ## 7. Local patches
 
-Nothing in `github/law/` is modified. Everything below lives in `experiments_pablo/` and only takes effect through our scripts.
+Nothing in `github/law/` is modified. Everything below lives in our own folders at the repo root (`shims/`, `scripts/`) and only takes effect through our scripts.
 
 ### 7.1 flash-attn stand-in (`shims/flash_attn/`)
 
@@ -618,7 +622,7 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | Warning "checkpoint was produced with Lightning v2.6.5, newer than v2.5.1" | Harmless. The weights load, strict key matching passes, and the version the lab pins is used. |
 | `FutureWarning: clean_up_tokenization_spaces` | Harmless (transformers 4.45). |
 | Stopped a run early and there is no `results.json` or `rank_0000.json` | Expected: `main._sample_gsm8k` keeps all generations in memory and only writes and scores them after the last batch. A stopped run gives no partial accuracy. For quick numbers, use `NUM_EXAMPLES`. |
-| Accuracy far below the paper | Compare like for like: the same STEPS (NFE), temperature and checkpoint (RESEARCH_PLAN.md §8). 64 NFE is far below the paper's 1024. |
+| Accuracy far below the paper | Compare like for like: the same STEPS (NFE), temperature and checkpoint (`experiments_pablo/RESEARCH_PLAN.md` §8). 64 NFE is far below the paper's 1024. |
 | Dashboard says "No data yet" | Its data are not built: run `scripts/build_dashboard.py` (§5.3), then reload. |
 | `[dashboard] tokenizer ... unavailable (OSError: We couldn't connect to 'https://huggingface.co' ...)`; tokens show as `⟨123⟩` | The tokenizer is not in `.cache/huggingface/` (fresh clone) and could not be downloaded. Re-run the build with network; it fetches the tokenizer and rebuilds the affected experiments (§5.3). |
 | `pip install -U huggingface_hub` fails with `externally-managed-environment` | Debian/Ubuntu protect the system Python (PEP 668). Not needed here: `scripts/download.sh` uses the venv's `hf`. For the repo's `scripts/lab.sh download`, use `pipx install huggingface_hub`. |

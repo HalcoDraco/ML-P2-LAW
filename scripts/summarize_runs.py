@@ -1,7 +1,7 @@
 """Print a Markdown table of finished evaluation runs (results.json + run_info.txt under runs/<model>/).
 
-    experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py            # all runs
-    experiments_pablo/.venv/bin/python experiments_pablo/scripts/summarize_runs.py <run dir>  # some runs
+    .venv/bin/python scripts/summarize_runs.py            # all runs
+    .venv/bin/python scripts/summarize_runs.py <run dir>  # some runs
 
 accuracy = num_correct / num_total. The 95% CI is the lab's test-set bootstrap
 (gsm8k.bootstrap_size resamples, percentile method), read from results.json.
@@ -14,8 +14,8 @@ import json
 import os
 import sys
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # experiments_pablo/
-RUNS = os.path.join(HERE, 'runs')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repo root
+RUNS = os.path.join(ROOT, 'runs')
 
 
 def read_info(run_dir):

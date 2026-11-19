@@ -1,6 +1,6 @@
 # Local environment for running the lab's code (github/law) on Pablo's machine
 # (Ryzen 7 5800X, RTX 2060 6 GB, Turing / sm_75). Installed by scripts/setup_env.sh
-# into experiments_pablo/.venv with Python 3.12 (the lab's version).
+# into the repo's .venv with Python 3.12 (the lab's version).
 #
 # Pins follow github/law/requirements.txt and its README (torch 2.7.0, numpy 1.26.4).
 # Differences from the lab's environment:

@@ -11,9 +11,9 @@ Attention itself already runs through torch SDPA in that case. The two attention
 functions below exist for the other code paths (AR baseline: causal + KV cache;
 softcap > 0) and are plain-PyTorch, so they are slower than the real kernels.
 
-This package is only importable when launched through experiments_pablo/scripts/
-(they put experiments_pablo/shims on PYTHONPATH). It is checked against the
-reference formulas by experiments_pablo/scripts/check_shim.py.
+This package is only importable when launched through scripts/
+(they put shims/ on PYTHONPATH). It is checked against the
+reference formulas by scripts/check_shim.py.
 """
 import math
 

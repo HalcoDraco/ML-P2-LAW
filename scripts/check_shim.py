@@ -1,6 +1,6 @@
-"""Check experiments_pablo/shims/flash_attn against independent references.
+"""Check shims/flash_attn against independent references.
 
-    experiments_pablo/.venv/bin/python experiments_pablo/scripts/check_shim.py
+    .venv/bin/python scripts/check_shim.py
 
 1. Rotary: the shim's apply_rotary_emb_qkv_ (what models/dit.py calls) must match the
    classic non-flash formula from SEDD/MDLM, qkv * cos + rotate_half(qkv) * sin, built
@@ -12,10 +12,10 @@ Exits non-zero on any mismatch.
 import os
 import sys
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # experiments_pablo/
-sys.path[:0] = [os.path.join(HERE, 'shims'), os.path.join(HERE, '..', 'github', 'law')]
-os.environ.setdefault('HF_HOME', os.path.join(HERE, '.cache', 'huggingface'))
-sys.pycache_prefix = os.path.join(HERE, '.cache', 'pycache')   # never write __pycache__ into github/law
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repo root
+sys.path[:0] = [os.path.join(ROOT, 'shims'), os.path.join(ROOT, 'github', 'law')]
+os.environ.setdefault('HF_HOME', os.path.join(ROOT, '.cache', 'huggingface'))
+sys.pycache_prefix = os.path.join(ROOT, '.cache', 'pycache')   # never write __pycache__ into github/law
 
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402

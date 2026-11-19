@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LAW Trajectories</title>
 <!-- Static page: open it straight from disk. Its data (data/) is written by
-     experiments_pablo/scripts/build_dashboard.py from raw_data/. KaTeX only renders the math;
+     scripts/build_dashboard.py from raw_data/. KaTeX only renders the math;
      without network access the page falls back to plain text. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="style.css">
@@ -23,7 +23,7 @@
 <body>
 <header class="top">
   <h1>LAW sampling trajectories</h1>
-  <p class="lede">Per-step signals of LAW sampling, read from $p_s = \hat p$ after every step $s = 1, \dots, N$, and at step $s = 0$ from the input of the first pass (one-hot on the random tokens $z$, or the random mixture of <code>--init gauss</code>), when the recording has it: correctness of the decode, the decoded tokens and when they settle, margin, entropy, and the JS and TV distances to the previous step. Every plot follows the decoder chosen in the bar: $\eta_{\mathrm{raw}}$ (sampled from $p_s$, the default, as in the lab's evaluation) or $\eta_{\max}$ (argmax). The question: when can sampling stop? Definitions are in <code>experiments_pablo/NOTATION.md</code> §5.</p>
+  <p class="lede">Per-step signals of LAW sampling, read from $p_s = \hat p$ after every step $s = 1, \dots, N$, and at step $s = 0$ from the input of the first pass (one-hot on the random tokens $z$, or the random mixture of <code>--init gauss</code>), when the recording has it: correctness of the decode, the decoded tokens and when they settle, margin, entropy, and the JS and TV distances to the previous step. Every plot follows the decoder chosen in the bar: $\eta_{\mathrm{raw}}$ (sampled from $p_s$, the default, as in the lab's evaluation) or $\eta_{\max}$ (argmax). The question: when can sampling stop? Definitions are in <code>NOTATION.md</code> §5.</p>
 </header>
 <div class="controls" id="controls" role="toolbar" aria-label="Filters for every plot below"></div>
 <main id="main">
