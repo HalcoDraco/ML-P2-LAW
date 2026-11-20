@@ -4,7 +4,8 @@
 
 What it records
   It runs the lab's own LAW sampler (github/law/samplers.py, LAWSampler) on the first N
-  problems of the model's task, with the settings of the model's lab evaluation script, and
+  problems of the model's task (or the evaluation-set indices given with --problems), with
+  the settings of the model's lab evaluation script, and
   reads the denoiser prediction p_hat = softmax(g(h)/T) after every pass s = 1..S, on the
   generated slots only (the prompt slots hold the clean prompt at every step, so only their
   token ids are stored, as problems.jsonl prompt_tokens):
@@ -92,6 +93,7 @@ import argparse
 import dataclasses
 import datetime
 import gc
+import hashlib
 import json
 import math
 import os
@@ -143,6 +145,11 @@ def parse_args():
   p.add_argument('--num-examples', type=int, default=16,
                  help='first N problems of the task: GSM8K test problems, Sudoku validation puzzles, '
                       'Maze validation mazes')
+  p.add_argument('--problems',
+                 help='record these problems instead of the first N, in this order: indices into the '
+                      "task's evaluation set (GSM8K test index, Sudoku or Maze validation index), as a "
+                      'comma-separated list with ranges (0-99,150) or @file (a JSON list, or indices '
+                      'separated by whitespace or commas). Sets N; --num-examples is ignored')
   p.add_argument('--steps', type=int, help="sampling steps = NFE (default: the lab script's, "
                                            '512 for TinyGSM, 180 for Sudoku, 800 for Maze)')
   p.add_argument('--temperature', type=float, default=1.0, help='sampling temperature T (default 1)')
@@ -167,6 +174,25 @@ def parse_args():
   p.add_argument('--tag', help='run folder name (default steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>)')
   p.add_argument('--out-dir', help='output folder (default raw_data/<model>/<tag>)')
   return p.parse_args()
+
+
+def parse_problems(spec):
+  """--problems: '0-99,150' or '@file' (a JSON list, or indices separated by whitespace or
+  commas) -> list of distinct non-negative ints, in the given order."""
+  text = Path(spec[1:]).read_text() if spec.startswith('@') else spec
+  text = text.strip()
+  if text.startswith('['):
+    ids = [int(v) for v in json.loads(text)]
+  else:
+    ids = []
+    for part in re.split(r'[\s,]+', text):
+      if not part:
+        continue
+      lo, sep, hi = part.partition('-')
+      ids += list(range(int(lo), int(hi) + 1)) if sep else [int(lo)]
+  if not ids or min(ids) < 0 or len(set(ids)) != len(ids):
+    raise SystemExit(f'--problems: expected distinct non-negative indices, got {spec[:80]!r}')
+  return ids
 
 
 def lab_script_overrides(path):
@@ -372,18 +398,34 @@ class Task:
   """What differs between tasks. A subclass per lab evaluation mode, registered in TASKS.
 
   prepare()  runs before the model is loaded and returns the task's Hydra overrides;
-  select()   picks the first N problems of the lab's evaluation dataset;
+  view()     the rows of the lab's evaluation dataset to record: the dataset itself, or the
+             --problems indices as rows 0, 1, ...;
+  select()   picks the first N rows of that;
   prefix()   builds one batch's prompt as the lab's evaluation does (same RNG use);
   score()    scores every per-step decode, writes decodes.jsonl and problems.jsonl, and
              returns the correctness per decoder, extra arrays and extra meta.json fields.
              Rows of dec_tokens are steps first_step, first_step + 1, ...; with first_step = 0
              (step 0 alone) it writes decodes_step0.jsonl and no problems.jsonl.
+  Row i of the recording is evaluation-set problem index(i): i, or the i-th --problems index.
   """
   name = None
   scoring = None
 
   def __init__(self, model, lab_values, args):
     self.model, self.lab_values, self.args = model, lab_values, args
+    self.ids = parse_problems(args.problems) if getattr(args, 'problems', None) else None
+
+  def index(self, i):
+    """Evaluation-set index of recorded row i."""
+    return i if self.ids is None else self.ids[i]
+
+  def view(self, dataset):
+    if self.ids is None:
+      return dataset
+    if max(self.ids) >= len(dataset):
+      raise SystemExit(f'--problems: index {max(self.ids)} is past the {len(dataset)} problems of the '
+                       f'{self.name} evaluation set')
+    return IndexView(dataset, self.ids)
 
   def default_batch_size(self):
     raise NotImplementedError
@@ -401,6 +443,19 @@ class Task:
   conventions = {}
 
 
+class IndexView:
+  """Rows ids[0], ids[1], ... of a dataset as rows 0, 1, ... (the --problems selection)."""
+
+  def __init__(self, dataset, ids):
+    self.dataset, self.ids = dataset, list(ids)
+
+  def __len__(self):
+    return len(self.ids)
+
+  def __getitem__(self, i):
+    return self.dataset[self.ids[i]]
+
+
 class Gsm8kTask(Task):
   name = 'gsm8k'
   scoring = "the lab's sandbox (sandbox_gsm8k.evaluate_samples) on the detokenized program"
@@ -409,20 +464,32 @@ class Gsm8kTask(Task):
     return 4
 
   def prepare(self, n_examples, steps, temperature, batch_size, out):
-    # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache).
-    cache_dir = ROOT / 'data_cache' / f'gsm8k_first{n_examples}'
+    # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache). A
+    # --problems selection gets its own subset file and cache folder, named by its indices: the
+    # lab caches the tokenized set by tokenizer only, not by data_path (AGENT_DOCUMENTATION.md §4.7).
+    if self.ids is None:
+      cache_dir = ROOT / 'data_cache' / f'gsm8k_first{n_examples}'
+    else:
+      digest = hashlib.sha1(json.dumps(self.ids).encode()).hexdigest()[:12]
+      cache_dir = ROOT / 'data_cache' / f'gsm8k_ids{len(self.ids)}_{digest}'
     subset_json = cache_dir / 'gsm8k_test.json'
     if not subset_json.exists():
       cache_dir.mkdir(parents=True, exist_ok=True)
-      records = json.load(open(LAB / 'data' / 'gsm8k_test.json'))[:n_examples]
+      test = json.load(open(LAB / 'data' / 'gsm8k_test.json'))
+      if self.ids is not None and max(self.ids) >= len(test):
+        raise SystemExit(f'--problems: index {max(self.ids)} is past the {len(test)} GSM8K test problems')
+      records = test[:n_examples] if self.ids is None else [test[i] for i in self.ids]
       json.dump(records, open(subset_json, 'w'))
     return [f'data.data_path={subset_json}', f'data.cache_dir={cache_dir}',
             f'sampler.steps={steps}', f'sampler.temperature_schedule=constant-{temperature:g}',
             f'loader.eval_batch_size={batch_size}', f'gsm8k.output_dir={out}']
 
+  def view(self, dataset):
+    return dataset  # the subset JSON already holds the selected problems, in order
+
   def select(self, dataset, n_examples, tokenizer):
     import numpy as np
-    n = len(dataset)  # the subset JSON holds exactly the first n_examples
+    n = len(dataset)  # the subset JSON holds exactly the first n_examples, or the --problems
     return n, np.array([len(dataset[i]['input_ids']) for i in range(n)], dtype=np.int32)
 
   def prefix(self, dataset, batch, device, tokenizer, lab_main):  # as main._sample_gsm8k
@@ -455,6 +522,10 @@ class Gsm8kTask(Task):
     # Detokenize every per-step decode exactly as main._sample_gsm8k does, then score.
     questions = [dataset[i]['prompt'] for i in range(n)]
     truths = [dataset[i]['response_ground_truth'] for i in range(n)]
+    if self.ids is not None:  # the tokenized subset holds the --problems, in order
+      test = json.load(open(LAB / 'data' / 'gsm8k_test.json'))
+      if any(test[self.index(i)]['prompt'] != questions[i] for i in range(n)):
+        raise SystemExit('--problems: the tokenized GSM8K subset does not hold the given problems')
     responses = {}
     for i in range(n):
       g = int(gen_len[i])
@@ -490,13 +561,13 @@ class Gsm8kTask(Task):
       for i in range(n):
         final = results[(i, responses[(i, steps - 1, 'sample')])]
         f.write(json.dumps({
-          'problem': i, 'gsm8k_test_index': i, 'prompt_len': int(prompt_len[i]),
+          'problem': i, 'gsm8k_test_index': self.index(i), 'prompt_len': int(prompt_len[i]),
           'gen_len': int(gen_len[i]), 'gold_answer': sandbox_gsm8k._extract_gold_answer(truths[i]),
           'final_correct': int(final['correct']), 'final_answer': final['answer'],
           'final_response': responses[(i, steps - 1, 'sample')],
           'question': questions[i], 'response_ground_truth': truths[i],
           'prompt_tokens': [int(t) for t in dataset[i]['input_ids']]}) + '\n')
-    meta = {'gsm8k_test_indices': list(range(n)), 'sandbox_timeout_s': args.timeout,
+    meta = {'gsm8k_test_indices': [self.index(i) for i in range(n)], 'sandbox_timeout_s': args.timeout,
             'distinct_responses_scored': len(unique),
             'answer_correct_inconsistencies': inconsistent}
     return correct, {}, meta
@@ -634,7 +705,7 @@ class SudokuTask(Task):
       for i in range(n):
         fin = dec_tokens['sample'][i, -1]
         f.write(json.dumps({
-          'problem': i, 'dataset_index': i, 'split': 'validation', 'difficulty': self.difficulty,
+          'problem': i, 'dataset_index': self.index(i), 'split': 'validation', 'difficulty': self.difficulty,
           'prompt_len': int(prompt_len[i]), 'gen_len': int(gen_len[i]),
           'n_clues': int((puzzle[i, SUDOKU_CELL_SLOTS] != 0).sum()),
           'puzzle': ''.join(str(int(t)) if t else '.' for t in puzzle[i, SUDOKU_CELL_SLOTS]),
@@ -656,7 +727,7 @@ class SudokuTask(Task):
           f'{time.perf_counter() - start:.1f} s; malformed grids: {n_malformed}; '
           f'violations/correct inconsistencies: {inconsistent}')
     meta = {
-      'difficulty': self.difficulty, 'dataset_indices': list(range(n)),
+      'difficulty': self.difficulty, 'dataset_indices': [self.index(i) for i in range(n)],
       'dataset': {'name': 'sudoku', 'split': 'validation', 'difficulty': self.difficulty,
                   'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
                   'data_seed': int(config.data.data_seed),
@@ -825,7 +896,7 @@ class MazeTask(Task):
         sc, fin = scores['sample'], dec_tokens['sample'][i, -1]
         cell = lambda t: [int(v) for v in divmod(int(np.flatnonzero(maze[i] == t)[0]), side)]
         f.write(json.dumps({
-          'problem': i, 'dataset_index': i, 'split': 'validation', 'grid_size': side,
+          'problem': i, 'dataset_index': self.index(i), 'split': 'validation', 'grid_size': side,
           'prompt_len': int(prompt_len[i]), 'gen_len': int(gen_len[i]),
           'maze': grid_text(maze[i]), 'solution': grid_text(solution[i]),
           'puzzle_tokens': maze[i].tolist(), 'solution_tokens': solution[i].tolist(),
@@ -856,7 +927,7 @@ class MazeTask(Task):
           f'{final["correct"]}, valid path {final["valid_path"]}, labelled path {final["path_correct"]}, '
           f'exact {final["exact"]} of {n}')
     meta = {
-      'dataset_indices': list(range(n)), 'grid_size': side,
+      'dataset_indices': [self.index(i) for i in range(n)], 'grid_size': side,
       'dataset': {'name': 'maze', 'split': 'validation', 'generator': str(config.data.generator),
                   'grid_size': int(config.data.grid_size), 'min_rating': int(config.data.min_rating),
                   'num_train': int(config.data.num_train), 'num_valid': int(config.data.num_valid),
@@ -947,14 +1018,17 @@ def main():
     raise SystemExit(f'Missing checkpoint {ckpt}; download it with '
                      f'scripts/download.sh {model.name}')
   ckpt_source = None if args.ckpt else model.source()
-  n_examples, temperature = args.num_examples, args.temperature
+  n_examples = args.num_examples if task.ids is None else len(task.ids)
+  temperature = args.temperature
   steps = args.steps or lab_default_steps(model.script)
   batch_size = args.batch_size or task.default_batch_size()
   update_fn, update_formula = STATE_UPDATES[args.state_update]
   init_fn, init_formula = INITS[args.init]
   variant = (('' if args.init == 'tokens' else f'_{args.init}init')
              + ('' if args.state_update == 'law' else f'_{args.state_update}'))
-  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}_bs{batch_size}_'
+  subset = ('' if task.ids is None else
+            '_ids' + hashlib.sha1(json.dumps(task.ids).encode()).hexdigest()[:8])
+  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}{subset}_bs{batch_size}_'
                      f'seed{args.seed}{variant}_{start:%Y%m%d-%H%M%S}')
   out = Path(args.out_dir) if args.out_dir else ROOT / 'raw_data' / model.name / tag
   out.mkdir(parents=True, exist_ok=False)
@@ -1006,7 +1080,7 @@ def main():
     # A carry at the first pass also flips the adaLN loop-mode flag (dit.py forward).
     raise SystemExit(f'--init {args.init}: this model has model.mode_embedding, so a carry at '
                      'the first pass would also change its loop-mode conditioning')
-  dataset = dataloader.get_dataset(config, tokenizer, mode='valid')
+  dataset = task.view(dataloader.get_dataset(config, tokenizer, mode='valid'))
 
   n, prompt_len = task.select(dataset, n_examples, tokenizer)
   ctx = model_.num_tokens
@@ -1244,6 +1318,10 @@ def main():
     'checkpoint_bytes': ckpt.stat().st_size, 'checkpoint_source': ckpt_source,
     'hydra_overrides': overrides,
     'num_problems': n,
+    'problem_ids': task.ids,
+    'problem_selection': ('the first num_problems problems of the evaluation set' if task.ids is None
+                          else 'the evaluation-set indices problem_ids (--problems), in this order: '
+                               'row i of every array is problem_ids[i]'),
     'steps': steps, 'temperature': temperature, 'batch_size': batch_size,
     'seed': int(config.seed), 'topk': topk, 'context_length': ctx, 'vocab_size': vocab,
     'eos_id': tokenizer.eos_token_id, 'pad_id': tokenizer.pad_token_id,

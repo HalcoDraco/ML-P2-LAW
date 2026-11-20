@@ -7,7 +7,8 @@
 #   - no flash-attn: it does not support Turing GPUs. shims/flash_attn replaces the
 #     few functions the code calls (see AGENT_DOCUMENTATION.md, "flash-attn shim").
 #   - only the packages needed for sampling/evaluation (no lm-eval-harness, mauve,
-#     jupyter, wandb, tensorboard, ocifs). Add them here if training/OWT eval needs them.
+#     wandb, tensorboard, ocifs), plus what runs our analysis notebooks headless (at the
+#     end; no Jupyter server). Add them here if training/OWT eval needs them.
 
 # Torch stack (cu126 wheels from PyPI; the driver supports CUDA 13.2)
 torch==2.7.0
@@ -41,3 +42,9 @@ fsspec
 matplotlib
 scipy
 requests
+
+# Running the analysis notebooks (experiments_pablo/heldout_stopping/), headless:
+# jupyter nbconvert --to notebook --execute
+nbformat==5.11.1
+nbconvert==7.17.2
+ipykernel==7.4.0

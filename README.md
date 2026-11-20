@@ -19,7 +19,7 @@ Our team's repo for the LAW research project with the lab (paper: [*Loopholing A
 | `dashboard/` | A static page that plots every recording. Its data (`dashboard/data/`) is built locally | Yes (`data/` is never committed) |
 | `runs/` | Results of the lab's own evaluation, one folder per model | Yes |
 | `AGENT_DOCUMENTATION.md`, `NOTATION.md` | Every procedure in detail; the notation and the definitions of the recorded metrics | Yes |
-| `experiments_pablo/` | Pablo's research plan and notebook | Pablo's |
+| `experiments_pablo/` | Pablo's research plan and notebook, and his studies (`heldout_stopping/`) | Pablo's |
 | `related_work/` | PDFs of the related papers and a diagram comparing the samplers | Yes |
 | `checkpoints/`, `data_cache/`, `raw_data/`, `exports/`, `.venv/`, `.cache/` | Downloaded checkpoints, datasets, recordings, archives of recordings, the Python environment and caches, created on demand | Local only, never committed |
 | Anything else | Our own work | Yes, commit and push freely |

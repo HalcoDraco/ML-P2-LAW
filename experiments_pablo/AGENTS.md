@@ -20,6 +20,7 @@ The experiment setup Pablo uses is shared with the team and lives at the repo ro
 | `AGENTS.md`, `CLAUDE.md` | This file; `CLAUDE.md` imports it | yes |
 | `README.md` | Short pointer for humans | yes |
 | `RESEARCH_PLAN.md`, `RESEARCH_NOTEBOOK.md` | Pablo's plan and notebook | yes |
+| `heldout_stopping/` | The held-out test of the threshold stopping rule (2026-11-19): report `heldout_stopping.ipynb`, analysis `heldout.py`, split `splits.json`, queue `run_recordings.py`; its README says how to run it | yes, except its `data/` (recordings, about 12 GB, and the signal cache; not in `raw_data/`, so not in the dashboard) |
 
 ## Rules for Pablo's notes
 
