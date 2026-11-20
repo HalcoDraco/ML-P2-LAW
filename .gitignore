@@ -37,3 +37,4 @@ exports/
 # Recordings and signal cache of the held-out stopping study (experiments_pablo/heldout_stopping/,
 # about 12 GB): kept out of raw_data/ so that the dashboard does not show them
 experiments_pablo/heldout_stopping/data/
+experiments_pablo/wrong_detection/dev/

@@ -21,6 +21,7 @@ The experiment setup Pablo uses is shared with the team and lives at the repo ro
 | `README.md` | Short pointer for humans | yes |
 | `RESEARCH_PLAN.md`, `RESEARCH_NOTEBOOK.md` | Pablo's plan and notebook | yes |
 | `heldout_stopping/` | The held-out test of the threshold stopping rule (2026-11-19): report `heldout_stopping.ipynb`, analysis `heldout.py`, split `splits.json`, queue `run_recordings.py`; its README says how to run it | yes, except its `data/` (recordings, about 12 GB, and the signal cache; not in `raw_data/`, so not in the dashboard) |
+| `wrong_detection/` | Detecting wrong answers from one per-pass signal (2026-11-20): report `wrong_detection.ipynb`, analysis `detect.py`. Thresholds constant, per pass or a 2-parameter schedule, fitted on half A of `heldout_stopping/` and tested on half B; it reads that study's `data/` and records nothing. Its README says how to run it | yes, except its `dev/` (the notebook's builder and its text) |
 
 ## Rules for Pablo's notes
 

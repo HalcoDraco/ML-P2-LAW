@@ -48,7 +48,7 @@ Both docs explain their own structure at the top and start with an index, so rea
 | `data_cache/` | Tokenized datasets (`CACHE_DIR`), including the generated Sudoku puzzles and mazes | no |
 | `.venv/`, `.cache/` | Python 3.12 venv; HF cache (tokenizers) and `.pyc` files | no |
 | `AGENT_DOCUMENTATION.md`, `NOTATION.md` | The docs above | yes |
-| `experiments_pablo/` | Pablo's research plan and notebook, and his studies: `heldout_stopping/` (threshold chosen on half of each evaluation set, tested on the other half; report `heldout_stopping.ipynb`) | yes (`heldout_stopping/data/`, its recordings, no) |
+| `experiments_pablo/` | Pablo's research plan and notebook, and his studies: `heldout_stopping/` (threshold chosen on half of each evaluation set, tested on the other half; report `heldout_stopping.ipynb`), `wrong_detection/` (whether a threshold on one per-pass signal tells which problems the model gets wrong, on the same halves; report `wrong_detection.ipynb`) | yes (`heldout_stopping/data/`, its recordings, and `wrong_detection/dev/` no) |
 | `related_work/` | PDFs of related-work papers, kept for reference (named by arXiv ID / ACL Anthology ID) and some auxiliary diagrams | yes |
 | everything else | Our own work | yes |
 

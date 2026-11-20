@@ -566,6 +566,7 @@ python3 scripts/recordings.py import FILE.tar.gz        # add what you don't hav
 - **Per signal and family:** the in-sample no-loss NFE, split over the problems whose full run ends correct and wrong, and the best $b$ or $c$; then the cross-validated accuracy and mean NFE. To cross-validate, the threshold and $b$ (or $c$) are chosen on the other problems: the fewest training NFE with the training accuracy at least the training full run's, ties to the smaller $\lvert b\rvert$, then to the smaller threshold. They are then applied to the held-out ones: leave-one-out up to 32 problems, else 16 random folds (seed 0). **Per recording:** the full run, the oracle, the fixed budget and the 0-violations rule.
 - The lab-sampler recordings only, by default. The `flow` variants answer late and save little (`--include-variants`).
 - A threshold chosen on one set of problems and tested on another (held-out halves of each evaluation set, random re-splits): `experiments_pablo/heldout_stopping/` (2026-11-20). Its `heldout.py` uses this script's signals with an exact sweep over any subset of problems.
+- The same signals used to flag wrong answers instead of to stop: a threshold, constant or per pass, on whether a problem's final answer is wrong, fitted and tested on those halves: `experiments_pablo/wrong_detection/` (2026-11-20).
 
 ## 6. Lab sampling scripts without a model
 
