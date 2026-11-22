@@ -4,12 +4,12 @@ Does a constant threshold on one per-problem signal, chosen on one half of a tas
 
 | File | What |
 |---|---|
-| [heldout_stopping.ipynb](heldout_stopping.ipynb) | The report: data, rule and selection, the result on the held-out half, baselines, figures, random re-splits, conclusions |
+| [heldout_stopping.ipynb](heldout_stopping.ipynb) | The report. First the findings, with their results table, and three figures: accuracy against cost on A and B, where the rule stops, and random re-splits. Then the experiment details: data, rule and selection, the full result on B, the runners-up on A, baselines, re-splits in numbers, notes, limits, next steps |
 | [heldout.py](heldout.py) | The analysis the notebook runs: signals (those of `scripts/stopping_rules.py`, i.e. the dashboard's), the exact threshold sweep, selection on A, test on B, baselines, re-splits |
 | [run_recordings.py](run_recordings.py) | The split, and the queue of recordings (`scripts/record_trajectories.py --problems`) |
 | [to_dashboard.py](to_dashboard.py) | Copies the first 32 problems of one recording per task (chunk A0) into `raw_data/` as recordings of their own, which the dashboard shows (2026-11-20, Pablo's request; `--chunk`, `--n`). Every entry is copied unchanged; `meta.json` has a `note` and `sliced_from` |
 | [splits.json](splits.json) | The split: halves A and B of each evaluation set, from a random permutation with seed 20261119 |
-| `data/` | Git-ignored: the 24 recordings, `data/<model>/<half><k>_.../` (11 GB; done 2026-11-20), the signal cache `data/cache/`, `data/queue.log`, and `data/dev/`: the notebook's builder `make_notebook.py` (run it with `conclusions.md` as its argument, then execute the notebook) and `test_sweep.py`, the check of the sweep against `scripts/stopping_rules.py`. Not in `raw_data/`, so the dashboard does not show them |
+| `data/` | Git-ignored: the 24 recordings, `data/<model>/<half><k>_.../` (11 GB; done 2026-11-20), the signal cache `data/cache/`, `data/queue.log`, and `data/dev/`: the notebook's builder `make_notebook.py` and its text `conclusions.md` (sections `findings` and `notes`; run the builder with `conclusions.md` as its argument, then execute the notebook) and `test_sweep.py`, the check of the sweep against `scripts/stopping_rules.py`. Not in `raw_data/`, so the dashboard does not show them |
 
 ```bash
 .venv/bin/python experiments_pablo/heldout_stopping/run_recordings.py           # queue and status

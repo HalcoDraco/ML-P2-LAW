@@ -6,9 +6,9 @@ The short answer is yes on Sudoku from about pass 10, partly on GSM8K and only w
 
 | File | What |
 |---|---|
-| [wrong_detection.ipynb](wrong_detection.ipynb) | The report: data, detectors and their fit, the dashboard's per-problem view with the thresholds drawn in, the accuracy on B pass by pass, separability (AUROC), signals, the balanced-accuracy variant, conclusions |
+| [wrong_detection.ipynb](wrong_detection.ipynb) | The report. First the findings, with their results table, and three figures: the accuracy on B pass by pass, the per-problem signals with the thresholds drawn in, and separability (AUROC). Then the experiment details: data, detectors and their fit, tables, what the flags are made of, signals, the balanced-accuracy variant, notes, limits, next steps |
 | [detect.py](detect.py) | The analysis: exact threshold fits (constant, per pass, schedule), the choice of signal on A, the test on B, the references (never flag, the decode's own check, the best threshold of B itself) |
-| `dev/` | Git-ignored: the notebook's builder `make_notebook.py` and its text `conclusions.md`. Run the builder with `conclusions.md` as its argument, then execute the notebook |
+| `dev/` | Git-ignored: the notebook's builder `make_notebook.py` and its text `conclusions.md` (sections `findings` and `notes`). Run the builder with `conclusions.md` as its argument, then execute the notebook |
 
 It reads the held-out study's `data/` through that study's `heldout.py`: the recordings (`meta.json`, `problems.jsonl`) and the signal cache `data/cache/`. That folder is not in git. Without the cache, the first run computes the signals again from the recordings, about 1 min per recording.
 
