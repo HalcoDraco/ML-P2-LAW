@@ -6,7 +6,7 @@ This file is the shared vocabulary for writing about LAW. It covers Pablo's nota
 
 1. [How to use this file](#1-how-to-use-this-file)
 2. [Symbols: Pablo, paper, code](#2-symbols-pablo-paper-code)
-3. [LAW sampling, step by step](#3-law-sampling-step-by-step), [variants of the state update](#variants-of-the-state-update) (`flow`) and [of the initial state](#variants-of-the-initial-state) (`gauss`)
+3. [LAW sampling, step by step](#3-law-sampling-step-by-step), [variants of the state update](#variants-of-the-state-update) (`flow`) [of the initial state](#variants-of-the-initial-state) (`gauss`) and [of the time conditioning](#variants-of-the-time-conditioning) (`const1`, `lab<M>-const1`)
 4. [Check of the diagram `related_work/Diffusion_Loopholing_LAW.html`](#4-check-of-the-diagram)
 5. [Trajectory metrics (what `raw_data/` holds)](#5-trajectory-metrics), and [stopping rules](#stopping-rules) simulated on them
 6. [What the recorder stores, and why not the full $\hat p$](#6-what-the-recorder-stores-and-why-not-the-full-p)
@@ -125,6 +125,20 @@ Step 1 starts from the embeddings of random tokens, the vertices of the simplex 
 - With `--state-update flow` the flow starts from this $c_N$: in the unrolled formula above, $q_N = \mathrm{softmax}(\varepsilon / T)$ instead of $\delta_z$, so every later state keeps a share $n/N$ of the random mixture.
 - The first pass still runs at $t_N = 1$, where training showed the model only token embeddings $z_t E$. A mixture of embeddings is what the later passes see ($\hat p E$), but never at $t = 1$, and the time conditioning is unchanged.
 - A carry at the first pass also sets the "looped" flag of `CarryContext`. It has no effect here, because `model.mode_embedding=False` (§3, item 7); the recorder refuses `--init` for a model with a mode embedding.
+
+### Variants of the time conditioning
+
+Step 2 conditions pass $n$ on $t_n$, which falls from $1$ (noise) to about $1/N$. The code reads it from the sampler's grid, $t_n = 1 - (N-n)(1-10^{-5})/N$ (`state.timesteps`, `torch.linspace(1, 1e-5, N + 1)`), and turns it into the noise level $\sigma(t_n)$ that adaLN feeds to $f_\theta$ and $g$. The recorder can replace that grid (`record_trajectories.py --time`, AGENT_DOCUMENTATION.md §4.6). It swaps the tensor after `init_state`, keeps the same length (so still $N$ passes, the last one decoded), and leaves the sampler unmodified. The state update stays the lab's, $c_{n-1} = \hat p_n E$; the recorder refuses `--time` with `--state-update flow`, whose ratio $t_{n-1}/t_n$ reads the grid.
+
+| `--time` | Pass $s$ ($s = 1, \dots, N$) is conditioned on | Origin |
+|---|---|---|
+| `lab` (default) | $t = 1 - (s-1)(1-10^{-5})/N$ | the lab's sampler (Algorithm 1) |
+| `const<v>` | $t = v$ at every pass, $0 < v \le 1$ | Pablo, 2026-11-23 (`const1`) |
+| `lab<M>-const<v>` | $t = 1 - (s-1)(1-10^{-5})/M$ for $s \le M$ (the grid of an $M$-step run), then $t = v$ for $s > M$ | Pablo, 2026-11-23 (`lab180-const1`, `lab800-const1`, `lab512-const1`) |
+
+- **`const1`** conditions every pass as the first one. At $t = 1$ training showed the model either its first pass, on $z_t E$ with $\alpha_1 = 10^{-3}$ (almost pure noise), or a second pass at $t - \delta = 1 - 1/512$ on the carry of such a pass (§3, training). From pass 2 on, `const1` gives it the carry $\hat p E$ of the previous pass at $t = 1$, which is close to that second case. The time no longer tells the model how far sampling has progressed: only the carry does.
+- **`lab<M>-const<v>`** runs a complete $M$-step sampling first, then keeps iterating the same map at time $v$. Its first $M$ passes are those of the $M$-step run with the same seed and batch, bit for bit (checked on 2026-11-23 for $M = 100$), except the sampled decode of pass $M$: in the $M$-step run that is the run's own final decode (global RNG stream), here a pass like any other (the recorder's private stream).
+- The recorder stores the times actually used in `metrics.npz` `t`, and the schedule in `meta.json` (`time`, `time_formula`, `time_lab_passes` $= M$, `time_value` $= v$).
 
 ## 4. Check of the diagram
 

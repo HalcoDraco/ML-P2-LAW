@@ -293,8 +293,23 @@
   // sampler; entries built before the field existed are law too. Only variants are named.
   const updateOf = e => (e && e.state_update) || 'law';
   const initOf = e => (e && e.init) || 'tokens';  // recordings before 2026-11-16 21:30: tokens
-  const isLabSampler = e => updateOf(e) === 'law' && initOf(e) === 'tokens';
-  const updateTag = e => (initOf(e) === 'tokens' ? '' : ` · ${initOf(e)} init`) + (updateOf(e) === 'law' ? '' : ` · ${updateOf(e)} update`);
+  // Time conditioning (--time): 'lab' is the lab's grid; entries built before 2026-11-23 are lab.
+  const timeOf = e => (e && e.time) || 'lab';
+  // The t schedule in words, for N = e.steps passes: 'lab', 'const<v>' or 'lab<M>-const<v>'.
+  function timeText(e) {
+    const spec = timeOf(e), N = e && e.steps;
+    if (spec === 'lab') return `lab grid: t from 1 down to 1/${N}`;
+    const m = /^(?:lab(\d+)-)?const([0-9.]+)$/.exec(spec);
+    if (!m) return spec;
+    if (!m[1]) return `t = ${m[2]} at every pass`;
+    return `lab grid over passes 1–${m[1]} (t from 1 down to 1/${m[1]}, as a ${m[1]}-step run), then t = ${m[2]} for passes ${+m[1] + 1}–${N}`;
+  }
+  // Sort order of the schedules: the lab's grid, then the lab grid followed by a constant (by M), then constants.
+  const timeKey = e => { const s = timeOf(e), m = /^lab(\d+)-/.exec(s);
+    return s === 'lab' ? '' : m ? `1 ${m[1].padStart(6, '0')} ${s}` : `2 ${s}`; };
+  const isLabSampler = e => updateOf(e) === 'law' && initOf(e) === 'tokens' && timeOf(e) === 'lab';
+  const updateTag = e => (initOf(e) === 'tokens' ? '' : ` · ${initOf(e)} init`) + (updateOf(e) === 'law' ? '' : ` · ${updateOf(e)} update`)
+    + (timeOf(e) === 'lab' ? '' : ` · time ${timeOf(e)}`);
   // An experiment in a list grouped by task (the experiment menu, the compare panel), whose
   // heading names the task; expLabel adds the task, for a name that stands alone.
   const expItem = e => `${e.model || '?'} @ ${e.checkpoint_step || '?'} · N=${e.steps} · T=${e.temperature}${updateTag(e)} · ${e.num_problems} problems · seed ${e.seed} · ${(e.started || '').slice(0, 16)}`;
@@ -311,7 +326,8 @@
     || cmpText(a.checkpoint_step, b.checkpoint_step) || cmpNum(a.steps, b.steps) || cmpNum(a.temperature, b.temperature)
     || cmpNum(a.num_problems, b.num_problems) || cmpNum(a.seed, b.seed)
     || cmpText(variantKey(initOf(a), 'tokens'), variantKey(initOf(b), 'tokens'))
-    || cmpText(variantKey(updateOf(a), 'law'), variantKey(updateOf(b), 'law')) || cmpText(a.started, b.started);
+    || cmpText(variantKey(updateOf(a), 'law'), variantKey(updateOf(b), 'law'))
+    || cmpText(timeKey(a), timeKey(b)) || cmpText(a.started, b.started);
   // The experiments by task, in that order: [{label, exps}].
   function expGroups() {
     const groups = new Map();
@@ -326,7 +342,7 @@
   const step0What = S => (initOf(S.meta) === 'tokens' ? 'the random tokens $z$, one-hot'
     : initOf(S.meta) === 'gauss' ? 'the random mixture $q_0 = \\mathrm{softmax}(\\varepsilon / T)$ of gauss init'
       : `the initial weights $q_0$ of ${initOf(S.meta)} init`);
-  const expShort = e => `N=${e.steps}, T=${e.temperature}, ${initOf(e) === 'tokens' ? '' : initOf(e) + ' init, '}${updateOf(e) === 'law' ? '' : updateOf(e) + ' update, '}${e.num_problems} problems, ${e.checkpoint_step || ''} (${(e.started || '').slice(5, 16)})`;
+  const expShort = e => `N=${e.steps}, T=${e.temperature}, ${initOf(e) === 'tokens' ? '' : initOf(e) + ' init, '}${updateOf(e) === 'law' ? '' : updateOf(e) + ' update, '}${timeOf(e) === 'lab' ? '' : 'time ' + timeOf(e) + ', '}${e.num_problems} problems, ${e.checkpoint_step || ''} (${(e.started || '').slice(5, 16)})`;
 
   // ======================================================================= 2. state
   const state = {
@@ -742,7 +758,7 @@
         h('td', null, e.task_label),
         h('td', null, h('span', {class: 'ell', title: e.setting || ''}, e.model || '–')),
         h('td', null, h('span', {class: 'ell', title: e.checkpoint || ''}, e.checkpoint_step || '–')),
-        h('td', {class: 'num'}, e.steps), h('td', {class: 'num'}, e.temperature), h('td', null, initOf(e)), h('td', null, updateOf(e)), h('td', {class: 'num'}, e.num_problems),
+        h('td', {class: 'num'}, e.steps), h('td', {class: 'num'}, e.temperature), h('td', null, initOf(e)), h('td', null, updateOf(e)), h('td', null, h('span', {title: `record_trajectories.py --time ${timeOf(e)}`}, timeText(e))), h('td', {class: 'num'}, e.num_problems),
         h('td', {class: 'num'}, e.slots), h('td', {class: 'num'}, e.seed ?? '–'),
         h('td', {class: 'num'}, e.accuracy_final != null ? pct(e.accuracy_final) : '–'),
         h('td', {class: 'num'}, e.paper_accuracy != null ? `${e.paper_accuracy}%` : '–'),
@@ -753,7 +769,7 @@
       tbody.append(tr);
       els.expRows.push(tr);
     }
-    const head = ['Task', 'Model', 'Checkpoint', 'Steps N', 'T', 'Init', 'Update', 'Problems', 'Slots', 'Seed', 'Final accuracy', 'Paper', 'Recorded', 'Data'];
+    const head = ['Task', 'Model', 'Checkpoint', 'Steps N', 'T', 'Init', 'Update', 't schedule', 'Problems', 'Slots', 'Seed', 'Final accuracy', 'Paper', 'Recorded', 'Data'];
     const numCols = new Set(['Steps N', 'T', 'Problems', 'Slots', 'Seed', 'Final accuracy', 'Paper']);
     els.expDetails = h('div');
     expPanel.append(h('div', {class: 'panel-body'},
@@ -876,6 +892,7 @@
     const q = m.init_stats;
     row('Initial state', `${m.init || 'tokens'}: ${m.init_formula || "c_N = E(z), z random tokens uniform over the vocabulary: the lab's prior"}${q ? ` · weights q: entropy ${q.entropy_nats_mean} nats (about ${q.effective_tokens_mean} tokens), top weight ${q.top_weight_mean} on average` : ''}`);
     row('State update', `${m.state_update || 'law'}: ${m.state_update_formula || "c_s = p_hat E, the lab's LAW sampler"}`);
+    row('Time conditioning', `${m.time || 'lab'}, ${timeText(e)}: ${m.time_formula || "t_k = linspace(1, 1e-5, N + 1)[k]: the lab's grid, t = 1 at the first pass and about 1/N at the last"}`);
     const z = m.step0, za = m.step0_added;
     row('Step 0', S.s0 === 0 && z ? `the input c_N of the first pass, shown as step s = 0 with p_0 = q_0, ${z.q0}; sampled decode: ${z.sample_decode}` +
       (za ? `. Added on ${za.date.slice(0, 16)} by scripts/add_step0.py, from a rerun that reproduced this recording` : '')
@@ -942,7 +959,14 @@
   // ======================================================================= 5. plots
   const stepTicks = S => C.intTicks(S.s0, S.last).map(s => ({c: s - S.s0 + 0.5, label: String(s)}));
   const slotTicks = (j0, j1) => C.intTicks(j0, Math.max(j0, j1 - 1)).map(j => ({c: j - j0 + 0.5, label: String(j)}));
-  const xSteps = S => ({title: 'Step $s$', ticks: 'int', min: S.s0, max: S.last});
+  // The time t that pass s was conditioned on (metrics.npz t holds passes 1..N); null for step 0, the input.
+  const tOfStep = (S, s) => (S.t && s >= 1 && s <= S.t.length ? S.t[s - 1] : null);
+  // Where a --time lab<M>-const<v> run leaves the lab's grid: between passes M and M + 1.
+  const timeMarks = S => {
+    const m = S.meta || {}, M = m.time_lab_passes;
+    return m.time_value != null && M > 0 && M < S.last ? [{x: M + 0.5, label: `t = ${m.time_value} from s = ${M + 1}`}] : [];
+  };
+  const xSteps = S => ({title: 'Step $s$', ticks: 'int', min: S.s0, max: S.last, marks: timeMarks(S)});
   const plainRegion = () => REGION[dataRegion()].short;
   const plainOne = () => REGION[dataRegion()].one || plainRegion().replace(/s$/, '');
 
@@ -999,12 +1023,13 @@
     C.lineChart(card.body, {
       legend: lg, xs, height: 230, x: xSteps(S), y: {min: 0, max: 1, percent: true, title: 'Accuracy'},
       series, directLabels: true, hlines: hl,
-      tip: i => ({title: `Step s = ${xs[i]}`, rows: series.map(s => ({value: pct(s.ys[i]), label: `${s.name} (${Math.round(s.ys[i] * P)}/${P})`, color: s.color}))}),
+      tip: i => ({title: `Step s = ${xs[i]}${tOfStep(S, xs[i]) != null ? `, t = ${fmt(tOfStep(S, xs[i]), 4)}` : xs[i] === 0 ? ' (the input)' : ''}`,
+        rows: series.map(s => ({value: pct(s.ys[i]), label: `${s.name} (${Math.round(s.ys[i] * P)}/${P})`, color: s.color}))}),
       onClickX: s => set({step: s}),
     });
     const cols = series.slice(1).concat(series[0]);
     card.setTable(() => ({name: 'accuracy_per_step', columns: ['step', 't', ...cols.map(s => s.name)],
-      rows: xs.map((s, i) => [s, S.t ? S.t[i] : null, ...cols.map(x => x.ys[i])])}));
+      rows: xs.map((s, i) => [s, tOfStep(S, s), ...cols.map(x => x.ys[i])])}));
   }
 
   function renderRaster(card, {S}) {

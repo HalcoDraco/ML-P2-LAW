@@ -253,7 +253,7 @@ def parse_args():
   ap.add_argument('--families', default='const,cap,lin,log')
   ap.add_argument('--no-cv', action='store_true', help='skip the cross-validation (faster)')
   ap.add_argument('--include-variants', action='store_true',
-                  help="also the sampler variants (flow update); default: only the lab's update (law)")
+                  help="also the sampler variants (flow update, --time other than lab); default: only the lab's update and time grid")
   ap.add_argument('--json', default=None, help='write every number to this file')
   ap.add_argument('--raw-dir', default=str(RAW))
   return ap.parse_args()
@@ -266,7 +266,7 @@ def main():
   out = []
   for run in runs:
     meta = json.load(open(run / 'meta.json'))
-    if meta.get('state_update', 'law') != 'law' and not args.include_variants:
+    if (meta.get('state_update', 'law') != 'law' or meta.get('time', 'lab') != 'lab') and not args.include_variants:
       continue
     d = load(run, args.decoder)
     region = args.region or d['region_names'][0]

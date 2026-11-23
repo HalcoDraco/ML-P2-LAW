@@ -396,7 +396,8 @@
        series: [{key, name, color, ys, xs, width, opacity, label}],
        bands: [{lo, hi, color, opacity}],
        background: {lines: [{key, ys}], color, alpha, tip(key, i), onClick(key)},
-       markers: [{x, y, color, r}], hlines: [{y, label}], vlines: [{x, label}],
+       markers: [{x, y, color, r}], hlines: [{y, label}], vlines: [{x, label}] (also x.marks: the same,
+       set on the axis, e.g. where a run's time conditioning changes),
        tip(i) -> {title, rows} (crosshair readout; default lists every series),
        directLabels, legend: [items], onClickX(x)} */
   function lineChart(container, spec) {
@@ -473,7 +474,7 @@
       svg('line', {x1: f.x0, x2: f.x1, y1: y, y2: y, class: 'ref'}, f.svg);
       if (r.label) svg('text', {x: f.x0 + 4, y: y - 4, class: 'ref-label'}, f.svg).textContent = r.label;
     }
-    for (const r of spec.vlines || []) {
+    for (const r of [...(spec.vlines || []), ...((spec.x && spec.x.marks) || [])]) {
       const x = Math.round(X(r.x)) + 0.5;
       if (!Number.isFinite(x)) continue;
       svg('line', {x1: x, x2: x, y1: f.y0, y2: f.y1, class: 'ref'}, f.svg);

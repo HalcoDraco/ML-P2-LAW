@@ -71,6 +71,7 @@ def recorder_command(rec, out):
          '--seed', str(meta['seed']), '--topk', str(meta['topk']),
          '--init', meta.get('init') or 'tokens',                 # recordings before 2026-11-16 21:30
          '--state-update', meta.get('state_update') or 'law',    # before 2026-11-16 18:50
+         '--time', meta.get('time') or 'lab',                    # before 2026-11-23
          '--out-dir', str(out)]
   if meta.get('problem_ids'):                                # --problems (since 2026-11-19)
     cmd += ['--problems', ','.join(str(i) for i in meta['problem_ids'])]

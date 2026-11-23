@@ -896,6 +896,7 @@ def build_experiment(d, rel, out_root, args):
     'seed': meta.get('seed'), 'batch_size': meta.get('batch_size'),
     'state_update': meta.get('state_update', 'law'),  # recordings before 2026-11-16 18:50: law
     'init': meta.get('init', 'tokens'),  # recordings before 2026-11-16 21:30: tokens
+    'time': meta.get('time', 'lab'),  # --time; recordings before 2026-11-23: lab
     'accuracy_final': meta.get('accuracy_final'), 'paper_accuracy': paper_accuracy(meta),
     'started': meta.get('started'), 'metrics': metric_keys, 'decoders': decoders,
     'streams': list(streams), 'has': has,

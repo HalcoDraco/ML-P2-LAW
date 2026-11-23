@@ -42,6 +42,20 @@ Initial state (--init; NOTATION.md §3, "Variants of the initial state")
   A variant is injected as the first pass's carry (INITS below); z is still drawn, and unused.
   It combines with any --state-update: the flow update starts from this c_N.
 
+Time conditioning (--time; NOTATION.md §3, "Variants of the time conditioning")
+  The time t the model is conditioned on at each pass, h = f_theta(c, t), with t = 1 the noise
+  end (the first pass) and t -> 0 the clean end. The lab's sampler reads pass k's time from its
+  grid, state.timesteps[k].
+    lab              (default) the lab's grid, linspace(1, 1e-5, N + 1): t = 1 at the first pass,
+                     about 1/N at the last
+    const<v>         t = v at every pass, 0 < v <= 1 (const1: every pass is conditioned like the
+                     first one)
+    lab<M>-const<v>  passes 1..M on the lab's grid of an M-step run (t = 1 down to about 1/M),
+                     then t = v for passes M+1..N
+  A variant replaces the grid after init_state, before the first pass (TIME_SCHEDULES below); the
+  sampler is unmodified, still runs N passes and decodes the last one. Only with --state-update
+  law, since the flow update reads the grid.
+
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
   (TASKS): which problems, the prompt of a batch, the Hydra overrides, and the scoring.
@@ -166,6 +180,11 @@ def parse_args():
                  help="the first pass's input at the generated slots: 'tokens' = the lab's prior, "
                       "c_N = E(z) with z random tokens (default); 'gauss' = random soft tokens, "
                       'c_N = softmax(eps/T) E with eps ~ N(0, I) over the vocabulary (NOTATION.md §3)')
+  p.add_argument('--time', default='lab',
+                 help="the time t the model is conditioned on at each pass: 'lab' = the lab's grid, "
+                      "1 down to about 1/N (default); 'const<v>' = t = v at every pass (const1); "
+                      "'lab<M>-const<v>' = the lab's grid of an M-step run for the first M passes, "
+                      'then t = v (lab180-const1). Only with --state-update law (NOTATION.md §3)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
@@ -366,6 +385,55 @@ def initial_state(fn, embed, xt, valid_tokens, temperature, generator):
     del q
   del e64
   return torch.stack(c_n), torch.stack(c_n64), torch.cat(entropy), torch.cat(top), logq_gen
+
+
+# ============================================================================== time conditioning
+# The time t_k the model is conditioned on at pass k (NOTATION.md §3, "Variants of the time
+# conditioning"). LAWSampler.step reads t = state.timesteps[step_idx], turns it into the noise
+# level sigma of the adaLN conditioning, and stops after len(timesteps) - 1 passes; nothing else
+# in the sampler reads the grid. A variant swaps in another grid of the same length, N + 1
+# times of which the first N are read, after init_state and before the first pass.
+
+TIME_SCHEDULES = ('lab', 'const<v>', 'lab<M>-const<v>')  # the forms of --time, for the help
+
+
+def time_schedule(spec, steps):
+  """--time `spec` for an N = `steps` run: (passes on the lab's grid M, the constant time v after
+  them or None for the lab's grid throughout, formula for meta.json)."""
+  if spec == 'lab':
+    return steps, None, ("t_k = linspace(1, 1e-5, N + 1)[k], k = 0..N-1: the lab's grid, t = 1 at "
+                         'the first pass and about 1/N at the last')
+  m = re.fullmatch(r'(?:lab(\d+)-)?const(\d*\.?\d+)', spec)
+  if not m:
+    raise SystemExit(f'--time {spec!r}: expected one of {", ".join(TIME_SCHEDULES)} '
+                     '(e.g. const1, lab180-const1)')
+  n_lab, value = (int(m.group(1)) if m.group(1) else 0), float(m.group(2))
+  if not 0 < value <= 1:
+    raise SystemExit(f'--time {spec}: the constant time must be in (0, 1]')
+  if m.group(1) and not 1 <= n_lab < steps:
+    raise SystemExit(f'--time {spec}: M = {n_lab} passes on the lab grid must be at least 1 and '
+                     f'fewer than the {steps} steps')
+  if n_lab == 0:
+    return 0, value, f't_k = {value:g} at every pass k = 0..N-1 (constant time conditioning)'
+  return n_lab, value, (f"t_k = linspace(1, 1e-5, {n_lab} + 1)[k] for passes k = 0..{n_lab - 1} (the "
+                        f'lab grid of a run with N = {n_lab} steps, t = 1 down to about 1/{n_lab}), then '
+                        f't_k = {value:g} for passes k = {n_lab}..N-1')
+
+
+def time_grid(lab_grid, n_lab, value, eps):
+  """The N + 1 times LAWSampler.step reads: the lab's grid of an n_lab-step run (the same
+  torch.linspace call as LAWSampler.init_state) for the first n_lab passes, then `value`; the
+  last entry, never read, stays the lab's eps. Same dtype and device as the lab's grid."""
+  import torch
+  if value is None:
+    return lab_grid
+  steps = len(lab_grid) - 1
+  head = torch.linspace(1, eps, n_lab + 1, device=lab_grid.device)[:n_lab]
+  tail = torch.full((steps - n_lab,), value, dtype=lab_grid.dtype, device=lab_grid.device)
+  grid = torch.cat([head.to(lab_grid.dtype), tail, lab_grid[-1:]])
+  if grid.shape != lab_grid.shape:
+    raise SystemExit(f'time grid of shape {tuple(grid.shape)}, expected {tuple(lab_grid.shape)}')
+  return grid
 
 
 def step0_record(logq, topk, generator=None):
@@ -1024,8 +1092,13 @@ def main():
   batch_size = args.batch_size or task.default_batch_size()
   update_fn, update_formula = STATE_UPDATES[args.state_update]
   init_fn, init_formula = INITS[args.init]
+  time_lab_passes, time_value, time_formula = time_schedule(args.time, steps)
+  if time_value is not None and update_fn is not None:
+    raise SystemExit(f'--time {args.time} needs --state-update law: the {args.state_update} update '
+                     "reads the time grid, which --time changes")
   variant = (('' if args.init == 'tokens' else f'_{args.init}init')
-             + ('' if args.state_update == 'law' else f'_{args.state_update}'))
+             + ('' if args.state_update == 'law' else f'_{args.state_update}')
+             + ('' if args.time == 'lab' else f'_time-{args.time}'))
   subset = ('' if task.ids is None else
             '_ids' + hashlib.sha1(json.dumps(task.ids).encode()).hexdigest()[:8])
   tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}{subset}_bs{batch_size}_'
@@ -1090,7 +1163,7 @@ def main():
   slots = int(gen_len.max())
   print(f'[record] {task.name}: {n} problems, {steps} steps, T={temperature:g}, batch {batch_size}, '
         f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}, '
-        f'state update {args.state_update}, init {args.init}')
+        f'state update {args.state_update}, init {args.init}, time {args.time}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
   entropy = np.full((n, steps, slots), np.nan)
@@ -1139,6 +1212,7 @@ def main():
                                       eps=1e-5, prefix_tokens=padded, prefix_lengths=lengths)
     if len(state.timesteps) - 1 != steps:
       raise SystemExit('unexpected number of sampling steps')
+    state.timesteps = time_grid(state.timesteps, time_lab_passes, time_value, eps=1e-5)  # --time
     t_grid = state.timesteps[:steps].double().cpu().numpy()
     times = state.timesteps.double().cpu().tolist()                # t of pass k = times[k]
     valid = state.trajectory.valid_tokens                           # (B, ctx), 1 = generated
@@ -1305,6 +1379,7 @@ def main():
     'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
                    + ('' if init_fn is None else f', {args.init} initial state')
                    + ('' if update_fn is None else f', {args.state_update} state update')
+                   + ('' if time_value is None else f', time conditioning {args.time}')
                    + '; stopping-time study). Definitions: NOTATION.md; file '
                    'layout: AGENT_DOCUMENTATION.md §5.2.',
     'started': f'{start:%Y-%m-%d %H:%M:%S}', 'finished': f'{end:%Y-%m-%d %H:%M:%S}',
@@ -1331,6 +1406,9 @@ def main():
     'state_update_ratio': (None if update_fn is None else
                            [round(times[k + 1] / times[k], 8) for k in range(steps - 1)]),
     'init': args.init, 'init_formula': init_formula, 'init_stats': init_stats,
+    'time': args.time, 'time_formula': time_formula,
+    'time_lab_passes': time_lab_passes,   # passes 1..M on the lab grid of an M-step run (N for lab)
+    'time_value': time_value,             # t of every later pass; null for lab
     'step0': {
       'what': ('step 0 = the input c_N = q_0 E of the first pass, as weights q_0 over the vocabulary '
                'at every generated slot, recorded like a step: step0.npz and decodes_step0.jsonl'),
