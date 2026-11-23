@@ -31,8 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-11-23 17:16.*
+*As of 2026-11-23 19:38.*
 
+- ✅ **Jacobo's sampling-budget ablation, Sudoku $N = 512$ and $N = 1024$** (Pablo's request, 2026-11-23: only these two budgets of `ABLACIONES_LAW.md`, run for Jacobo). His settings: `sudoku-hard`, the first 128 validation puzzles, $T = 1$, batch 64, seed 1, **on the CPU**, like his sweep (CPU and CUDA draw different random numbers). **125/128 at both budgets, the same 125 puzzles** (wrong: 24, 59, 123, never correct at any pass), against his 124/128 at every budget from 64 to 225 passes. One puzzle (28) is solved for good only at pass 153 ($N = 512$) or 279 ($N = 1024$), so the late passes of a long grid can still fix an answer. Folders: `raw_data/sudoku-hard/sweep_n_equals_l_steps{512,1024}_T1_n128_seed1`; archive for Jacobo `exports/ablaciones-law_sudoku_512_1024_cpu.tar.gz`. Notebook 2026-11-23 18:08, 18:38, 19:38.
 - ✅ **Long refinement: does further refinement change the correctness?** (O13, H14; Pablo's request, 2026-11-23.) 16 problems per task × 2048 passes, three time schedules: the lab's grid (test 1), a full context-length run then $t = 1$ (test 2), $t = 1$ throughout (test 3). New recorder option `--time`. Sudoku and Maze only: **GSM8K was skipped** at Pablo's request (stopped after a quarter of its first test).
   - **After a full run, the answer no longer changes.** Test 2: Sudoku 16/16 at pass 180 and 2048, Maze 15/16 at pass 800 and 2048. The argmax decode never changes correctness after the switch to $t = 1$, no top-1 token moves, and the mean TV between passes falls to $10^{-8}$ (Sudoku) and $7 \times 10^{-6}$ (Maze).
   - **$t = 1$ alone reaches a fixed point within 8 passes** (test 3): Sudoku 16/16, Maze 14/16 (argmax), one maze short of the lab grid, which solves it.
@@ -217,6 +218,8 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_flow_20261116-185422` (**`flow` update**, O9; recording only) | 256 | 1 | 128 | 65.6% (84/128) | (96.5 at 180 NFE with the LAW update) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_20261116-214936` (**`gauss` init**, O9; recording only) | 256 | 1 | 128 | 91.4% (117/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_flow_20261116-215232` (**`gauss` init, `flow` update**, O9; recording only) | 256 | 1 | 128 | 69.5% (89/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 53 s |
+| `raw_data/sudoku-hard/sweep_n_equals_l_steps512_T1_n128_seed1` (Jacobo's ablation, **CPU**; recording only) | 512 | 1 | 128 | 97.7% (125/128) | (96.5 at 180 NFE) | 30 min (CPU) |
+| `raw_data/sudoku-hard/sweep_n_equals_l_steps1024_T1_n128_seed1` (Jacobo's ablation, **CPU**; recording only) | 1024 | 1 | 128 | 97.7% (125/128) | (96.5 at 180 NFE) | 59 min (CPU) |
 
 Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exact match in parentheses):
 
