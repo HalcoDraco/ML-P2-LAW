@@ -94,6 +94,20 @@ header.top { padding: 22px 24px 10px; max-width: 1480px; margin: 0 auto; }
 header.top h1 { font-size: 21px; font-weight: 650; margin: 0 0 4px; letter-spacing: -0.01em; }
 header.top .lede { margin: 0; color: var(--ink-2); max-width: 92ch; }
 main { padding: 0 24px 64px; max-width: 1480px; margin: 0 auto; }
+.experiment-nav { max-width: 1480px; margin: 0 auto; padding: 0 24px 14px; }
+.top .experiment-nav { padding-inline: 0; }
+.experiment-nav a { font-weight: 600; }
+.sweep-panel {
+  max-width: 860px; margin: 14px 0; padding: 20px; font-size: 1rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.sweep-panel h2 { margin-top: 0; }
+.sweep-table { overflow-x: auto; }
+.sweep-table table { width: 100%; border-collapse: collapse; }
+.sweep-table th, .sweep-table td { padding: 10px; border-bottom: 1px solid var(--grid); text-align: left; }
+.sweep-table td { font-variant-numeric: tabular-nums; }
+.sweep-table meter { width: clamp(2rem, 10vw, 8rem); }
+.sweep-target { background: var(--surface-2); font-weight: 600; }
 
 .controls {
   position: sticky; top: 0; z-index: 30;

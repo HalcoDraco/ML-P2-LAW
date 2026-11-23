@@ -109,6 +109,8 @@ A GSM8K problem is correct when the program the model writes returns the right a
 
 ## The dashboard
 
+See [the sampling budget ablation protocol](ABLACIONES_LAW.md) for the experiment tab, results and commands to continue the sweep.
+
 ```bash
 .venv/bin/python scripts/build_dashboard.py   # raw_data/ -> dashboard/data/
 xdg-open dashboard/index.html                  # no server needed

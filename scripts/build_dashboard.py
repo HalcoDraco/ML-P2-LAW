@@ -944,6 +944,10 @@ def main():
       built += 1
     else:
       continue  # filtered out and never built
+    meta = json.loads((d / 'meta.json').read_text())
+    entry['context_length'] = meta.get('context_length')
+    versions = meta.get('versions', {})
+    entry['device'] = 'CPU' if versions.get('gpu') == 'CPU' else 'CUDA' if versions.get('cuda') else None
     entries.append(entry)
     for k, spec in exp_specs.items():
       specs.setdefault(k, spec)

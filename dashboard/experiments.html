@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ablaciones de pasos · LAW</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="experiments.js"></script>
+  <script defer src="data/index.js"></script>
+</head>
+<body>
+<header class="top">
+  <nav class="experiment-nav"><a href="index.html">Dashboard de LAW</a></nav>
+  <h1>¿Cuántos pasos necesita LAW?</h1>
+  <p class="lede">N es el presupuesto de muestreo. L es la longitud total de la secuencia, incluido el prompt. Cada fila medida corresponde a una ejecución independiente.</p>
+</header>
+<main id="sweeps"></main>
+<template id="sweep-template">
+  <section class="sweep-panel">
+    <h2></h2>
+    <p class="sweep-method"></p>
+    <p class="sweep-status" role="status"></p>
+    <div class="sweep-table">
+      <table>
+        <thead><tr><th scope="col">Pasos (N)</th><th scope="col">N / L</th><th scope="col">Exactitud final</th><th scope="col">Aciertos</th><th scope="col">Dispositivo</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</template>
+</body>
+</html>

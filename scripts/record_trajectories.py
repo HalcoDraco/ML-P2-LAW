@@ -1132,16 +1132,16 @@ def main():
 
   # The order of main.main() then main._gsm8k_eval() (or _sudoku_eval()), so that the
   # global RNG streams match the lab's evaluation.
-  if config.allow_tf32:
+  device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+  if config.allow_tf32 and device.type == 'cuda':
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.set_float32_matmul_precision('high')
-  if config.cudnn_benchmark:
+  if config.cudnn_benchmark and device.type == 'cuda':
     torch.backends.cudnn.benchmark = True
   torch.set_grad_enabled(False)
   L.seed_everything(config.seed)
   tokenizer = dataloader.get_tokenizer(config)
   L.seed_everything(config.seed)  # _gsm8k_eval / _sudoku_eval: seed + global_rank (0)
-  device = torch.device('cuda')
   model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
                                          strict=config.eval.strict_loading, map_location='cpu')
   gc.collect()  # CPU loading + gc: see shims/law_local_main.py
@@ -1251,14 +1251,16 @@ def main():
     while not state.done:
       captured.clear()
       block_inputs.clear()
-      torch.cuda.synchronize()
+      if device.type == 'cuda':
+        torch.cuda.synchronize()
       tick = time.perf_counter()
       state = model_.sampler.step(model_, state)
       c0_hat = None if state.done else state.trajectory.carry      # p_hat E, for pass k+1
       if update_fn is not None and not state.done:
         c_t = updated_state(update_fn, c_t, c0_hat, valid, times[k], times[k + 1])
         state.trajectory = dataclasses.replace(state.trajectory, carry=c_t)
-      torch.cuda.synchronize()
+      if device.type == 'cuda':
+        torch.cuda.synchronize()
       step_seconds.append(time.perf_counter() - tick)
       if len(captured) != 1 or len(block_inputs) != 1:
         raise SystemExit(f'expected one backbone pass per step, saw {len(captured)} LM-head '
@@ -1309,12 +1311,14 @@ def main():
           f'{np.mean(step_seconds[-steps:]):.2f} s/step')
     del prev_logp, state, padded, lengths, valid, c_t, intended, c0_hat
     gc.collect()
-    torch.cuda.empty_cache()
+    if device.type == 'cuda':
+      torch.cuda.empty_cache()
   hook.remove()
   in_hook.remove()
   gpu_seconds = time.perf_counter() - sampling_start
-  peak_gib = torch.cuda.max_memory_allocated() / 2**30
-  print(f'[record] GPU stage done in {gpu_seconds:.0f} s, peak {peak_gib:.2f} GiB allocated')
+  peak_gib = torch.cuda.max_memory_allocated() / 2**30 if device.type == 'cuda' else 0.0
+  print(f'[record] {device.type.upper()} stage done in {gpu_seconds:.0f} s, '
+        f'peak {peak_gib:.2f} GiB CUDA allocated')
   print(f'[record] state check ({args.init} init, {args.state_update} update): every pass got '
         f'the intended state, max relative deviation {max(state_dev):.1e} over '
         f'{len(state_dev)} passes')
@@ -1437,7 +1441,8 @@ def main():
     'accuracy_per_step_sample': [round(float(a), 4) for a in acc_sample],
     'accuracy_per_step_argmax': [round(float(a), 4) for a in acc_argmax],
     'versions': {'python': sys.version.split()[0], 'torch': torch.__version__,
-                 'cuda': torch.version.cuda, 'gpu': torch.cuda.get_device_name(0)},
+                 'cuda': torch.version.cuda,
+                 'gpu': (torch.cuda.get_device_name(0) if device.type == 'cuda' else 'CPU')},
     'git': {'repo': git_head(ROOT), 'github/law': git_head(LAB),
             **({ckpt_source['submodule']: ckpt_source['revision']} if ckpt_source else {})},
     'conventions': {**CONVENTIONS, **task.conventions},
