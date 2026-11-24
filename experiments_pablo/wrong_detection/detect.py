@@ -5,15 +5,16 @@ final decode is correct and those whose final decode is wrong have clearly diffe
 on several metrics. Can a threshold on one signal, read at pass s, tell which problems the model
 gets wrong? First with one threshold for every pass, then with a threshold that depends on s.
 
-Data. The recordings of the held-out stopping study (../heldout_stopping/, read through its
-heldout.py and its signal cache): halves A and B of each task's evaluation set, recorded at GSM8K
+Data. The recordings of the settle-detection study (../settle_detection/, called heldout_stopping/
+until 2026-11-24; read through its settle.py and its signal cache): halves A and B of each task's
+evaluation set, recorded at GSM8K
 N = 256, T = 0.1 and Sudoku, Maze N = 512, T = 1. Everything is fitted on A and tested on B.
 
 Label. Problem i is wrong when the full run gets it wrong: y_i = 1 - a_i^raw(N), the eta_raw decode
-at pass N (heldout.half_data's 'full'). That is the answer the lab scores, and the split the
+at pass N (settle.half_data's 'full'). That is the answer the lab scores, and the split the
 dashboard draws.
 
-Signal. One configuration c = (decoder, region, signal) of heldout.py, x_i(s) for s = 1..N, and its
+Signal. One configuration c = (decoder, region, signal) of settle.py, x_i(s) for s = 1..N, and its
 score q_i(s) = +log10 x_i(s) for a metric whose low values mean settled, -log10 x_i(s) for a high
 one (NaN -> +inf). A high q means unsettled.
 
@@ -46,11 +47,11 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-HELDOUT = ROOT / 'experiments_pablo' / 'heldout_stopping'
-sys.path.insert(0, str(HELDOUT))
+STUDY = ROOT / 'experiments_pablo' / 'settle_detection'
+sys.path.insert(0, str(STUDY))
 sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
 
-import heldout as H  # noqa: E402  (halves, configurations, scores q, labels)
+import settle as H  # noqa: E402  (halves, configurations, scores q, labels)
 
 TASK_ORDER = ('gsm8k', 'sudoku', 'maze')
 DETECTORS = ('constant', 'per_pass', 'schedule')
@@ -62,7 +63,7 @@ B_GRID = np.round(np.arange(-40, 40.01, 1.0), 6)  # decades of change of theta f
 
 # ------------------------------------------------------------------------- data
 def load(task, verbose=False):
-  """Halves A and B of a task (heldout.half_data), each with 'wrong' (P,) bool added."""
+  """Halves A and B of a task (settle.half_data), each with 'wrong' (P,) bool added."""
   out = {}
   for h in 'AB':
     d = H.half_data(task, h, verbose=verbose)
@@ -72,7 +73,7 @@ def load(task, verbose=False):
 
 
 def q_of(d, c):
-  """Score q (P, N) of configuration c: high = unsettled (heldout.q_config)."""
+  """Score q (P, N) of configuration c: high = unsettled (settle.q_config)."""
   return H.q_config(d, c)
 
 

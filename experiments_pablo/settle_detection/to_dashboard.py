@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Put a few problems of the held-out study in the dashboard (Pablo's request, 2026-11-20).
+"""Put a few problems of the study's recordings in the dashboard (Pablo's request, 2026-11-20, when this
+folder was heldout_stopping/; renamed settle_detection/ on 2026-11-24).
 
 The study's recordings stay in data/, out of the dashboard. This copies the first n problems of
 one recording per task (by default 32 problems of chunk A0) into raw_data/<model>/ as a recording
@@ -13,8 +14,8 @@ Re-recording the same problems would not give the same trajectories in general: 
 tokens z are drawn per batch, so a batch of 32 instead of the recording's 64 (Sudoku) draws other
 ones.
 
-  .venv/bin/python experiments_pablo/heldout_stopping/to_dashboard.py            # A0, 32 problems
-  .venv/bin/python experiments_pablo/heldout_stopping/to_dashboard.py --chunk B1 --n 16
+  .venv/bin/python experiments_pablo/settle_detection/to_dashboard.py            # A0, 32 problems
+  .venv/bin/python experiments_pablo/settle_detection/to_dashboard.py --chunk B1 --n 16
 then .venv/bin/python scripts/build_dashboard.py
 """
 import argparse
@@ -28,7 +29,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-import heldout as H  # noqa: E402  (TASKS, recordings)
+sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
+import settle as H  # noqa: E402  (TASKS, recordings)
 
 
 def slot_axis(fname, key, arr):
@@ -85,6 +87,8 @@ def main():
       J = int(z['gen_len'][:n].max())
       J_full = int(z['gen_mask'].shape[1])
     start = meta['started'].replace('-', '').replace(':', '').replace(' ', '-')
+    # The tag keeps "heldout" (the study's name on 2026-11-20): the three copies made that day are
+    # named so, and their dashboard ids come from their folder names.
     tag = (f"steps{meta['steps']}_T{meta['temperature']:g}_n{n}_heldout{args.chunk}_bs{meta['batch_size']}"
            f"_seed{meta['seed']}_{start}")
     dst = ROOT / 'raw_data' / model / tag
@@ -134,14 +138,14 @@ def main():
     out['sliced_from'] = {
       'recording': str(rel), 'rows': f'0-{n - 1}', 'num_problems_of_recording': P,
       'slots': f'{J} of {J_full} (trimmed to the longest of these problems)',
-      'by': 'experiments_pablo/heldout_stopping/to_dashboard.py',
+      'by': 'experiments_pablo/settle_detection/to_dashboard.py',
       'what': ('every array entry and line of these problems copied unchanged; the per-step accuracies, '
                'final scores and step-0 summaries recomputed on them; durations, command, GPU figures, '
                'state_check and scoring counts (distinct_*) are those of the whole recording')}
-    out['note'] = (f'The first {n} of the {P} problems of {rel}, chunk {args.chunk} of the held-out study '
-                   '(experiments_pablo/heldout_stopping/), copied unchanged. The timings, the command and the '
+    out['note'] = (f'The first {n} of the {P} problems of {rel}, chunk {args.chunk} of the settle-detection study '
+                   '(experiments_pablo/settle_detection/), copied unchanged. The timings, the command and the '
                    'scoring counts below are those of the whole recording.')
-    out['description'] = f'{n} problems of the held-out study (chunk {args.chunk}). ' + meta['description']
+    out['description'] = f'{n} problems of the settle-detection study (chunk {args.chunk}). ' + meta['description']
     (dst / 'meta.json').write_text(json.dumps(out, indent=1))
     print(f"{task}: {dst.relative_to(ROOT)}  ({n} of {P} problems, {J} slots; "
           f"{int(m['correct_sample'][:, -1].sum())}/{n} correct at pass {meta['steps']})")

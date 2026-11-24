@@ -1,7 +1,22 @@
-"""Held-out stopping thresholds: the analysis behind heldout_stopping.ipynb.
+"""Settle detection: the analysis behind settle_detection.ipynb.
 
-The question: does a constant threshold on one per-problem signal, chosen on half A of a task's
-evaluation set, keep the accuracy of the full N-step run on the other half, B, and at what NFE?
+The question (Pablo, 2026-11-24). Problem i settles at pass s*_i, the first pass s >= 1 from which
+the correctness of its decode no longer changes up to pass N. A stopping rule should stop each
+problem only once it has settled, and as soon as possible after. If a constant threshold on one
+per-problem signal is chosen on half A of a task's evaluation set, so that every problem of A (or
+95% of them) stops at or after its settling pass at the fewest mean NFE, do the problems of the
+other half, B, stop settled too, and how many passes does the rule spend after they settle?
+
+This replaces the question of 2026-11-19 (this folder was heldout_stopping/ until 2026-11-24): keep
+the full run's accuracy at the fewest NFE. A rule can keep the accuracy and still stop problems that
+have not settled. Two problems whose correctness alternates 0, 1, 0, 1, ... and 1, 0, 1, 0, ... keep
+it when both stop after pass 1, and neither has settled there. That criterion is kept here as
+`criterion='accuracy'`, to compare the two.
+
+Settling. For a decoder (eta_raw, the sampled decode, or argmax), a_i(s) = correct_<decoder>[i, s-1]
+and s*_i = min{s >= 1 : a_i(s') = a_i(N) for every s' in [s, N]} (settle_pass). A stop after pass
+sigma is settled when sigma >= s*_i, and early otherwise. A settled stop has the correctness of its
+decoder's full run, and keeps it at every later pass up to N.
 
 Rule. A rule is (decoder, region, signal, threshold theta). Its signal x_i(s), s = 1..N, is one of
 scripts/stopping_rules.py (the dashboard's definitions: NOTATION.md §5, "Stopping rules"): a metric
@@ -9,21 +24,21 @@ reduced over the region's slots at pass s (worst slot or mean), or the share of 
 decoded tokens that changed since pass s - 1. Write q_i(s) = +log10 x_i(s) for a metric whose low
 values mean settled and -log10 x_i(s) for a high one (NaN -> +inf: never stops there). The rule
 stops problem i after the first pass with q_i(s) <= theta, or after pass N if there is none, and
-answers with the decoder's decode at that pass (correct_<decoder>[i, s - 1], as recorded). Stopping
-leaves the passes before the stop unchanged, so this is exact.
+answers with the decoder's decode at that pass (correct_<decoder>[i, s - 1], as recorded); its
+settling passes are those of its decoder. Stopping leaves the passes before the stop unchanged, so
+this is exact.
 
-Reference. The full run as the lab runs it: eta_raw (the sampled decode) at pass N,
-correct_sample[:, -1]. A rule keeps a fraction f of the accuracy on a set of problems when its
-number of correct answers is at least f times the full run's on the same problems.
+Selection (on A), for a target f (1 or 0.95). For every (decoder, region, signal), sweep theta
+exactly (sweep(), over the record lows of every problem's q) and keep the largest theta, i.e. the
+fewest mean NFE, that stops at least the fraction f of A's problems settled; among thresholds with
+the same stops on A, the smallest (the most conservative). Every stop moves earlier as theta grows,
+so the share settled can only fall: this is the last threshold before it drops below f, and never
+stopping early always qualifies. Then the rule with the fewest mean NFE over all (decoder, region,
+signal); ties go to more settled stops on A, then to the order of configs().
 
-Selection (on A). For every (decoder, region, signal), sweep theta exactly (sweep(), over the
-record lows of every problem's q) and keep the largest theta, i.e. the fewest mean NFE, that keeps
-the fraction f on A; among thresholds with the same outcome on A, the smallest (the most
-conservative). Then the rule with the fewest mean NFE over all (decoder, region, signal); ties go
-to more correct answers on A, then to the order of configs().
-
-Test (on B). The chosen rule, threshold included, applied as it is: accuracy, its loss against the
-full run on B, and mean NFE.
+Test (on B). The chosen rule, threshold included, applied as it is: the share of B's problems it
+stops settled, the passes it spends after they settle, its mean NFE, and its accuracy against its
+decoder's full run (which only an early stop can change) and against the lab's (eta_raw at pass N).
 
 The recordings are data/<model>/<half><k>_.../ (run_recordings.py); the signals of each one are
 cached in data/cache/<model>/<recording>.npz.
@@ -32,7 +47,6 @@ import json
 import math
 import re
 import sys
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +66,7 @@ DECODERS = ('sample', 'argmax')
 DECODER_TEX = {'sample': r'$\eta_{\mathrm{raw}}$', 'argmax': r'$\eta_{\max}$'}
 METRIC_KEYS = tuple(k for k, v in bd.METRICS.items() if v.get('settled'))
 SPECS = tuple(f'{m}:{agg}' for m in METRIC_KEYS for agg in ('worst', 'mean')) + ('change',)
+CRITERIA = ('settle', 'accuracy')
 TASKS = {  # name: model, regions (the task's first is the dashboard's default)
   'gsm8k': {'model': 'gsm8k-ft50k', 'label': 'GSM8K'},
   'sudoku': {'model': 'sudoku-hard', 'label': 'Sudoku (hard)'},
@@ -124,6 +139,21 @@ def wilson(k, n, z=1.959964):
   return (mid - half, mid + half)
 
 
+# ------------------------------------------------------------------------- settling
+def settle_pass(correct):
+  """(P,) settling pass s*_i in 1..N: the first pass from which correct[i] keeps its value at pass N."""
+  c = np.asarray(correct, bool)
+  N = c.shape[1]
+  diff = c != c[:, -1:]
+  last = np.where(diff.any(1), N - 1 - np.argmax(diff[:, ::-1], 1), -1)  # last pass index that differs
+  return (last + 2).astype(np.int64)
+
+
+def settled_matrix(sstar, N):
+  """(P, N) bool: a stop after pass k + 1 is settled (k + 1 >= s*_i)."""
+  return np.arange(1, N + 1)[None, :] >= np.asarray(sstar)[:, None]
+
+
 # ------------------------------------------------------------------------- recordings -> signals
 def recordings(task, half):
   """The finished recordings of one half, in chunk order."""
@@ -173,7 +203,8 @@ def chunk_signals(run, task, verbose=True):
 
 
 def half_data(task, half, verbose=True):
-  """All finished recordings of a half, concatenated over problems."""
+  """All finished recordings of a half, concatenated over problems, with the settling passes
+  sstar_<decoder> (P,) and the lab's full run `full` (eta_raw correct at pass N)."""
   runs = recordings(task, half)
   if not runs:
     return None
@@ -189,6 +220,8 @@ def half_data(task, half, verbose=True):
   for key in parts[0]:
     if key.startswith(('correct_', 'violations_')):
       out[key] = np.concatenate([p[key] for p in parts]).astype(bool if key.startswith('correct') else np.int16)
+  for dec in DECODERS:
+    out[f'sstar_{dec}'] = settle_pass(out[f'correct_{dec}'])
   out['P'] = len(out['ids'])
   out['full'] = out['correct_sample'][:, -1]           # the lab's run: eta_raw at pass N
   assert len(set(out['ids'].tolist())) == out['P'], 'a problem recorded twice'
@@ -228,20 +261,36 @@ def stops(q, theta):
   return np.where(hit.any(1), hit.argmax(1), N - 1)
 
 
-def events(q, correct):
+def good_matrix(data, decoder, criterion):
+  """(P, N) 0/1: what a stop after each pass counts for. 'settle': settled there (the target is a
+  share of all problems); 'accuracy': correct there (the target is a share of the lab's full run's
+  correct answers, as on 2026-11-19)."""
+  if criterion == 'settle':
+    return settled_matrix(data[f'sstar_{decoder}'], data['N'])
+  return data[f'correct_{decoder}']
+
+
+def need_of(data, target, criterion, mask=None):
+  """The number of good stops a rule needs on the problems of `mask`."""
+  if criterion == 'settle':
+    return target * (data['P'] if mask is None else int(mask.sum()))
+  return target * int(data['full'].sum() if mask is None else data['full'][mask].sum())
+
+
+def events(q, good):
   """What an exact sweep of theta needs, for any subset of the problems. Problem i stops at its
   first record low of q (running minimum) with value <= theta. Returns its stop at the largest
-  theta (its first record low; N - 1 if q is +inf throughout) with the correctness there, and one
-  event per record low, sorted by value in descending order: once theta drops below the value, the
-  problem's stop moves on to its next record low (or to the last pass), which changes its number
-  of correct answers by dc and its passes by dn."""
+  theta (its first record low; N - 1 if q is +inf throughout) with good there, and one event per
+  record low, sorted by value in descending order: once theta drops below the value, the problem's
+  stop moves on to its next record low (or to the last pass), which changes its good stops by dg
+  and its passes by dn."""
   P, N = q.shape
   m = np.minimum.accumulate(q, axis=1)
   prev = np.empty_like(m)
   prev[:, 0] = np.inf
   prev[:, 1:] = m[:, :-1]
   ii, ss = np.nonzero(m < prev)
-  c = correct.astype(np.int64)
+  g = np.asarray(good).astype(np.int64)
   first = np.full(P, N - 1, np.int64)
   if len(ii):
     vals = m[ii, ss]
@@ -250,133 +299,131 @@ def events(q, correct):
     nxt = np.r_[ss[1:], 0]
     nxt[is_last] = N - 1
     first[ii[is_first]] = ss[is_first]
-    dc, dn = c[ii, nxt] - c[ii, ss], nxt - ss
+    dg, dn = g[ii, nxt] - g[ii, ss], nxt - ss
     order = np.argsort(-vals, kind='stable')
-    ev = dict(val=vals[order], prob=ii[order].astype(np.int32), dc=dc[order].astype(np.int8),
+    ev = dict(val=vals[order], prob=ii[order].astype(np.int32), dg=dg[order].astype(np.int8),
               dn=dn[order].astype(np.int32))
   else:
-    ev = dict(val=np.zeros(0), prob=np.zeros(0, np.int32), dc=np.zeros(0, np.int8), dn=np.zeros(0, np.int32))
-  ev.update(first=first, first_c=c[np.arange(P), first], N=N, P=P)
+    ev = dict(val=np.zeros(0), prob=np.zeros(0, np.int32), dg=np.zeros(0, np.int8), dn=np.zeros(0, np.int32))
+  ev.update(first=first, first_g=g[np.arange(P), first], N=N, P=P)
   return ev
 
 
 def sweep(ev, mask=None):
   """Exact sweep over the problems of `mask` (bool (P,); None = all). Returns the candidate
-  thresholds theta (descending; NaN last = never stop), and for each the number of correct
-  answers and the total number of passes over those problems. Between two candidates the stops
-  do not change; a candidate is the smallest threshold of its interval."""
+  thresholds theta (descending; NaN last = never stop), and for each the number of good stops and
+  the total number of passes over those problems. Between two candidates the stops do not change;
+  a candidate is the smallest threshold of its interval."""
   if mask is None:
-    c0, n0 = int(ev['first_c'].sum()), int((ev['first'] + 1).sum())
-    val, dc, dn = ev['val'], ev['dc'], ev['dn']
+    g0, n0 = int(ev['first_g'].sum()), int((ev['first'] + 1).sum())
+    val, dg, dn = ev['val'], ev['dg'], ev['dn']
   else:
-    c0, n0 = int(ev['first_c'][mask].sum()), int((ev['first'][mask] + 1).sum())
+    g0, n0 = int(ev['first_g'][mask].sum()), int((ev['first'][mask] + 1).sum())
     keep = mask[ev['prob']]
-    val, dc, dn = ev['val'][keep], ev['dc'][keep], ev['dn'][keep]
+    val, dg, dn = ev['val'][keep], ev['dg'][keep], ev['dn'][keep]
   if not len(val):
-    return np.array([np.nan]), np.array([c0]), np.array([n0])
+    return np.array([np.nan]), np.array([g0]), np.array([n0])
   starts = np.flatnonzero(np.r_[True, val[1:] != val[:-1]])
-  cc = np.r_[0, np.cumsum(dc, dtype=np.int64)]
+  cg = np.r_[0, np.cumsum(dg, dtype=np.int64)]
   cn = np.r_[0, np.cumsum(dn, dtype=np.int64)]
-  return (np.r_[val[starts], np.nan], np.r_[c0 + cc[starts], c0 + cc[-1]],
+  return (np.r_[val[starts], np.nan], np.r_[g0 + cg[starts], g0 + cg[-1]],
           np.r_[n0 + cn[starts], n0 + cn[-1]])
 
 
-def best_index(ncorr, npass, need):
-  """Index of the fewest passes with ncorr >= need; among candidates with the same outcome, the
+def best_index(ngood, npass, need):
+  """Index of the fewest passes with ngood >= need; among candidates with the same outcome, the
   last one (the smallest threshold). None if no candidate qualifies."""
-  ok = ncorr >= need - 1e-9
+  ok = ngood >= need - 1e-9
   if not ok.any():
     return None
   j = int(np.flatnonzero(ok)[0])
-  diff = np.flatnonzero((npass[j:] != npass[j]) | (ncorr[j:] != ncorr[j]))
+  diff = np.flatnonzero((npass[j:] != npass[j]) | (ngood[j:] != ngood[j]))
   return j + (int(diff[0]) - 1 if len(diff) else len(npass) - 1 - j)
 
 
-def need_of(n_full, target):
-  """Correct answers a rule needs to keep the fraction `target` of the full run's n_full."""
-  return target * n_full
+def config_events(data, criterion='settle'):
+  """events() of every configuration of `data`, for a criterion."""
+  return [events(q_config(data, c), good_matrix(data, cfg[0], criterion)) for c, cfg in enumerate(data['configs'])]
 
 
 # ------------------------------------------------------------------------- selection and test
-def select(data, target, mask=None, cfg_events=None):
+def select(data, target, criterion='settle', mask=None, cfg_events=None):
   """Per config, the threshold chosen on the problems of `mask` of `data`: DataFrame-ready list of
-  dicts (theta, ncorr, npass, accuracy, relative accuracy, mean NFE), and the index of the best."""
+  dicts (theta, good stops, passes, mean NFE), and the index of the best config."""
   P = data['P'] if mask is None else int(mask.sum())
-  n_full = int(data['full'].sum() if mask is None else data['full'][mask].sum())
+  need = need_of(data, target, criterion, mask)
+  evs = cfg_events if cfg_events is not None else config_events(data, criterion)
   rows, best = [], None
   for c, cfg in enumerate(data['configs']):
-    ev = cfg_events[c] if cfg_events is not None else events(q_config(data, c), data[f'correct_{cfg[0]}'])
-    th, nc, nf = sweep(ev, mask)
-    j = best_index(nc, nf, need_of(n_full, target))
+    th, ng, nf = sweep(evs[c], mask)
+    j = best_index(ng, nf, need)
     if j is None:
-      rows.append(dict(config=cfg, theta=None, ncorr=None, npass=None, feasible=False))
+      rows.append(dict(config=cfg, theta=None, ngood=None, npass=None, feasible=False))
       continue
-    r = dict(config=cfg, theta=float(th[j]), ncorr=int(nc[j]), npass=int(nf[j]), feasible=True,
-             acc=nc[j] / P, rel=nc[j] / n_full if n_full else float('nan'), nfe=nf[j] / P)
+    r = dict(config=cfg, theta=float(th[j]), ngood=int(ng[j]), npass=int(nf[j]), feasible=True, nfe=nf[j] / P)
     rows.append(r)
-    key = (r['npass'], -r['ncorr'], c)
+    key = (r['npass'], -r['ngood'], c)
     if best is None or key < best[0]:
       best = (key, c)
-  return rows, (None if best is None else best[1]), dict(P=P, n_full=n_full)
+  return rows, (None if best is None else best[1]), dict(P=P, need=need)
+
+
+def summary(stop, sstar, ans, final, lab, N):
+  """A rule's stops (passes, 1..N) on a set of problems: settling, cost, and accuracy against its
+  decoder's full run (`final`, correct at pass N) and the lab's (`lab`, eta_raw at pass N)."""
+  stop, sstar = np.asarray(stop), np.asarray(sstar)
+  ans, final, lab = np.asarray(ans, bool), np.asarray(final, bool), np.asarray(lab, bool)
+  settled = stop >= sstar
+  wait = (stop - sstar)[settled]
+  P = len(stop)
+  return dict(P=P, n_settled=int(settled.sum()), settled=settled.mean(), early=int((~settled).sum()),
+              nfe=stop.mean(), nfe_median=float(np.median(stop)), nfe_max=int(stop.max()), saving=1 - stop.mean() / N,
+              wait=float(wait.mean()) if len(wait) else float('nan'),
+              wait_median=float(np.median(wait)) if len(wait) else float('nan'),
+              oracle=float(sstar.mean()), n_rule=int(ans.sum()), acc=ans.mean(), n_final=int(final.sum()),
+              acc_final=final.mean(), n_lab=int(lab.sum()), acc_lab=lab.mean(),
+              lost=int((final & ~ans).sum()), gained=int((~final & ans).sum()),
+              stops=stop, sstar=sstar, settled_mask=settled, ans=ans, final=final)
 
 
 def evaluate(data, cfg_index, theta, mask=None):
-  """The rule (config, theta) applied to the problems of `mask`: per-problem stops and answers,
-  and the summary against the full run on the same problems."""
+  """The rule (config, theta) applied to the problems of `mask`."""
   dec = data['configs'][cfg_index][0]
-  q = q_config(data, cfg_index)
-  if mask is not None:
-    q = q[mask]
-  k = stops(q, theta)
-  corr = data[f'correct_{dec}'][mask] if mask is not None else data[f'correct_{dec}']
-  full = data['full'][mask] if mask is not None else data['full']
-  ans = corr[np.arange(len(k)), k]
-  return summary(ans, full, k + 1, data['N'])
-
-
-def summary(ans, full, nfe, N):
-  ans, full, nfe = np.asarray(ans, bool), np.asarray(full, bool), np.asarray(nfe)
-  P = len(ans)
-  lost, gained = int((full & ~ans).sum()), int((~full & ans).sum())
-  return dict(P=P, n_full=int(full.sum()), n_rule=int(ans.sum()), acc_full=full.mean(), acc_rule=ans.mean(),
-              loss_pp=100 * (full.mean() - ans.mean()), rel=ans.sum() / full.sum() if full.sum() else float('nan'),
-              lost=lost, gained=gained, nfe=nfe.mean(), nfe_median=float(np.median(nfe)), nfe_max=int(nfe.max()),
-              saving=1 - nfe.mean() / N, ans=ans, full=full, stops=nfe)
+  sel = np.ones(data['P'], bool) if mask is None else mask
+  k = stops(q_config(data, cfg_index)[sel], theta)
+  corr = data[f'correct_{dec}'][sel]
+  return summary(k + 1, data[f'sstar_{dec}'][sel], corr[np.arange(len(k)), k], corr[:, -1], data['full'][sel], data['N'])
 
 
 def bootstrap(res, reps=10000, seed=0):
-  """Paired bootstrap over problems: 95% intervals of the loss (points), the relative accuracy and
-  the mean NFE."""
+  """Bootstrap over problems: 95% intervals of the mean NFE and of the mean wait after settling
+  (over the settled stops). The share settled gets a Wilson interval (wilson())."""
   rng = np.random.default_rng(seed)
   P = res['P']
   idx = rng.integers(0, P, size=(reps, P))
-  a, f, n = res['ans'][idx].mean(1), res['full'][idx].mean(1), res['stops'][idx].mean(1)
+  n = res['stops'][idx].mean(1)
+  w = np.where(res['settled_mask'], res['stops'] - res['sstar'], 0)[idx].sum(1)
+  k = res['settled_mask'][idx].sum(1)
   with np.errstate(invalid='ignore', divide='ignore'):
-    rel = a / f
+    wait = w / k
   q = lambda v: tuple(np.nanpercentile(v, [2.5, 97.5]))
-  return dict(loss_pp=q(100 * (f - a)), rel=q(rel), nfe=q(n))
-
-
-def mcnemar(lost, gained):
-  """Exact two-sided McNemar p-value of lost vs gained problems."""
-  from scipy.stats import binomtest
-  n = lost + gained
-  return 1.0 if n == 0 else float(binomtest(min(lost, gained), n, 0.5).pvalue)
+  return dict(nfe=q(n), wait=q(wait))
 
 
 # ------------------------------------------------------------------------- references
 def fixed_budget(data, target, decoder='sample', mask=None):
-  """The first pass s such that stopping every problem after pass s keeps the fraction `target`."""
-  corr = data[f'correct_{decoder}'] if mask is None else data[f'correct_{decoder}'][mask]
-  full = data['full'] if mask is None else data['full'][mask]
-  ok = np.flatnonzero(corr.sum(0) >= need_of(full.sum(), target) - 1e-9)
-  return int(ok[0]) + 1 if len(ok) else None
+  """The first pass s by which at least the fraction `target` of the problems have settled: stopping
+  every problem after pass s stops that fraction settled."""
+  st = data[f'sstar_{decoder}'] if mask is None else data[f'sstar_{decoder}'][mask]
+  need = math.ceil(target * len(st) - 1e-9)
+  return int(np.sort(st)[need - 1]) if need else 1
 
 
 def at_pass(data, s, decoder='sample', mask=None):
-  corr = data[f'correct_{decoder}'] if mask is None else data[f'correct_{decoder}'][mask]
-  full = data['full'] if mask is None else data['full'][mask]
-  return summary(corr[:, s - 1], full, np.full(len(full), s), data['N'])
+  """Every problem stopped after pass s."""
+  sel = np.ones(data['P'], bool) if mask is None else mask
+  corr = data[f'correct_{decoder}'][sel]
+  return summary(np.full(len(corr), s), data[f'sstar_{decoder}'][sel], corr[:, s - 1], corr[:, -1], data['full'][sel], data['N'])
 
 
 def verifier(data, decoder='sample', mask=None):
@@ -384,54 +431,48 @@ def verifier(data, decoder='sample', mask=None):
   key = f'violations_{decoder}'
   if key not in data:
     return None
-  v = data[key] if mask is None else data[key][mask]
-  corr = data[f'correct_{decoder}'] if mask is None else data[f'correct_{decoder}'][mask]
-  full = data['full'] if mask is None else data['full'][mask]
-  hit = v == 0
+  sel = np.ones(data['P'], bool) if mask is None else mask
+  hit = data[key][sel] == 0
   k = np.where(hit.any(1), hit.argmax(1), data['N'] - 1)
-  return summary(corr[np.arange(len(k)), k], full, k + 1, data['N'])
+  corr = data[f'correct_{decoder}'][sel]
+  return summary(k + 1, data[f'sstar_{decoder}'][sel], corr[np.arange(len(k)), k], corr[:, -1], data['full'][sel], data['N'])
 
 
 def oracle_nfe(data, target, decoder='sample', mask=None):
-  """The fewest mean NFE of any per-problem choice of stops that keeps the fraction `target`: the
-  problems needed stop at their first correct pass, the cheapest first; the others after pass 1."""
-  corr = data[f'correct_{decoder}'] if mask is None else data[f'correct_{decoder}'][mask]
-  full = data['full'] if mask is None else data['full'][mask]
-  P, N = corr.shape
-  first = np.where(corr.any(1), corr.argmax(1) + 1, N + 1)
-  need = math.ceil(need_of(full.sum(), target) - 1e-9)
-  cost = np.sort(first)[:need]
-  if need and cost[-1] > N:
-    return None
-  return (cost.sum() + (P - need)) / P
+  """The fewest mean NFE of any per-problem choice of stops with at least the fraction `target`
+  settled: the problems allowed to stop early are those that settle last, and they stop after pass
+  1; every other problem stops at its settling pass."""
+  st = np.sort(data[f'sstar_{decoder}'] if mask is None else data[f'sstar_{decoder}'][mask])[::-1]
+  m = len(st) - math.ceil(target * len(st) - 1e-9)
+  return (m + st[m:].sum()) / len(st)
 
 
-def analyze(A, B, targets=(1.0, 0.95)):
+def analyze(A, B, targets=(1.0, 0.95), criterion='settle'):
   """The study for one task: for each target, every config's threshold chosen on A, tested on B,
-  and the chosen rule (overall, and with the lab's decoder eta_raw only)."""
-  evA = [events(q_config(A, c), A[f'correct_{cfg[0]}']) for c, cfg in enumerate(A['configs'])]
+  and the chosen rule (overall, and with each decoder only)."""
+  evA = config_events(A, criterion)
   out = {}
   for target in targets:
-    rows, best, info = select(A, target, cfg_events=evA)
+    rows, best, info = select(A, target, criterion, cfg_events=evA)
     for c, r in enumerate(rows):
       if r['feasible']:
-        res = evaluate(B, c, r['theta'])
-        r['B'] = {k: v for k, v in res.items() if k not in ('ans', 'full', 'stops')}
-    sample_rows = [c for c, r in enumerate(rows) if r['feasible'] and r['config'][0] == 'sample']
-    best_sample = min(sample_rows, key=lambda c: (rows[c]['npass'], -rows[c]['ncorr'], c)) if sample_rows else None
+        r['A'] = {k: v for k, v in evaluate(A, c, r['theta']).items() if not isinstance(v, np.ndarray)}
+        r['B'] = {k: v for k, v in evaluate(B, c, r['theta']).items() if not isinstance(v, np.ndarray)}
     picks = {}
-    for name, c in (('best', best), ('best_eta_raw', best_sample)):
-      if c is None:
+    for name, dec in (('best', None), ('best_eta_raw', 'sample'), ('best_argmax', 'argmax')):
+      cand = [c for c, r in enumerate(rows) if r['feasible'] and (dec is None or r['config'][0] == dec)]
+      if not cand:
         continue
+      c = min(cand, key=lambda c: (rows[c]['npass'], -rows[c]['ngood'], c))
       res = evaluate(B, c, rows[c]['theta'])
-      picks[name] = dict(index=c, config=rows[c]['config'], theta=rows[c]['theta'], A=rows[c], B=res,
-                         ci=bootstrap(res), p_mcnemar=mcnemar(res['lost'], res['gained']))
-    out[target] = dict(rows=rows, info=info, picks=picks, events_A=evA)
+      picks[name] = dict(index=c, config=rows[c]['config'], theta=rows[c]['theta'], A=evaluate(A, c, rows[c]['theta']),
+                         B=res, ci=bootstrap(res), settled_ci=wilson(res['n_settled'], res['P']))
+    out[target] = dict(rows=rows, info=info, picks=picks, best=best)
   return out
 
 
 # ------------------------------------------------------------------------- random re-splits
-def resplits(data, targets=(1.0, 0.95), reps=200, seed=0, verbose=True):
+def resplits(data, targets=(1.0, 0.95), reps=200, seed=0, criterion='settle', verbose=True):
   """Repeat the whole procedure on random halves of `data` (A and B pooled): choose the rule on
   one half, test it on the other. Returns a list of dicts, one per split and target."""
   P, C = data['P'], len(data['configs'])
@@ -439,17 +480,16 @@ def resplits(data, targets=(1.0, 0.95), reps=200, seed=0, verbose=True):
   train = np.zeros((reps, P), bool)
   for r in range(reps):
     train[r, rng.permutation(P)[:P // 2]] = True
-  # best (npass, -ncorr, theta) per split, config and target, one config at a time
+  # best (npass, -ngood, theta) per split, config and target, one config at a time
   best = np.full((reps, C, len(targets), 3), np.nan)
-  n_full = (data['full'][None, :] & train).sum(1)
   for c in range(C):
-    ev = events(q_config(data, c), data[f"correct_{data['configs'][c][0]}"])
+    ev = events(q_config(data, c), good_matrix(data, data['configs'][c][0], criterion))
     for r in range(reps):
-      th, nc, nf = sweep(ev, train[r])
+      th, ng, nf = sweep(ev, train[r])
       for t, target in enumerate(targets):
-        j = best_index(nc, nf, need_of(n_full[r], target))
+        j = best_index(ng, nf, need_of(data, target, criterion, train[r]))
         if j is not None:
-          best[r, c, t] = (nf[j], -nc[j], th[j])
+          best[r, c, t] = (nf[j], -ng[j], th[j])
     if verbose and (c + 1) % 30 == 0:
       print(f'  {data["task"]}: {c + 1}/{C} configs', flush=True)
   out = []
@@ -457,11 +497,10 @@ def resplits(data, targets=(1.0, 0.95), reps=200, seed=0, verbose=True):
     te = ~train[r]
     for t, target in enumerate(targets):
       b = best[r, :, t]
-      ok = ~np.isnan(b[:, 0])
-      cand = np.flatnonzero(ok)
+      cand = np.flatnonzero(~np.isnan(b[:, 0]))
       c = int(cand[np.lexsort((cand, b[cand, 1], b[cand, 0]))[0]])
       res = evaluate(data, c, b[c, 2], te)
       out.append(dict(split=r, target=target, config=data['configs'][c], theta=b[c, 2],
-                      train_nfe=b[c, 0] / train[r].sum(), train_rel=-b[c, 1] / n_full[r],
-                      **{k: v for k, v in res.items() if k not in ('ans', 'full', 'stops')}))
+                      train_nfe=b[c, 0] / train[r].sum(),
+                      **{k: v for k, v in res.items() if not isinstance(v, np.ndarray)}))
   return out

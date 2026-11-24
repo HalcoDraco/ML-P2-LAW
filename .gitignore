@@ -34,9 +34,10 @@ raw_data/
 # Archives written by scripts/recordings.py export
 exports/
 
-# Recordings and signal cache of the held-out stopping study (experiments_pablo/heldout_stopping/,
-# about 12 GB): kept out of raw_data/ so that the dashboard does not show them
-experiments_pablo/heldout_stopping/data/
+# Recordings and signal cache of the settle-detection study (experiments_pablo/settle_detection/,
+# heldout_stopping/ until 2026-11-24; about 11 GB): kept out of raw_data/ so that the dashboard does
+# not show them
+experiments_pablo/settle_detection/data/
 experiments_pablo/wrong_detection/dev/
 experiments_pablo/long_refinement/queue.log
 experiments_pablo/long_refinement/STOP

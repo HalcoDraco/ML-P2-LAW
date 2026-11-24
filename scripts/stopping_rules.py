@@ -1,15 +1,19 @@
 #!/usr/bin/env python
-"""Threshold stopping rules for LAW, simulated offline on the recorded trajectories (raw_data/).
+"""Settle detection for LAW: threshold stopping rules simulated offline on the recorded
+trajectories (raw_data/), judged by whether they stop each problem only once it has settled.
 
-A rule watches one per-problem signal x_i(s): a metric of NOTATION.md §5 reduced over the slots
-of a region at pass s = 1..N (the worst slot, i.e. the max of a metric whose low values mean a
-settled slot and the min of a high one, or the mean), or the share of the region's slots whose
-decoded token changed since s - 1. It stops problem i after the first pass whose signal crosses
+Problem i settles at pass s*_i, the first pass s >= 1 from which the correctness of its decode no
+longer changes: correct_<decoder>[i, s' - 1] equals its value at pass N for every s' >= s*_i. A
+rule watches one per-problem signal x_i(s): a metric of NOTATION.md §5 reduced over the slots of a
+region at pass s = 1..N (the worst slot, i.e. the max of a metric whose low values mean a settled
+slot and the min of a high one, or the mean), or the share of the region's slots whose decoded
+token changed since s - 1. It stops problem i after the first pass sigma_i whose signal crosses
 the threshold in its settled direction (x <= tau(s) for entropy, JS, TV, top-1 surprisal, token
 changes; x >= tau(s) for margin, log-gap, top-2 surprisal); a problem whose signal never crosses
-runs all N passes. The answer is the decode of p_s at that pass, scored as recorded
-(correct_<decoder>), and the cost is s NFE. Nothing is re-run: stopping does not change the
-trajectory before the stop, so the simulation is exact.
+runs all N passes. The stop is settled when sigma_i >= s*_i and early otherwise, whatever the
+decode there (an early stop can be scored like the full run's and still be followed by a change).
+The answer is the decode of p_s at the stop, scored as recorded, and the cost is s NFE. Nothing is
+re-run: stopping does not change the trajectory before the stop, so the simulation is exact.
 
 Thresholds (the families compared):
   const  tau(s) = tau_1
@@ -18,18 +22,20 @@ Thresholds (the families compared):
          (+ for a low metric, - for a high one: b > 0 always makes the rule easier to satisfy)
   cap    tau(s) = tau_1, and every problem stops after pass c at the latest (a step cap)
 For each one, every threshold tau_1 is swept exactly, b over B_GRID and c over CAPS. Reported:
-the fewest mean NFE that keeps the full run's accuracy (in-sample: chosen on the same problems),
-split over the problems that end correct and those that end wrong; and cross-validated, by
-choosing (tau_1, b or c) on the other problems (leave-one-out up to 32 problems, else 16 folds)
-and scoring the held-out ones. References: the oracle (the fewest NFE any choice of per-problem
-stops needs to keep the accuracy), a fixed budget (every problem stops after the same pass) and,
-for Sudoku and Maze, the verifier (stop at the first decode with 0 violations).
+the all-settled NFE, the fewest mean NFE with every problem stopped at or after its settling pass
+(in-sample: chosen on the same problems), split over the problems that end correct and those that
+end wrong; and cross-validated, by choosing (tau_1, b or c) on the other problems (leave-one-out
+up to 32 problems, else 16 folds) and scoring the held-out ones: the share of them stopped settled,
+and their mean NFE. References: the oracle (stop every problem at its settling pass: mean s*), a
+fixed budget (every problem stops after the same pass, the latest s*) and, for Sudoku and Maze,
+the verifier (stop at the first decode with 0 violations). Until 2026-11-24 the rules were judged
+by the accuracy they kept instead (the "no-loss" threshold; git history before that date).
 
 The signals and regions are the dashboard's (build_dashboard.py: METRICS, task_regions), computed
-the same way in float32, so the in-sample numbers equal the page's "Stopping rules" group. A region
+the same way in float32, so the in-sample numbers equal the page's "Settle detection" group. A region
 that depends on the decode (GSM8K's program and tail, Maze's path cells) is taken from the decode
 at each pass, as a rule running during sampling would. Definitions: AGENT_DOCUMENTATION.md §5.3
-("Stopping rules"); the page's version of the math is dashboard/stopping.js.
+("Settle detection"); the page's version of the math is dashboard/stopping.js.
 
 Usage (from the repo root; about 1 min for all 15 recordings of 2026-11-18)
   .venv/bin/python scripts/stopping_rules.py
@@ -159,13 +165,23 @@ def kmatrix(q, cap=None):
   return cand, K.astype(np.int32)
 
 
-def no_loss(K, correct, rows=None):
-  """Fewest mean NFE over the problems `rows` with accuracy >= their full run's; ties: the
-  smallest threshold. Returns (index, nfe) or None."""
+def settle_pass(correct):
+  """(P,) settling pass s*_i in 1..N: the first pass from which correct[i] keeps its last value."""
+  c = np.asarray(correct, bool)
+  N = c.shape[1]
+  diff = c != c[:, -1:]
+  last = np.where(diff.any(1), N - 1 - np.argmax(diff[:, ::-1], 1), -1)  # last pass index that differs
+  return (last + 2).astype(np.int64)
+
+
+def all_settled(K, sstar, rows=None):
+  """Fewest mean NFE over the problems `rows` with every one stopped at or after its settling
+  pass (K + 1 >= s*); ties: the smallest threshold. Returns (index, nfe), or None: never stopping
+  always qualifies, but a step cap below the latest s* stops some problem early whatever the
+  threshold."""
   rows = np.arange(K.shape[0]) if rows is None else rows
-  c = correct[rows[:, None], K[rows]].mean(0)
   n = (K[rows] + 1).mean(0)
-  ok = c >= correct[rows, -1].mean() - 1e-12
+  ok = (K[rows] + 1 >= sstar[rows, None]).all(0)
   if not ok.any():
     return None
   j = np.flatnonzero(ok)[np.argmin(n[ok])]
@@ -183,11 +199,11 @@ def family(x, settled, kind):
   return [(0.0,) + kmatrix(score(x, settled))] + [(b,) + kmatrix(score(x, settled, kind, b)) for b in B_GRID]
 
 
-def in_sample(fam, correct):
-  """Best member: (nfe, parameter, stops (P,))."""
+def in_sample(fam, sstar):
+  """Best member at its all-settled threshold: (nfe, parameter, stops (P,))."""
   best = None
   for p, cand, K in fam:
-    r = no_loss(K, correct)
+    r = all_settled(K, sstar)
     if r is not None and (best is None or r[1] < best[0] - 1e-9):
       best = (r[1], p, K[:, r[0]])
   return best
@@ -199,46 +215,47 @@ def folds(P, seed=0):
   return np.array_split(np.random.default_rng(seed).permutation(P), 16)
 
 
-def cross_validated(fam, correct, seed=0):
-  """Choose (threshold, parameter) on the other problems, score the held-out ones: their accuracy
-  and mean NFE, over all problems."""
-  P = correct.shape[0]
+def cross_validated(fam, sstar, correct, seed=0):
+  """Choose (threshold, parameter) on the other problems: the fewest training NFE with every
+  training problem settled, ties to the smaller |parameter|, then to the smaller threshold. Score
+  the held-out ones: the share stopped settled, the mean NFE and the accuracy at the stop, over
+  all problems."""
+  P = sstar.shape[0]
   fs = folds(P, seed)
-  best = [None] * len(fs)   # per fold: (train nfe, |p|, held-out correct, held-out nfe)
+  best = [None] * len(fs)   # per fold: (train nfe, |p|, held-out settled, held-out nfe, held-out correct)
   for p, cand, K in fam:
-    CK = correct[np.arange(P)[:, None], K].astype(np.float64)   # correct at the stop
     NK = (K + 1).astype(np.float64)
-    tot_c, tot_n = CK.sum(0), NK.sum(0)
+    SK = (K + 1 >= sstar[:, None])                                    # settled at the stop
+    CK = correct[np.arange(P)[:, None], K]                            # correct at the stop
+    tot_n, tot_s = NK.sum(0), SK.sum(0)
     for f, te in enumerate(fs):
       n_tr = P - len(te)
-      tr_c = (tot_c - CK[te].sum(0)) / n_tr
       tr_n = (tot_n - NK[te].sum(0)) / n_tr
-      full = (correct[:, -1].sum() - correct[te, -1].sum()) / n_tr
-      ok = tr_c >= full - 1e-12
-      if not ok.any():
+      ok = tot_s - SK[te].sum(0) == n_tr
+      if not ok.any():                                                # a cap below the latest s*
         continue
       j = np.flatnonzero(ok)[np.argmin(tr_n[ok])]
       key = (tr_n[j], abs(p))
       if best[f] is None or key < best[f][:2]:
-        best[f] = key + (CK[te, j], NK[te, j])
-  c = np.concatenate([b[2] for b in best])
+        best[f] = key + (SK[te, j], NK[te, j], CK[te, j])
+  s = np.concatenate([b[2] for b in best])
   n = np.concatenate([b[3] for b in best])
-  return c.mean(), n.mean()
+  c = np.concatenate([b[4] for b in best])
+  return s.mean(), n.mean(), c.mean()
 
 
-def references(d):
+def references(d, sstar):
+  """The full run; the oracle (stop at the settling pass: mean s*); the fixed budget (the latest
+  s*, the first pass by which every problem has settled); the 0-violations rule."""
   C, N, P = d['correct'], d['N'], d['P']
   fin = C[:, -1]
-  first = np.where(C.any(1), C.argmax(1) + 1, N + 1)
-  need = int(fin.sum())
-  oracle = (np.sort(first)[:need].sum() + (P - need)) / P
-  acc = C.mean(0)
-  fixed = int(np.flatnonzero(acc >= fin.mean() - 1e-12)[0] + 1)
-  out = {'acc_full': float(fin.mean()), 'n_correct': need, 'oracle_nfe': float(oracle), 'fixed_budget': fixed}
+  out = {'acc_full': float(fin.mean()), 'n_correct': int(fin.sum()), 'oracle_nfe': float(sstar.mean()),
+         'settle_median': float(np.median(sstar)), 'fixed_budget': int(sstar.max())}
   if d['violations'] is not None:
     hit = d['violations'] == 0
     k = np.where(hit.any(1), hit.argmax(1), N - 1)
-    out['verifier'] = {'acc': float(C[np.arange(P), k].mean()), 'nfe': float((k + 1).mean())}
+    out['verifier'] = {'acc': float(C[np.arange(P), k].mean()), 'nfe': float((k + 1).mean()),
+                       'settled': float((k + 1 >= sstar).mean())}
   return out
 
 
@@ -269,17 +286,19 @@ def main():
     if (meta.get('state_update', 'law') != 'law' or meta.get('time', 'lab') != 'lab') and not args.include_variants:
       continue
     d = load(run, args.decoder)
+    sstar = settle_pass(d['correct'])
     region = args.region or d['region_names'][0]
-    ref = references(d)
+    ref = references(d, sstar)
     rel = run.relative_to(args.raw_dir)
     head = (f"\n== {rel}  ({d['task']}, N={d['N']}, {d['P']} problems, {args.decoder}, {region})\n"
             f"   full run {ref['n_correct']}/{d['P']} = {ref['acc_full']:.3f} at {d['N']} NFE; "
-            f"oracle {ref['oracle_nfe']:.1f} NFE; fixed budget {ref['fixed_budget']} NFE")
+            f"oracle (stop at s*) {ref['oracle_nfe']:.1f} NFE; fixed budget (latest s*) {ref['fixed_budget']} NFE")
     if 'verifier' in ref:
-      head += f"; 0 violations: {ref['verifier']['acc']:.3f} at {ref['verifier']['nfe']:.1f} NFE"
+      v = ref['verifier']
+      head += f"; 0 violations: {v['settled']:.3f} settled, accuracy {v['acc']:.3f}, at {v['nfe']:.1f} NFE"
     print(head)
-    print('   NFE that keeps the accuracy, in-sample (on problems ending correct / wrong), best b or cap; '
-          + ('then cross-validated accuracy @ NFE' if not args.no_cv else ''))
+    print('   NFE with every problem settled, in-sample (on problems ending correct / wrong), best b or cap; '
+          + ('then cross-validated share settled @ NFE' if not args.no_cv else ''))
     rec = {'path': str(rel), 'task': d['task'], 'N': d['N'], 'P': d['P'], 'decoder': args.decoder,
            'region': region, 'references': ref, 'signals': {}}
     fin = d['correct'][:, -1]
@@ -289,7 +308,7 @@ def main():
       cvs = []
       for kind in fams:
         fam = family(x, settled, kind)
-        best = in_sample(fam, d['correct'])
+        best = in_sample(fam, sstar)
         nfe, p, k = best
         nc = (k[fin] + 1).mean() if fin.any() else float('nan')
         nw = (k[~fin] + 1).mean() if (~fin).any() else float('nan')
@@ -297,9 +316,9 @@ def main():
         row += f' | {kind} {nfe:6.1f} ({nc:5.1f}/{nw:5.1f}){"" if kind == "const" else " " + par:>4s}'
         srec[kind] = {'nfe': float(nfe), 'nfe_correct': float(nc), 'nfe_wrong': float(nw), 'param': float(p)}
         if not args.no_cv:
-          a, n = cross_validated(fam, d['correct'])
-          srec[kind].update(cv_acc=float(a), cv_nfe=float(n))
-          cvs.append(f'{kind} {a:.3f}@{n:.1f}')
+          sv, n, a = cross_validated(fam, sstar, d['correct'])
+          srec[kind].update(cv_settled=float(sv), cv_nfe=float(n), cv_acc=float(a))
+          cvs.append(f'{kind} {sv:.3f}@{n:.1f}')
       print(row + ('   CV ' + ' '.join(cvs) if cvs else ''))
       rec['signals'][spec] = srec
     out.append(rec)

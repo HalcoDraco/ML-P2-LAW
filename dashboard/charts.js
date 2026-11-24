@@ -529,9 +529,12 @@
         }
       }
     }
+    // Markers: filled dots, or rings ({ring: true}) drawn in their color with no fill.
     for (const mk of spec.markers || []) {
       const x = X(mk.x), y = Y(mk.y);
-      if (Number.isFinite(x) && Number.isFinite(y)) svg('circle', {cx: x, cy: y, r: mk.r || 4, fill: mk.color || T.ink1, class: 'dot'}, f.svg);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (mk.ring) svg('circle', {cx: x, cy: y, r: mk.r || 4, stroke: mk.color || T.ink1, class: 'ring'}, f.svg);
+      else svg('circle', {cx: x, cy: y, r: mk.r || 4, fill: mk.color || T.ink1, class: 'dot'}, f.svg);
     }
     // direct labels at the line ends, dropped if any two collide (legend + tooltip carry them)
     if (wantLabels) {
