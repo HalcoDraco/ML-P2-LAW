@@ -5,8 +5,10 @@ Pablo's three tests (2026-11-23), on the first 16 problems of each task, N = 204
 the settings of the held-out study (GSM8K T = 0.1; Sudoku and Maze T = 1), seed 1 and the
 default batch sizes:
   1  lab           the lab's time grid over all 2048 passes (t = 1 down to about 1/2048)
-  2  lab<M>-const1 the lab's grid of an M-step run, M = the context length (prompt included:
-                   180 Sudoku, 800 Maze, 512 GSM8K), then t = 1 for passes M+1..2048
+  2  lab<M>-const0 the lab's grid of an M-step run, M = the context length (prompt included:
+                   180 Sudoku, 800 Maze, 512 GSM8K), then t = 0 for passes M+1..2048 (until
+                   2026-11-24 it was lab<M>-const1, t = 1 after the full run: a mistake in the
+                   request, corrected by Pablo; those two recordings were deleted)
   3  const1        t = 1 at every pass
 (scripts/record_trajectories.py --time; NOTATION.md §3, "Variants of the time conditioning").
 The recordings go to raw_data/<model>/ with the recorder's default tags, so the dashboard shows
@@ -41,7 +43,7 @@ PLAN = {  # context = generated sequence length, prompt included: M of test 2
   'maze': dict(model='maze-hard', temperature=1.0, batch_size=16, context=800),
   'gsm8k': dict(model='gsm8k-ft50k', temperature=0.1, batch_size=4, context=512),
 }
-TESTS = {1: lambda p: 'lab', 2: lambda p: f"lab{p['context']}-const1", 3: lambda p: 'const1'}
+TESTS = {1: lambda p: 'lab', 2: lambda p: f"lab{p['context']}-const0", 3: lambda p: 'const1'}
 # Recorder GPU stage per problem and step on the RTX 2060 (held-out study), for estimates only.
 SECONDS_PER_PROBLEM_STEP = {'gsm8k': 0.157, 'sudoku': 0.0052, 'maze': 0.015}
 

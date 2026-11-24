@@ -237,7 +237,7 @@ It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` pr
 | `--seed` | 1 | `config.seed`, as in the lab. It sets the random tokens $z$, the decode noise and the `--init` noise, never the problems: GSM8K reads the first N test problems, and the Sudoku puzzles depend only on `data.data_seed` (42) |
 | `--state-update` | `law` | How the state moves between passes (NOTATION.md §3, "Variants of the state update"): `law` = the lab's sampler, $c_{n-1} = \hat p_n E$; `flow` = Pablo's flow-matching step, $c_{n-1} = \tfrac{t_{n-1}}{t_n} c_n + (1 - \tfrac{t_{n-1}}{t_n})\,\hat p_n E$. A variant adds `_<name>` to the tag (`..._seed1_flow_<date>`) |
 | `--init` | `tokens` | The first pass's input at the generated slots (NOTATION.md §3, "Variants of the initial state"): `tokens` = the lab's prior, $c_N = E(z)$; `gauss` = random soft tokens, $c_N = \mathrm{softmax}(\varepsilon/T)\,E$ with $\varepsilon \sim \mathcal N(0, I)$ over the vocabulary. A variant adds `_<name>init` to the tag, before the update's suffix (`..._seed1_gaussinit_flow_<date>`) |
-| `--time` | `lab` | The time $t$ each pass is conditioned on (NOTATION.md §3, "Variants of the time conditioning"): `lab` = the lab's grid, $t$ from 1 down to about $1/N$; `const<v>` = $t = v$ at every pass (`const1`); `lab<M>-const<v>` = the lab's grid of an $M$-step run for passes $1..M$, then $t = v$ (`lab180-const1`). Only with `--state-update law`. A variant adds `_time-<spec>` to the tag, after the init's and update's suffixes (`..._seed1_time-lab180-const1_<date>`). Since 2026-11-23 |
+| `--time` | `lab` | The time $t$ each pass is conditioned on (NOTATION.md §3, "Variants of the time conditioning"): `lab` = the lab's grid, $t$ from 1 down to about $1/N$; `const<v>` = $t = v$ at every pass (`const1`); `lab<M>-const<v>` = the lab's grid of an $M$-step run for passes $1..M$, then $t = v$ (`lab180-const0`); $0 \le v \le 1$. Only with `--state-update law`. A variant adds `_time-<spec>` to the tag, after the init's and update's suffixes (`..._seed1_time-lab180-const0_<date>`). Since 2026-11-23; $v = 0$ since 2026-11-24 |
 | `--topk` | 16 | Tokens of $\hat p$ kept per step and slot, at most $\lvert V\rvert$ (Sudoku: 12, Maze: 6, so all of $\hat p$) |
 | `--ckpt` | the model's | Another checkpoint for the same lab script, e.g. a local training output |
 | `--workers`, `--timeout` | 8, 5.0 | GSM8K only: parallel sandbox processes; sandbox timeout |
@@ -534,6 +534,8 @@ google-chrome --headless=new --window-size=1400,3000 --virtual-time-budget=10000
   --screenshot=/tmp/dashboard.png "file://$PWD/dashboard/index.html"
 ```
 
+Start headless Chrome under `ulimit -Sn 1024`. Its renderers inherit the shell's open-file limit (524288 in a terminal here), while the desktop Chrome's renderers have 1024, and a page that runs out of file descriptors fails only there (2026-11-24: "Failed to fetch", §8).
+
 ### 5.4 Sharing recordings: export and import
 
 `raw_data/` is local only. Recordings travel between teammates as `.tar.gz` archives made by `scripts/recordings.py` (standard library only: any `python3` runs it, no venv needed).
@@ -633,6 +635,7 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | `pip install -U huggingface_hub` fails with `externally-managed-environment` | Debian/Ubuntu protect the system Python (PEP 668). Not needed here: `scripts/download.sh` uses the venv's `hf`. For the repo's `scripts/lab.sh download`, use `pipx install huggingface_hub`. |
 | A new recording is missing from the dashboard | Rebuild (§5.3); the page only knows what `dashboard/data/index.js` lists. |
 | Dashboard math shows as plain text (`p_s`, `H_s^ℓ`) | No network: KaTeX comes from cdn.jsdelivr.net. Harmless. |
+| Every plot of one experiment says "Could not draw this plot: Failed to fetch" | Fixed on 2026-11-24: reload the page. The page inflated a data file's arrays all at once through `Blob` streams, each holding one of the renderer's file descriptors, and a 2048-step Maze summary (818 arrays) needed about 1000, past the desktop Chrome's limit of 1024 per renderer on Linux. It now inflates without `Blob` or `Response` (48 descriptors open at the peak), and a decode error names the file and the cause. |
 | A dashboard plot says "Skipped for this experiment" | The experiment lacks the data the plot needs; the note names it. Expected for older or other-task recordings. |
 | A piped run (`... \| grep ...`) stops right after starting | If the filter fails (for example `ugrep` rejects the pattern), the run dies of a broken pipe. Write to a file or `/dev/null` and read `run.log` instead. |
 | Sudoku eval: `IndexError: list index out of range` in `datasets` (`concat_tables`) | A subset copy whose train split is empty (written before 2026-11-16 15:46): `datasets` cannot reload a 0-row split. Delete `data_cache/sudoku_<difficulty>_first<N>/` and rerun; `sudoku_data.py` now keeps one train row. |

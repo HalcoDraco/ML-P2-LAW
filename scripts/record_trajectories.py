@@ -48,10 +48,11 @@ Time conditioning (--time; NOTATION.md §3, "Variants of the time conditioning")
   grid, state.timesteps[k].
     lab              (default) the lab's grid, linspace(1, 1e-5, N + 1): t = 1 at the first pass,
                      about 1/N at the last
-    const<v>         t = v at every pass, 0 < v <= 1 (const1: every pass is conditioned like the
+    const<v>         t = v at every pass, 0 <= v <= 1 (const1: every pass is conditioned like the
                      first one)
     lab<M>-const<v>  passes 1..M on the lab's grid of an M-step run (t = 1 down to about 1/M),
-                     then t = v for passes M+1..N
+                     then t = v for passes M+1..N (lab180-const0: a full 180-step run, then t = 0,
+                     i.e. sigma = 0 under the lab's log-linear noise schedule)
   A variant replaces the grid after init_state, before the first pass (TIME_SCHEDULES below); the
   sampler is unmodified, still runs N passes and decodes the last one. Only with --state-update
   law, since the flow update reads the grid.
@@ -184,7 +185,7 @@ def parse_args():
                  help="the time t the model is conditioned on at each pass: 'lab' = the lab's grid, "
                       "1 down to about 1/N (default); 'const<v>' = t = v at every pass (const1); "
                       "'lab<M>-const<v>' = the lab's grid of an M-step run for the first M passes, "
-                      'then t = v (lab180-const1). Only with --state-update law (NOTATION.md §3)')
+                      'then t = v (lab180-const0); 0 <= v <= 1. Only with --state-update law (NOTATION.md §3)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
@@ -406,10 +407,10 @@ def time_schedule(spec, steps):
   m = re.fullmatch(r'(?:lab(\d+)-)?const(\d*\.?\d+)', spec)
   if not m:
     raise SystemExit(f'--time {spec!r}: expected one of {", ".join(TIME_SCHEDULES)} '
-                     '(e.g. const1, lab180-const1)')
+                     '(e.g. const1, lab180-const0)')
   n_lab, value = (int(m.group(1)) if m.group(1) else 0), float(m.group(2))
-  if not 0 < value <= 1:
-    raise SystemExit(f'--time {spec}: the constant time must be in (0, 1]')
+  if not 0 <= value <= 1:   # t = 0: alpha_0 = 1 and sigma = 0 under the log-linear schedule
+    raise SystemExit(f'--time {spec}: the constant time must be in [0, 1]')
   if m.group(1) and not 1 <= n_lab < steps:
     raise SystemExit(f'--time {spec}: M = {n_lab} passes on the lab grid must be at least 1 and '
                      f'fewer than the {steps} steps')

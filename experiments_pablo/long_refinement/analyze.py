@@ -5,7 +5,7 @@ For each task, test and decoder (eta_raw = the sampled decode the lab uses; argm
 recordings that run_recordings.py lists (raw_data/, 16 problems x 2048 passes):
   - accuracy at passes 1, M/4, M/2, M, 2M (where it exists), 1024 and 2048, with M = the context
     length (180 Sudoku, 800 Maze, 512 GSM8K): the default N of the lab's scripts, and the pass
-    where test 2 leaves the lab's grid for t = 1;
+    where test 2 leaves the lab's grid for t = 0;
   - after pass M: the problems whose correctness at pass 2048 differs from pass M (gained, lost),
     the problems that change at least once, the flips per problem, and the accuracy range;
   - the settling pass: from which pass a problem's correctness stays as at pass 2048 (median and

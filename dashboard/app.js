@@ -33,30 +33,59 @@
       document.head.append(s);
     });
   }
-  async function inflate(b64) {
+  // Base64 zlib data that inflates to `bytes` bytes, as an ArrayBuffer. No Blob and no Response:
+  // reading a Blob holds a file descriptor of the renderer (a Mojo data pipe) until it is done,
+  // and the arrays of a file are inflated all at once. That way a 2048-step Maze summary (818
+  // arrays) needed about 1000 descriptors at its peak, past Chrome's default limit of 1024 per
+  // renderer on Linux, and every plot failed with "Failed to fetch" (2026-11-24).
+  async function inflate(b64, bytes) {
     const bin = atob(b64);
     const u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'));
-    return new Response(stream).arrayBuffer();
+    const ds = new DecompressionStream('deflate');
+    const writer = ds.writable.getWriter();
+    writer.write(u8).catch(() => {});  // corrupt data errors the reader below too
+    writer.close().catch(() => {});
+    const reader = ds.readable.getReader();
+    const out = new Uint8Array(bytes);
+    let n = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (n + value.length > bytes) throw new Error(`an array inflates to more than its ${bytes} bytes`);
+      out.set(value, n);
+      n += value.length;
+    }
+    if (n !== bytes) throw new Error(`an array inflates to ${n} bytes, not ${bytes}`);
+    return out.buffer;
   }
   const CTORS = {f32: Float32Array, u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array};
   async function decodeTree(x) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return x;
-    if (x.$a) { const a = new CTORS[x.$a](await inflate(x.z)); a.shape = x.s; return a; }
+    if (x.$a) {
+      const T = CTORS[x.$a];
+      const a = new T(await inflate(x.z, x.s.reduce((p, d) => p * d, 1) * T.BYTES_PER_ELEMENT));
+      a.shape = x.s;
+      return a;
+    }
     const out = {};
     await Promise.all(Object.keys(x).map(async k => { out[k] = await decodeTree(x[k]); }));
     return out;
+  }
+  // The decoded tree of a data file, or an error that names the file.
+  async function decodeFile(raw, file) {
+    try { return await decodeTree(raw); } catch (err) { throw new Error(`could not decode ${file}: ${err.message}`); }
   }
   const summaries = new Map();
   function getSummary(id) {
     if (!summaries.has(id)) {
       const p = (async () => {
-        if (!RAW.summary[id]) await loadScript(`data/${id}/summary.js`);
+        const file = `data/${id}/summary.js`;
+        if (!RAW.summary[id]) await loadScript(file);
         const raw = RAW.summary[id];
-        if (!raw) throw new Error(`data/${id}/summary.js registered no data`);
+        if (!raw) throw new Error(`${file} registered no data`);
         delete RAW.summary[id];
-        return prepSummary(await decodeTree(raw));
+        return prepSummary(await decodeFile(raw, file));
       })();
       p.catch(() => summaries.delete(id));
       summaries.set(id, p);
@@ -73,11 +102,12 @@
       return p;
     }
     const p = (async () => {
-      if (!(RAW.problem[id] && RAW.problem[id][i])) await loadScript(`data/${id}/p${i}.js`);
+      const file = `data/${id}/p${i}.js`;
+      if (!(RAW.problem[id] && RAW.problem[id][i])) await loadScript(file);
       const raw = RAW.problem[id] && RAW.problem[id][i];
-      if (!raw) throw new Error(`data/${id}/p${i}.js registered no data`);
+      if (!raw) throw new Error(`${file} registered no data`);
       delete RAW.problem[id][i];
-      return prepProblem(await decodeTree(raw));
+      return prepProblem(await decodeFile(raw, file));
     })();
     p.catch(() => problems.delete(key));
     problems.set(key, p);

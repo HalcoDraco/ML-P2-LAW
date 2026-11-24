@@ -133,11 +133,12 @@ Step 2 conditions pass $n$ on $t_n$, which falls from $1$ (noise) to about $1/N$
 | `--time` | Pass $s$ ($s = 1, \dots, N$) is conditioned on | Origin |
 |---|---|---|
 | `lab` (default) | $t = 1 - (s-1)(1-10^{-5})/N$ | the lab's sampler (Algorithm 1) |
-| `const<v>` | $t = v$ at every pass, $0 < v \le 1$ | Pablo, 2026-11-23 (`const1`) |
-| `lab<M>-const<v>` | $t = 1 - (s-1)(1-10^{-5})/M$ for $s \le M$ (the grid of an $M$-step run), then $t = v$ for $s > M$ | Pablo, 2026-11-23 (`lab180-const1`, `lab800-const1`, `lab512-const1`) |
+| `const<v>` | $t = v$ at every pass, $0 \le v \le 1$ | Pablo, 2026-11-23 (`const1`) |
+| `lab<M>-const<v>` | $t = 1 - (s-1)(1-10^{-5})/M$ for $s \le M$ (the grid of an $M$-step run), then $t = v$ for $s > M$ | Pablo, 2026-11-24 (`lab180-const0`, `lab800-const0`; asked first on 2026-11-23 with $v = 1$) |
 
 - **`const1`** conditions every pass as the first one. At $t = 1$ training showed the model either its first pass, on $z_t E$ with $\alpha_1 = 10^{-3}$ (almost pure noise), or a second pass at $t - \delta = 1 - 1/512$ on the carry of such a pass (§3, training). From pass 2 on, `const1` gives it the carry $\hat p E$ of the previous pass at $t = 1$, which is close to that second case. The time no longer tells the model how far sampling has progressed: only the carry does.
 - **`lab<M>-const<v>`** runs a complete $M$-step sampling first, then keeps iterating the same map at time $v$. Its first $M$ passes are those of the $M$-step run with the same seed and batch, bit for bit (checked on 2026-11-23 for $M = 100$), except the sampled decode of pass $M$: in the $M$-step run that is the run's own final decode (global RNG stream), here a pass like any other (the recorder's private stream).
+- **$t = 0$** (`lab<M>-const0`) conditions the passes after the full run on the clean end: the log-linear schedule gives $\alpha_t = 10^{-3} + (1 - 10^{-3})(1 - t)$, so $\alpha_0 = 1$ and $\sigma = -\log \alpha_0 = 0$, which is finite. It lies slightly past what training samples ($t \ge 10^{-3}$, `sampling_eps`) and past the last pass of the lab's grid ($t \approx 1/N$, $4.9 \times 10^{-4}$ for $N = 2048$).
 - The recorder stores the times actually used in `metrics.npz` `t`, and the schedule in `meta.json` (`time`, `time_formula`, `time_lab_passes` $= M$, `time_value` $= v$).
 
 ## 4. Check of the diagram
