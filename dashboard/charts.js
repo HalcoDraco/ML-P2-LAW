@@ -393,7 +393,8 @@
   // ---------------------------------------------------------------- line chart
   /* spec: {height, margin, xs, x: {min, max, title, ticks: 'int'|[{v,label}], fmt},
        y: {type: 'linear'|'log', min, max, title, percent, fmt, zeroLane},
-       series: [{key, name, color, ys, xs, width, opacity, label}],
+       series: [{key, name, color, ys, xs, width, opacity, label, dots}] (dots: true marks every
+         point, 'lone' only the points with no drawn neighbour, which draw no line),
        bands: [{lo, hi, color, opacity}],
        background: {lines: [{key, ys}], color, alpha, tip(key, i), onClick(key)},
        markers: [{x, y, color, r}], hlines: [{y, label}], vlines: [{x, label}] (also x.marks: the same,
@@ -522,10 +523,17 @@
       if (!d) continue;
       svg('path', {d, class: 'series', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-opacity': s.opacity == null ? 1 : s.opacity, fill: 'none'}, f.svg);
       if (s.dots) {
-        const sx = s.xs || xs;
+        // dots: true marks every point; 'lone' only the points that draw no line (no drawn
+        // neighbour), sized to the step spacing and without the surface ring when small, so that
+        // a dense chart shows them without blotting out the lines.
+        const sx = s.xs || xs, lone = s.dots === 'lone';
+        const yAt = i => (s.ys[i] == null ? NaN : Y(s.ys[i]));
+        const r = lone ? Math.max(1.25, Math.min(3, (f.x1 - f.x0) / Math.max(1, sx.length - 1) / 2)) : 3;
         for (let i = 0; i < s.ys.length; i++) {
-          const x = X(sx[i]), y = Y(s.ys[i]);
-          if (Number.isFinite(x) && Number.isFinite(y)) svg('circle', {cx: x, cy: y, r: 3, fill: s.color, class: 'dot'}, f.svg);
+          const x = X(sx[i]), y = lone ? yAt(i) : Y(s.ys[i]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (lone && (Number.isFinite(yAt(i - 1)) || Number.isFinite(yAt(i + 1)))) continue;
+          svg('circle', {cx: x, cy: y, r, fill: s.color, class: r < 2.5 ? 'dot bare' : 'dot'}, f.svg);
         }
       }
     }

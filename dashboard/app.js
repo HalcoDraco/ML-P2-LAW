@@ -2313,33 +2313,59 @@
     if (settle) facts.append(h('span', null, 'Settling step ', h('b', null, `s = ${settle[j]}`)));
     card.body.append(facts);
     const vl = settle ? [{x: settle[j], label: `settles (s = ${settle[j]})`}] : [];
-    if (Pd.K) {
-      const K = Pd.K, at = (s, r) => (s * G + j) * K + r;
-      const cand = [], seen = new Set();
-      for (let s = 0; s < N; s++) for (let r = 0; r < Math.min(2, K); r++) {
-        const id = Pd.topk_id[at(s, r)];
-        if (!Number.isFinite(Pd.topk_logp[at(s, r)])) continue;  // zero weight (a one-hot step 0)
-        if (!seen.has(id)) { seen.add(id); cand.push(id); }
+    // The candidates of step row q: its TOP most likely tokens with log p above FLOOR, most likely
+    // first. A zero-weight top-K entry (id -1, stored as u16 65535) has log p = -inf and fails the
+    // floor, like NaN. A build that keeps fewer than TOP tokens per step shows those it has.
+    const TOP = 5, FLOOR = -25, K = Pd.K;
+    const top = K ? range(0, N - 1).map(q => {
+      const row = [];
+      for (let r = 0; r < K; r++) {
+        const k = (q * G + j) * K + r, lp = Pd.topk_logp[k];
+        if (lp > FLOOR) row.push({id: Pd.topk_id[k], lp});
       }
-      const shown = cand.slice(0, 6);
-      const series = shown.map((id, c) => {
-        const ys = new Array(N).fill(NaN);
-        for (let s = 0; s < N; s++) for (let r = 0; r < K; r++) if (Pd.topk_id[at(s, r)] === id) { ys[s] = Pd.topk_logp[at(s, r)]; break; }
-        // A point with no neighbour draws no line (the random token z of step 0): give it dots.
-        const lone = ys.some((y, s) => Number.isFinite(y) && !Number.isFinite(ys[s - 1]) && !Number.isFinite(ys[s + 1]));
-        return {key: id, name: `“${showTok(Pd.tok(id))}”${id === fin ? ' (final)' : ''}`, color: T.series[c], ys, dots: lone};
+      return row.sort((a, b) => b.lp - a.lp).slice(0, TOP);
+    }) : null;
+    if (top) {
+      // One line per token, drawn only at the steps where it is a candidate, so at most TOP at once.
+      const line = new Map(), count = new Map();  // in order of first appearance
+      top.forEach((row, q) => {
+        for (const c of row) {
+          if (!line.has(c.id)) { line.set(c.id, new Array(N).fill(NaN)); count.set(c.id, 0); }
+          line.get(c.id)[q] = c.lp;
+          count.set(c.id, count.get(c.id) + 1);
+        }
       });
-      card.body.append(rich(h('div', {class: 'small-title'}), `Log-probability $\\log p_s^\\ell(v)$ of the tokens that are top-1 or top-2 at some step`));
+      // Color follows the token, in the palette's order: the final token first, then the others by
+      // first appearance. Past the palette's hues, the tokens drawn at the fewest steps fold into a
+      // gray "other" class, never a reused hue.
+      const ids = [...line.keys()], NH = T.series.length, finFirst = (a, b) => (b === fin) - (a === fin);
+      const keep = new Set(ids.length <= NH ? ids : ids.slice().sort((a, b) => finFirst(a, b) || count.get(b) - count.get(a)).slice(0, NH));
+      const hued = ids.filter(id => keep.has(id)).sort(finFirst);  // stable: then by first appearance
+      const color = new Map(hued.map((id, c) => [id, T.series[c]]));
+      const colorOf = id => color.get(id) || T.muted;
+      const name = id => `“${showTok(Pd.tok(id))}”${id === fin ? ' (final)' : ''}`;
+      const nOther = ids.length - hued.length;
+      // Gray lines first, the final token's last, so that it is drawn on top.
+      const series = [...ids.filter(id => !keep.has(id)), ...hued.slice().reverse()]
+        .map(id => ({key: id, name: name(id), color: colorOf(id), ys: line.get(id), dots: 'lone'}));
+      const whole = S.meta && S.meta.vocab_size != null && K >= S.meta.vocab_size;
+      card.body.append(rich(h('div', {class: 'small-title'}), `Log-probability $\\log p_s^\\ell(v)$ of the ${TOP} most likely tokens at each step, down to $${FLOOR}$`));
       const cell = h('div');
       card.body.append(cell);
       C.lineChart(cell, {
-        legend: series.map(s => ({label: s.name, color: s.color, kind: 'line'})),
-        xs, height: 220, x: xSteps(S), y: {max: 0, title: '$\\log p_s^\\ell(v)$ (nats)'}, series, vlines: vl,
-        tip: q => ({title: `Step s = ${xs[q]}`, rows: series.map(s => ({value: Number.isFinite(s.ys[q]) ? `${fmt(s.ys[q])} (p = ${fmtProb(s.ys[q])})` : `not in the top ${K}`, label: s.name, color: s.color}))}),
+        legend: [...hued.map(id => ({label: name(id), color: colorOf(id), kind: 'line'})),
+          ...(nOther ? [{label: `${nOther} other token${nOther > 1 ? 's' : ''}`, color: T.muted, kind: 'line'}] : [])],
+        xs, height: 220, x: xSteps(S), y: {min: FLOOR, max: 0, title: '$\\log p_s^\\ell(v)$ (nats)'}, series, vlines: vl,
+        tip: q => {
+          const row = top[q];
+          const note = row.length >= TOP ? null : row.length === K ? (whole ? null : `Only the top ${K} tokens of each step are kept.`)
+            : `The other tokens have log p ≤ ${fmt(FLOOR)}.`;
+          return {title: `Step s = ${xs[q]}`, note, rows: row.map(c => ({value: `${fmt(c.lp)} (p = ${fmtProb(c.lp)})`, label: name(c.id), color: colorOf(c.id)}))};
+        },
       });
-      const whole = S.meta && S.meta.vocab_size != null && K >= S.meta.vocab_size;
-      card.note((whole ? `All ${K} tokens of the vocabulary are kept, so these are exact at every step.` : `Only the top ${K} tokens of each step are kept: a gap means the token was outside them at that step.`) +
-        (cand.length > shown.length ? ` ${cand.length - shown.length} more tokens were top-2 at some step and are not drawn.` : ''));
+      card.note(`At each step, the ${TOP} most likely tokens with $\\log p_s^\\ell(v) > ${FLOOR}$ are drawn, so at most ${TOP} lines run at once: a token's line breaks at the steps where it is not among them, and a token drawn at one step alone is a dot.` +
+        (K < TOP && !whole ? ` This build keeps only the top ${K} tokens of each step, so ranks ${K + 1} to ${TOP} are left blank.` : '') +
+        (nOther ? ` The palette has ${NH} colors: the ${nOther} token${nOther > 1 ? 's' : ''} drawn at the fewest steps ${nOther > 1 ? 'are' : 'is'} gray; hover for ${nOther > 1 ? 'their names' : 'its name'}.` : ''));
     }
     const grid = h('div', {class: 'smalls'});
     card.body.append(grid);
@@ -2356,8 +2382,14 @@
         series: [{key: m, name: sp.label, color: T.series[0], ys, dots: N <= 64}], vlines: settle ? [{x: settle[j]}] : [],
       });
     }
-    card.setTable(() => ({name: `slot${j}_problem${state.problem}`, columns: ['step', `${dplain(src)} token`, 'top-1 token', ...S.metricKeys.filter(m => Pd.metrics[m])],
-      rows: xs.map(s => [s, dtok ? showTok(Pd.tok(dtok[(s - S.s0) * G + j])) : null, Pd.tokens.top1 ? showTok(Pd.tok(Pd.tokens.top1[(s - S.s0) * G + j])) : null, ...S.metricKeys.filter(m => Pd.metrics[m]).map(m => Pd.metrics[m][(s - S.s0) * G + j])])}));
+    // Row q is step s = s0 + q. The chart's candidates: token and log p of ranks 1..TOP, blank where
+    // the chart draws none.
+    const mks = S.metricKeys.filter(m => Pd.metrics[m]);
+    const candCols = top ? range(1, TOP).flatMap(r => [`top-${r} token`, `top-${r} log p`]) : ['top-1 token'];
+    const candOf = q => (top ? range(0, TOP - 1).flatMap(r => (top[q][r] ? [showTok(Pd.tok(top[q][r].id)), top[q][r].lp] : [null, null]))
+      : [Pd.tokens.top1 ? showTok(Pd.tok(Pd.tokens.top1[q * G + j])) : null]);
+    card.setTable(() => ({name: `slot${j}_problem${state.problem}`, columns: ['step', `${dplain(src)} token`, ...candCols, ...mks],
+      rows: xs.map((s, q) => [s, dtok ? showTok(Pd.tok(dtok[q * G + j])) : null, ...candOf(q), ...mks.map(m => Pd.metrics[m][q * G + j])])}));
   }
 
   // ---------------------------------------------------------------- grid tasks: wrong cells and violations
