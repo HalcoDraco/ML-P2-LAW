@@ -41,3 +41,8 @@ experiments_pablo/settle_detection/data/
 experiments_pablo/wrong_detection/dev/
 experiments_pablo/long_refinement/queue.log
 experiments_pablo/long_refinement/STOP
+# Config sweep (experiments_pablo/config_sweep/, planned 2026-11-29): its 88 recordings (about
+# 0.8 GB, outside raw_data/ so the dashboard does not show them), derived arrays, queue log and figures
+experiments_pablo/config_sweep/data/
+experiments_pablo/config_sweep/figures/
+experiments_pablo/config_sweep/STOP
