@@ -53,9 +53,27 @@ Time conditioning (--time; NOTATION.md §3, "Variants of the time conditioning")
     lab<M>-const<v>  passes 1..M on the lab's grid of an M-step run (t = 1 down to about 1/M),
                      then t = v for passes M+1..N (lab180-const0: a full 180-step run, then t = 0,
                      i.e. sigma = 0 under the lab's log-linear noise schedule)
+    @file            t_k read from a file, one time per pass k = 0..N-1 (a JSON list, or numbers
+                     separated by whitespace or commas), each in [0, 1]: any clock
   A variant replaces the grid after init_state, before the first pass (TIME_SCHEDULES below); the
   sampler is unmodified, still runs N passes and decodes the last one. Only with --state-update
   law, since the flow update reads the grid.
+
+Replicas (--replicas R; since 2026-11-29)
+  Each problem R times, in consecutive rows of the same batch: row j of every array is problem
+  j // R (evaluation-set index problem_ids[j]), replica j % R. The replicas differ only through the
+  global RNG stream (each row draws its own z and decode noise). The batch size must be a multiple
+  of R. With R = 1 (the default) the recording is the plain one.
+
+Probes of the training distribution (--probe-train D, --probe-time; since 2026-11-29; scripts/
+probes.py, experiments_pablo/config_sweep/PLAN.md §3-4, NOTATION.md §5 "Probes")
+  Extra passes of f_theta run between the sampler's passes, on inputs built from the answer x
+  (Sudoku and Maze; GSM8K has no token-level answer): D training first passes on x corrupted by the
+  lab's uniform forward process at the time of each probed pass, compared with the sampler's outputs
+  (probe_train.npz); or fixed inputs (corrupted tokens, training's soft states, the sampler's states
+  and their argmax as tokens) given at every time t' of a grid (probe_time.npz). They run with the
+  recorder's hooks paused, read the sampler's state without writing it and draw no torch random
+  numbers, so every other file is the one of the same run without probes.
 
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
@@ -90,6 +108,7 @@ Output (AGENT_DOCUMENTATION.md §5.2 describes every file and array)
   raw_data/<model>/<tag>/
     meta.json  problems.jsonl  decodes.jsonl  metrics.npz  topk.npz  step0.npz
     decodes_step0.jsonl  config.yaml  run.log
+    probe_train.npz (--probe-train)  probe_time.npz (--probe-time)
   scripts/build_dashboard.py turns these into the dashboard's data (AGENT_DOCUMENTATION.md §5.3).
 
 Usage (from the repo root; the models: scripts/registry.py, or --list)
@@ -103,6 +122,10 @@ Usage (from the repo root; the models: scripts/registry.py, or --list)
       sudoku-hard --num-examples 16 --steps 100 --temperature 0.3 --init gauss
   .venv/bin/python scripts/record_trajectories.py \\
       maze-hard --num-examples 16 --steps 256 --temperature 1
+  .venv/bin/python scripts/record_trajectories.py \\
+      sudoku-hard --num-examples 8 --replicas 2 --probe-train 2 --steps 64 --temperature 1
+  .venv/bin/python scripts/record_trajectories.py \\
+      sudoku-hard --problems 0-7,24,39,59,95,123,174,187,197 --steps 128 --temperature 1 --probe-time
 """
 import argparse
 import dataclasses
@@ -185,7 +208,19 @@ def parse_args():
                  help="the time t the model is conditioned on at each pass: 'lab' = the lab's grid, "
                       "1 down to about 1/N (default); 'const<v>' = t = v at every pass (const1); "
                       "'lab<M>-const<v>' = the lab's grid of an M-step run for the first M passes, "
-                      'then t = v (lab180-const0); 0 <= v <= 1. Only with --state-update law (NOTATION.md §3)')
+                      "then t = v (lab180-const0); 0 <= v <= 1; '@file' = one time per pass read from a "
+                      'file (a JSON list, or numbers separated by whitespace or commas). Only with '
+                      '--state-update law (NOTATION.md §3)')
+  p.add_argument('--replicas', type=int, default=1,
+                 help='record each problem R times, in consecutive rows of the same batch (row j is '
+                      'problem j // R, replica j %% R); the batch size must be a multiple of R (default 1)')
+  p.add_argument('--probe-train', type=int, default=0, metavar='D',
+                 help='E1 of experiments_pablo/config_sweep/PLAN.md: at about 40 passes, D training first '
+                      "passes on the answer corrupted at the pass's time, compared with the sampler's "
+                      'outputs (probe_train.npz; Sudoku and Maze; scripts/probes.py)')
+  p.add_argument('--probe-time', action='store_true',
+                 help="E2 of the same plan: fixed inputs given at every time t' of a grid "
+                      '(probe_time.npz; Sudoku and Maze, no replicas; scripts/probes.py)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
@@ -395,15 +430,43 @@ def initial_state(fn, embed, xt, valid_tokens, temperature, generator):
 # in the sampler reads the grid. A variant swaps in another grid of the same length, N + 1
 # times of which the first N are read, after init_state and before the first pass.
 
-TIME_SCHEDULES = ('lab', 'const<v>', 'lab<M>-const<v>')  # the forms of --time, for the help
+TIME_SCHEDULES = ('lab', 'const<v>', 'lab<M>-const<v>', '@file')  # the forms of --time, for the help
+
+
+def read_times(path):
+  """The times of --time @file: a JSON list, or numbers separated by whitespace or commas."""
+  text = Path(path).read_text().strip()
+  if text.startswith('['):
+    return [float(v) for v in json.loads(text)]
+  return [float(v) for v in re.split(r'[\s,]+', text) if v]
+
+
+def time_tag(spec):
+  """The tag suffix of a --time variant: _time-<spec>, or _time-file-<stem> for @file."""
+  if spec == 'lab':
+    return ''
+  return f'_time-file-{Path(spec[1:]).stem}' if spec.startswith('@') else f'_time-{spec}'
 
 
 def time_schedule(spec, steps):
   """--time `spec` for an N = `steps` run: (passes on the lab's grid M, the constant time v after
-  them or None for the lab's grid throughout, formula for meta.json)."""
+  them or None for the lab's grid throughout, formula for meta.json). For @file, v is the tuple
+  of the N times read from the file and M is 0."""
   if spec == 'lab':
     return steps, None, ("t_k = linspace(1, 1e-5, N + 1)[k], k = 0..N-1: the lab's grid, t = 1 at "
                          'the first pass and about 1/N at the last')
+  if spec.startswith('@'):
+    path = Path(spec[1:])
+    if not path.is_file():
+      raise SystemExit(f'--time {spec}: no file {path}')
+    times = read_times(path)
+    if len(times) != steps:
+      raise SystemExit(f'--time {spec}: {len(times)} times for {steps} steps; give one per pass')
+    if not all(0 <= v <= 1 for v in times):
+      raise SystemExit(f'--time {spec}: every time must be in [0, 1]')
+    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:12]
+    return 0, tuple(times), (f't_k read from {path} (sha1 {digest}), one per pass k = 0..N-1, from '
+                             f'{times[0]:g} to {times[-1]:g}')
   m = re.fullmatch(r'(?:lab(\d+)-)?const(\d*\.?\d+)', spec)
   if not m:
     raise SystemExit(f'--time {spec!r}: expected one of {", ".join(TIME_SCHEDULES)} '
@@ -429,6 +492,11 @@ def time_grid(lab_grid, n_lab, value, eps):
   if value is None:
     return lab_grid
   steps = len(lab_grid) - 1
+  if isinstance(value, tuple):   # @file: the N times of the file, then the lab's last entry
+    grid = torch.cat([torch.tensor(value, dtype=lab_grid.dtype, device=lab_grid.device), lab_grid[-1:]])
+    if grid.shape != lab_grid.shape:
+      raise SystemExit(f'time grid of shape {tuple(grid.shape)}, expected {tuple(lab_grid.shape)}')
+    return grid
   head = torch.linspace(1, eps, n_lab + 1, device=lab_grid.device)[:n_lab]
   tail = torch.full((steps - n_lab,), value, dtype=lab_grid.dtype, device=lab_grid.device)
   grid = torch.cat([head.to(lab_grid.dtype), tail, lab_grid[-1:]])
@@ -475,14 +543,31 @@ class Task:
              returns the correctness per decoder, extra arrays and extra meta.json fields.
              Rows of dec_tokens are steps first_step, first_step + 1, ...; with first_step = 0
              (step 0 alone) it writes decodes_step0.jsonl and no problems.jsonl.
+  answer()   the token-level answer x at the generated slots of a row, for the probes (only the
+             tasks that have one).
   Row i of the recording is evaluation-set problem index(i): i, or the i-th --problems index.
+  With --replicas R every problem fills R consecutive rows: ids repeats each index R times, and
+  base_ids holds the --problems indices once (None for the first N).
   """
   name = None
   scoring = None
 
   def __init__(self, model, lab_values, args):
     self.model, self.lab_values, self.args = model, lab_values, args
-    self.ids = parse_problems(args.problems) if getattr(args, 'problems', None) else None
+    self.base_ids = parse_problems(args.problems) if getattr(args, 'problems', None) else None
+    self.replicas = int(getattr(args, 'replicas', 1) or 1)
+    if self.replicas < 1:
+      raise SystemExit('--replicas: expected at least 1')
+    if self.replicas == 1:
+      self.ids = self.base_ids
+    else:
+      base = self.base_ids if self.base_ids is not None else list(range(args.num_examples))
+      self.ids = [i for i in base for _ in range(self.replicas)]
+
+  def answer(self, dataset, i, prompt_len, gen_len):
+    raise SystemExit(f'--probe-train / --probe-time: the {self.name} task has no token-level answer '
+                     '(GSM8K would need --answers, experiments_pablo/config_sweep/PLAN.md §3.1; not '
+                     'implemented)')
 
   def index(self, i):
     """Evaluation-set index of recorded row i."""
@@ -744,6 +829,10 @@ class SudokuTask(Task):
     padded = full[:, :tokenizer.prompt_len].to(device)
     return padded, torch.full((len(batch),), tokenizer.prompt_len, device=device)
 
+  def answer(self, dataset, i, prompt_len, gen_len):  # the unique solution, 89 tokens
+    import torch
+    return torch.as_tensor(dataset[i]['input_ids'])[prompt_len:prompt_len + gen_len].numpy().astype('int64')
+
   def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens,
             first_step=1):
     import numpy as np
@@ -932,6 +1021,10 @@ class MazeTask(Task):
     padded = full[:, :tokenizer.prompt_len].to(device)
     return padded, torch.full((len(batch),), tokenizer.prompt_len, device=device)
 
+  def answer(self, dataset, i, prompt_len, gen_len):  # the labelled solution, 400 tokens
+    import torch
+    return torch.as_tensor(dataset[i]['input_ids'])[prompt_len:prompt_len + gen_len].numpy().astype('int64')
+
   def score(self, out, dataset, tokenizer, config, n, steps, prompt_len, gen_len, dec_tokens,
             first_step=1):
     import numpy as np
@@ -1097,12 +1190,26 @@ def main():
   if time_value is not None and update_fn is not None:
     raise SystemExit(f'--time {args.time} needs --state-update law: the {args.state_update} update '
                      "reads the time grid, which --time changes")
+  replicas = task.replicas
+  if batch_size % replicas:
+    raise SystemExit(f'--replicas {replicas}: the batch size ({batch_size}) must be a multiple of it, '
+                     'so that the replicas of a problem share a batch')
+  if args.probe_train < 0:
+    raise SystemExit('--probe-train: expected the number of training draws, at least 1')
+  if (args.probe_train or args.probe_time) and (update_fn is not None or init_fn is not None):
+    raise SystemExit('--probe-train / --probe-time: only with the lab\'s sampler (--state-update law, '
+                     '--init tokens)')
+  if args.probe_time and replicas > 1:
+    raise SystemExit('--probe-time: without --replicas (each row is one problem)')
   variant = (('' if args.init == 'tokens' else f'_{args.init}init')
              + ('' if args.state_update == 'law' else f'_{args.state_update}')
-             + ('' if args.time == 'lab' else f'_time-{args.time}'))
-  subset = ('' if task.ids is None else
-            '_ids' + hashlib.sha1(json.dumps(task.ids).encode()).hexdigest()[:8])
-  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_examples}{subset}_bs{batch_size}_'
+             + time_tag(args.time)
+             + (f'_probetrain{args.probe_train}' if args.probe_train else '')
+             + ('_probetime' if args.probe_time else ''))
+  subset = ('' if task.base_ids is None else
+            '_ids' + hashlib.sha1(json.dumps(task.base_ids).encode()).hexdigest()[:8])
+  n_tag = f'{n_examples}' if replicas == 1 else f'{n_examples // replicas}x{replicas}'
+  tag = args.tag or (f'steps{steps}_T{temperature:g}_n{n_tag}{subset}_bs{batch_size}_'
                      f'seed{args.seed}{variant}_{start:%Y%m%d-%H%M%S}')
   out = Path(args.out_dir) if args.out_dir else ROOT / 'raw_data' / model.name / tag
   out.mkdir(parents=True, exist_ok=False)
@@ -1186,13 +1293,48 @@ def main():
   step_seconds = []
   nfe = []
 
+  hooks_on = [True]   # the probes' passes pause the hooks below (they read their own outputs)
   captured = []
   hook = model_.backbone.output_layer.register_forward_hook(
-    lambda module, inputs, output: captured.append(output))
+    lambda module, inputs, output: captured.append(output) if hooks_on[0] else None)
   # The transformer's input at every pass, checked against the state the update intends.
   block_inputs = []
   in_hook = model_.backbone.blocks[0].register_forward_pre_hook(
-    lambda module, inputs: block_inputs.append(inputs[0].detach().clone()))
+    lambda module, inputs: block_inputs.append(inputs[0].detach().clone()) if hooks_on[0] else None)
+  hidden_last = [None]  # --probe-train: h of the sampler's latest pass, the LM head's input
+  h_hook = None
+  probe_train = probe_time = probe_settings = None
+  if args.probe_train or args.probe_time:
+    import probes  # scripts/probes.py
+    probe_settings = probes.training_settings(ckpt)
+    probes.check_settings(probe_settings)
+    answer_of = lambda row: task.answer(dataset, row, int(prompt_len[row]), int(gen_len[row]))
+    full_p = vocab <= 64   # all of p_hat for Sudoku and Maze
+    print(f"[record] probes: training settings from the checkpoint: p(two passes) "
+          f"{probe_settings['p_two_passes']:g}, delta {probe_settings['delta']:.6g}, rho "
+          f"{probe_settings['rho']:g}, noise {probe_settings['noise']['type']} eps "
+          f"{probe_settings['noise']['eps']:g}, sampling_eps {probe_settings['sampling_eps']:g}")
+  if args.probe_train:
+    probe_train = probes.TrainProbe(model_, task.name, config.seed, args.probe_train, replicas, temperature,
+                                    probe_settings, steps, n // replicas, slots, full_p, consecutive_js_tv)
+    h_hook = model_.backbone.output_layer.register_forward_pre_hook(
+      lambda module, inputs: hidden_last.__setitem__(0, inputs[0]) if hooks_on[0] else None)
+    print(f'[record] --probe-train {args.probe_train}: {len(probe_train.passes)} probed passes, '
+          f'{len(probe_train.pairs)} pairs per problem')
+  if args.probe_time:
+    probe_time = probes.TimeProbe(model_, task.name, config.seed, temperature, probe_settings, steps, n,
+                                  slots, full_p, consecutive_js_tv)
+    print(f'[record] --probe-time: {len(probe_time.inputs)} inputs (C and H at k = '
+          f'{probe_time.ks}), {len(probes.TIMES) + 1} times each')
+
+  def paused(fn, *fn_args):
+    """Run a probe with the recorder's hooks paused."""
+    hooks_on[0] = False
+    try:
+      return fn(*fn_args)
+    finally:
+      hooks_on[0] = True
+
   state_dev = []                                                  # per pass, relative
   embed = model_.backbone.vocab_embed.matrix                      # E, |V| x d
   private_rng = torch.Generator(device=device)
@@ -1248,6 +1390,11 @@ def main():
       prev_logp[bi] = logq
       del rec, logq
     del init_logq
+    # The probes' inputs of this batch (they read the prompt and the answer, never the RNG).
+    for probe in (probe_train, probe_time):
+      if probe is not None:
+        paused(probe.begin_batch, b0, len(batch), state.trajectory.xt, valid, prompt_len, gen_len,
+               answer_of, task.index)
     k = 0
     while not state.done:
       captured.clear()
@@ -1303,6 +1450,12 @@ def main():
           tokens = samplers.sample_categorical(probs, gumbel_noise=1e-10 - (u + 1e-10).log())
         sample_id[i, k, :g] = tokens.int().cpu().numpy()
         del lg, scaled, top_lp, top_id
+      # Probes of pass k + 1, after the recorder's own reading of it (scripts/probes.py).
+      if probe_train is not None and k in probe_train.index:
+        paused(probe_train.probe, k, state.timesteps[k], logits, hidden_last[0])
+      if probe_time is not None:
+        paused(probe_time.after_pass, k, logits, state)
+      hidden_last[0] = None
       del logits
       k += 1
     nfe.append(model_.sampler.metadata(state)['nfe'])
@@ -1313,6 +1466,8 @@ def main():
     torch.cuda.empty_cache()
   hook.remove()
   in_hook.remove()
+  if h_hook is not None:
+    h_hook.remove()
   gpu_seconds = time.perf_counter() - sampling_start
   peak_gib = torch.cuda.max_memory_allocated() / 2**30
   print(f'[record] GPU stage done in {gpu_seconds:.0f} s, peak {peak_gib:.2f} GiB allocated')
@@ -1366,6 +1521,10 @@ def main():
     margin=margin0.astype(np.float32), entropy=entropy0.astype(np.float32),
     js_step1=js_step1, tv_step1=tv_step1, sample_id=sample0,
     topk_logp=topk_logp0, topk_id=topk_id0, **{k: v[:, 0] for k, v in extra0.items()})
+  if probe_train is not None:
+    np.savez_compressed(out / 'probe_train.npz', **probe_train.a)
+  if probe_time is not None:
+    np.savez_compressed(out / 'probe_time.npz', **probe_time.a)
 
   end = datetime.datetime.now()
   acc_sample = correct['sample'].mean(0)
@@ -1376,6 +1535,9 @@ def main():
       files_doc[k].update(v)
     else:
       files_doc[k] = v
+  for probe, name in ((probe_train, 'probe_train.npz'), (probe_time, 'probe_time.npz')):
+    if probe is not None:
+      files_doc[name] = probes.FILES_DOC[name]
   meta = {
     'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
                    + ('' if init_fn is None else f', {args.init} initial state')
@@ -1397,7 +1559,17 @@ def main():
     'problem_ids': task.ids,
     'problem_selection': ('the first num_problems problems of the evaluation set' if task.ids is None
                           else 'the evaluation-set indices problem_ids (--problems), in this order: '
-                               'row i of every array is problem_ids[i]'),
+                               'row i of every array is problem_ids[i]'
+                               + ('' if replicas == 1 else
+                                  f'; each problem fills {replicas} consecutive rows (--replicas)')),
+    **({} if replicas == 1 else {
+      'replicas': replicas, 'num_distinct_problems': n // replicas,
+      'replica_layout': (f'row j of every array is problem j // {replicas} (evaluation-set index '
+                         f'problem_ids[j]), replica j % {replicas}; the replicas of a problem share a '
+                         'batch and differ only through the global RNG stream (their z and decode noise)')}),
+    **({} if probe_settings is None else {'training_settings': probe_settings}),
+    **({} if probe_train is None else {'probe_train': probe_train.meta()}),
+    **({} if probe_time is None else {'probe_time': probe_time.meta()}),
     'steps': steps, 'temperature': temperature, 'batch_size': batch_size,
     'seed': int(config.seed), 'topk': topk, 'context_length': ctx, 'vocab_size': vocab,
     'eos_id': tokenizer.eos_token_id, 'pad_id': tokenizer.pad_token_id,

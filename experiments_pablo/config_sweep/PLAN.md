@@ -1,6 +1,8 @@
 # Config sweep: does LAW's sampling stay in its training distribution?
 
-Pablo's request of 2026-11-29, **revised the same day** when he restated the objective as two questions (§1; notebook 2026-11-29 17:05). **Status: planned, nothing run yet.** This file is the plan to follow.
+Pablo's request of 2026-11-29, **revised the same day** when he restated the objective as two questions (§1; notebook 2026-11-29 17:05). This file is the plan to follow.
+
+**Scope and status (2026-11-29, 20:50).** Pablo's decision: **Sudoku and Maze only, no GSM8K; E3 included; everything on his machine** (the RTX 2060). So E1 is 64 runs, E2 8, and E3 up to 16. Everything below about GSM8K (its runs, `--answers`, its estimate) is kept for the record but not run; the recorder refuses the probes for GSM8K. Done: the recorder options of §7 (`--replicas`, `--probe-train`, `--probe-time`, and `--time @file` for E3), in `scripts/record_trajectories.py` and `scripts/probes.py`, and their checks (§3.5, §7; `checks.py`, notebook 2026-11-29 20:50). Two details the plan left open: $C^{\mathrm{tr}}(0)$ is built on $E(x)$ at training's smallest first-pass time, $\delta + 0.001(1-\delta)$, since its own time $s - \delta$ would be negative; and E2's levels follow $K = \{1, 2, 3, 5, 10, N/4, N/2, N-1\}$, which is §4's set at $N = 128$. Next: the pilot (§13, step 2), then its cards for Pablo.
 
 The first version (git `16577f4`) compared how many slots of the sampler's state are right with the corrupted answer $z_t$. That compares the *inputs* of the pass at $t$, which Pablo expects to differ, and not what the network makes of them. §1.3 says what of it answers the questions and what changed: B1 is kept, B2 is folded into E1, and E2 is new.
 
