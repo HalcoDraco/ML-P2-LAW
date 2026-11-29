@@ -284,6 +284,7 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 ## 9. Constraints and resources
 
 - **GPU:** RTX 2060 6 GB (Turing): no flash-attn, emulated bf16. GSM8K costs about **75 s × NFE** for the full test set, so 64 NFE ≈ 1.4 h and 1024 NFE ≈ 21 h. One run at a time.
+- **Clusters (Pablo's accounts, since 2026-11-29; nothing set up yet):** SCITAS **Izar** (2 × V100 32 GB per node, account `master`, the `debug` QOS of 1 h whenever a job fits) and **Jed** (CPUs, account `cs-433` only, QOS `academic`); **sciCORE** (CPUs and A100 40/80 GB only, never H100/H200; the team has a cap of 100 CHF of compute). **Every Slurm job needs Pablo's direct confirmation**, and everything stays inside the repo's folder. Details and rules: [AGENTS.md](AGENTS.md#pablos-compute-clusters).
 - **CPU/RAM/disk:** Ryzen 7 5800X (8 cores / 16 threads), 30 GB RAM, about 760 GB free. Every checkpoint is about 2.7 GB.
 - **Released checkpoints:** OWT (LAW, LDDM, baselines) and TinyGSM (LAW from scratch with ablations, fine-tuned from Duo, LDDM). Full list: `find hf/law -name '*.ckpt'`. TinyGSM baselines are in [`jdeschena/s-flm`](https://huggingface.co/jdeschena/s-flm). Hard Sudoku: three training seeds of the main run in [`aerdna/LAW-cs433`](https://huggingface.co/aerdna/LAW-cs433), 457 MB each.
 - **Sudoku is cheap here:** recording 16 puzzles at 100 steps takes 16 s (0.08 s per step for one batch of 16, 0.35 GiB).

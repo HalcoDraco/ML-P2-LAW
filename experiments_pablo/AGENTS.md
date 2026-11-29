@@ -4,6 +4,8 @@ Pablo's research plan and notebook for the LAW project (*Loopholing All the Way*
 
 The experiment setup Pablo uses is shared with the team and lives at the repo root: the models (`models.toml`), the scripts (`scripts/`), the venv, checkpoints and data cache, the recordings (`raw_data/`), the evaluation runs (`runs/`) and the dashboard (`dashboard/`). It was in this folder until 2026-11-19, when Pablo asked to move it to the root. Its procedures are in [../AGENT_DOCUMENTATION.md](../AGENT_DOCUMENTATION.md), its notation and metric definitions in [../NOTATION.md](../NOTATION.md), and its commands in [../AGENTS.md](../AGENTS.md#commands). Paths in Pablo's notes are relative to the repo root.
 
+Pablo also has accounts on two Slurm clusters (SCITAS at EPFL, sciCORE in Basel). **Never submit a job on them without his direct confirmation.** The accounts, limits and rules are in [Pablo's compute clusters](#pablos-compute-clusters), at the end of this file.
+
 ## Start here: which file to read, and when
 
 | File | What it holds | Read it when | Update it when |
@@ -32,3 +34,41 @@ The experiment setup Pablo uses is shared with the team and lives at the repo ro
 - **Notebook entries before 2026-11-19 use the old paths**, inside this folder: `experiments_pablo/scripts/...`, and `raw_data/...`, `runs/...`, `dashboard/...` meaning `experiments_pablo/raw_data/...` and so on. The same files are now at the repo root. Never edit those entries; the entry of 2026-11-19 gives the mapping.
 - **Entries before 2026-11-24 name the held-out study `experiments_pablo/heldout_stopping/`**, now `experiments_pablo/learned_detection/old/settle_detection/`: `heldout.py` is `settle.py`, and `heldout_stopping.ipynb` was replaced by `settle_detection.ipynb` (the old report is in git history). The recordings, the split and the signal cache moved unchanged; the recordings' own `meta.json` files and the three dashboard copies `raw_data/*/..._heldoutA0_...` keep the old path. Until that day the dashboard's stopping rules and `scripts/stopping_rules.py` chose thresholds by the accuracy they kept (the "no-loss" threshold); since then, by settling.
 - **Entries before 2026-11-29 18:15 name the two threshold studies `experiments_pablo/settle_detection/` and `experiments_pablo/wrong_detection/`**, now `experiments_pablo/learned_detection/old/settle_detection/` and `experiments_pablo/learned_detection/old/wrong_detection/`. They moved with their `data/` and `dev/`; only the paths in their code, their builders and their notebooks' setup cells changed (notebook 2026-11-29 18:16). The recordings' `meta.json` files and the three dashboard copies `raw_data/*/..._heldoutA0_...` keep the paths of their day.
+
+## Pablo's compute clusters
+
+Pablo has accounts on two Slurm clusters, noted here on 2026-11-29. **They are his own accounts:** this section applies only when you work for Pablo, not to his teammates. Nothing is set up on them yet, and [../AGENT_DOCUMENTATION.md](../AGENT_DOCUMENTATION.md) has no cluster procedure. When one is written, the steps any teammate could follow go there; the accounts, limits and rules below stay here.
+
+### Rules (Pablo's, 2026-11-29)
+
+- **Never submit a Slurm job without Pablo's direct confirmation**, on either cluster. This covers `sbatch`, `srun`, `salloc`, `Sinteract`, job arrays, and debug or test jobs too. Ask before each job (or each set of jobs shown to him together), saying what it runs, and its cluster, account, partition, QOS, GPUs and wall time, plus its estimated cost on sciCORE. An approval covers only the jobs it was given for. Read-only queries about his own account and jobs (`sinfo`, `squeue -u $USER`, `sacct`, `sacctmgr show assoc where user=$USER`) are not jobs.
+- **Work only from the repo's folder**, the clone of `ML-P2-LAW` on that cluster (its path is to be recorded here when it exists). Create, edit or delete nothing outside it: no dotfiles in the home directory (`~/.bashrc`, `~/.condarc`, `~/.config/`), no conda environments or module defaults, no other projects, no shared or group folders.
+- **Caches go inside the repo**, as they do locally. Our scripts already set `HF_HOME`, `PYTHONPYCACHEPREFIX`, `CKPT_PATH`, `CACHE_DIR` and `OUTPUT_DIR`. `scripts/setup_env.sh` does not redirect uv, which by default writes to `~/.cache/uv` and keeps its Pythons in `~/.local/share/uv/python`. Point `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR`, `XDG_CACHE_HOME`, `TRITON_CACHE_DIR` and `MPLCONFIGDIR` into the repo's `.cache/` first. A tool installed there (uv itself, if no module provides it) also goes inside the repo, and its installer must not edit the shell profile.
+- **Touch nothing beyond the project.** Cancel or change only the jobs this project submitted. Never touch other users' jobs, and never use an account or QOS that is not listed below.
+- **Record every cluster job** in the notebook like any run: cluster, account, partition, QOS, job ID, GPUs, the wall time used (`sacct -j <id> --format=JobID,Elapsed,AllocTRES`), and on sciCORE its cost.
+- **One machine per comparison.** Results from another GPU will not be bit-identical to the RTX 2060's (other kernels, and on the A100 possibly real flash-attn). Recordings that a study pairs or compares should come from one machine. Each recording's `meta.json` names its GPU (`gpu`).
+
+### SCITAS (EPFL): Jed and Izar
+
+User `pgonzale`; login nodes `jed.hpc.epfl.ch` and `izar.hpc.epfl.ch`. Docs: <https://scitas-doc.epfl.ch/supercomputers/jed/>, <https://scitas-doc.epfl.ch/supercomputers/izar/>. The accounts, QOS and limits in the table come from Pablo's `sacctmgr show assoc where user=$USER` on each cluster (2026-11-29).
+
+| | Jed: the CPU cluster | Izar: the GPU cluster |
+|---|---|---|
+| Account | **`cs-433` only.** Pablo also has `master` on Jed: never use it | `master`, his only one |
+| QOS | `academic`, his only one (the default) | `build`, `debug`, `long` and more (default `normal`); `sacctmgr` truncated the list, `sacctmgr show assoc where user=$USER format=account,qos%80` shows it all. **Use `debug` whenever the job fits in it** |
+| His limits | 8 nodes per job, 1 day of wall time (with `cs-433`) | 72 nodes per job, 3 days of wall time |
+| Hardware | CPUs only | V100 GPUs, below |
+
+**Izar**, according to the SCITAS docs (read through search results on 2026-11-29, since the docs server's certificate chain did not verify here):
+- Hardware: partition `gpu` (the default) has nodes `i01`–`i70` with 2 × V100 PCIe 32 GB each, Xeon Gold 6230 CPUs, and 196 or 384 GB of RAM. Partition `gpu-xl` has 2 nodes with 4 × V100 SXM2 32 GB each.
+- `debug` QOS: 1 h of wall time, at most 2 GPUs, one debug job at a time, high priority.
+- The V100 (Volta, sm_70) has no bf16 tensor cores, and FlashAttention 2 does not support it. The lab's models therefore run there as they do on the RTX 2060, with the pure-PyTorch `flash_attn` stand-in and emulated bf16, but with 32 GB of memory per GPU. The speed has not been measured.
+- The SCITAS overview listed Izar's end of life as 2026-07. Pablo's account still worked on 2026-11-29.
+
+### sciCORE (University of Basel)
+
+- **CPUs and the A100 GPUs only.** The allowed GPU partitions are `a100` (4 × A100 40 GB per node), `a100-fast` (one such node, jobs up to 6 h) and `a100-80g` (4 × A100 80 GB per node). **Never `h200`, and never any H100 or H200**, nor the other GPU partitions (`titan`, `rtx4090`, `l40s`). The CPU partitions are `scicore` (the default), `scicore-fast`, `highmem` and `bigmem`.
+- **Budget: Pablo's team has a cap of 100 CHF of compute**, shared by the team, so every job uses money the teammates could have spent. sciCORE's batch-computing page gives no price per GPU-hour or CPU-hour. Get the rate from Pablo before the first job, put each job's estimated cost in the request for confirmation, and keep a running total in the notebook.
+- **A GPU job names a partition, a GPU QoS and the GPU count**, e.g. `--partition=a100 --qos=a100-6hours --gres=gpu:1`. The A100 QoS are `a100-30min`, `a100-6hours`, `a100-1day` and `a100-1week`; `a100-fast` accepts only the first two. The docs advise against listing `a100-80g` together with `a100` or `a100-fast`. The CPU QoS are `30min`, `6hours`, `1day`, `1week` and `2weeks`, and GPU jobs cannot use them. Source: <https://docs.scicore.unibas.ch/HPC%20Cluster/batchcomputing/> (2026-11-29).
+- Account name and login: not recorded yet.
+- The A100 (Ampere, sm_80) has bf16 tensor cores and supports FlashAttention 2, so the lab's code could run there the way the lab ran it. That would need flash-attn installed, which `env/requirements.txt` leaves out, and would make the results differ from the stand-in's (see "One machine per comparison").
