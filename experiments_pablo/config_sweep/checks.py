@@ -9,8 +9,9 @@
   e1 REC [REC ...] an E1 recording (--probe-train): the recorder's own checks (sigma equal to
                    _pass_schedule's, the training state equal to the lab's _build_carry up to
                    bf16 rounding); the draws' share of correct slots against b(t), binomial;
-                   pass 1, where both sides start from pure noise: energy distance within its
-                   bootstrap band around 0, typicality ratio near 1, the same share correct; and
+                   pass 1, where both sides start from pure noise: energy distance, typicality
+                   ratio - 1 and the difference of the shares correct within their 99% t-interval
+                   over the problems around 0; and
                    the stored distances recomputed from the stored p_hat (|V| <= 64).
   e2 REC [REC ...] an E2 recording (--probe-time): Z(s)'s share of correct slots against b(s),
                    binomial; C(k) at its own time bit-identical to the sampler's pass k + 1
@@ -34,7 +35,6 @@ NPZ = ('metrics.npz', 'topk.npz', 'step0.npz')
 JSONL = ('decodes.jsonl', 'decodes_step0.jsonl', 'problems.jsonl')
 Z_MAX = 4.0          # |z| of a binomial share beyond which a draw check fails
 NOTES = []           # what `same` accepted without byte identity
-rng = np.random.default_rng(0)
 
 
 def same(a, b):
@@ -86,11 +86,14 @@ def binomial_z(correct, expected):
   return (correct.mean() - expected) / np.sqrt(expected * (1 - expected) / n) if 0 < expected < 1 else 0.0
 
 
-def bootstrap_ci(values, n_boot=2000):
+def t_ci(values, level=0.99):
+  """t-interval of the mean over the problems. With 8 problems a percentile bootstrap is too
+  narrow (about 90% coverage for a nominal 95%), and each recording runs five such checks, so the
+  sanity checks use 99% t-intervals; the figures' bands are the plan's bootstrap (PLAN.md §9)."""
+  from scipy import stats
   values = np.asarray(values, dtype=float)
-  idx = rng.integers(0, len(values), (n_boot, len(values)))
-  means = values[idx].mean(1)
-  return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+  half = stats.t.ppf(0.5 + level / 2, len(values) - 1) * values.std(ddof=1) / np.sqrt(len(values))
+  return float(values.mean() - half), float(values.mean() + half)
 
 
 def full_logp(topk_logp, topk_id, vocab):
@@ -140,19 +143,19 @@ def check_e1(rec):
     if R > 1:
       samp = d[:, kind == 'sampler'].mean(1)
       energy = 2 * cross - train - samp
-      lo, hi = bootstrap_ci(energy)
+      lo, hi = t_ci(energy)
       if not lo <= 0 <= hi:
         bad.append(f'pass 1 {key}: energy distance {energy.mean():.4f}, band [{lo:.4f}, {hi:.4f}] excludes 0')
       out.append(f'pass 1 {key}: energy {energy.mean():+.4f} [{lo:+.4f}, {hi:+.4f}]')
     ratio = cross / train
-    lo, hi = bootstrap_ci(ratio)
+    lo, hi = t_ci(ratio)
     out.append(f'pass 1 {key}: typicality ratio {ratio.mean():.3f} [{lo:.3f}, {hi:.3f}]')
     if not lo <= 1 <= hi:
       bad.append(f'pass 1 {key}: typicality ratio {ratio.mean():.3f}, band [{lo:.3f}, {hi:.3f}] excludes 1')
   P = x.shape[0]
   s_share = (m['top1_id'][:, 0] == np.repeat(x, R, axis=0)).reshape(P, R, -1).mean((1, 2))
   tr_share = (a['tr_top1_id'][j0] == x[:, None, :]).mean((1, 2))
-  lo, hi = bootstrap_ci(s_share - tr_share)
+  lo, hi = t_ci(s_share - tr_share)
   out.append(f'pass 1 share correct: sampler {s_share.mean():.3f}, training {tr_share.mean():.3f}, '
              f'difference band [{lo:+.3f}, {hi:+.3f}]')
   if not lo <= 0 <= hi:
