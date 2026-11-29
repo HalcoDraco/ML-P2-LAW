@@ -369,7 +369,7 @@ Folders mirror `runs/`: `raw_data/<setting>/<tag>/`, written by §4.6. About 6 M
 | `topk.npz` | `topk_logp`, `topk_id`: (P, S, J, K), the top-K log-probabilities and tokens of $\hat p$, sorted |
 | `step0.npz` | Step 0, the first pass's input as weights $q_0$ (NOTATION.md §5, "Step 0"), below. Since 2026-11-17; older recordings get it from `scripts/add_step0.py` (§4.6) |
 | `decodes_step0.jsonl` | The lines of `decodes.jsonl` for step 0 (`step: 0`): its decodes, scored the same way. A separate file, so code that reads `decodes.jsonl` as steps 1..S still works |
-| `config.yaml`, `run.log` | Composed Hydra config; console output |
+| `config.yaml`, `run.log` | Composed Hydra config; console output. The config is what sampling used, not how the checkpoint was trained: training-only fields that the lab script does not set keep the lab's defaults. For `gsm8k-scratch` it shows `algo.pass_count_probabilities [0, 1]`, temperature regularization off and `pass_objective mean`, whereas the checkpoint was trained with `[0.1, 0.9]`, $\rho = 3$ and `last_only` (its `hyper_parameters`, read on 2026-11-29). Read training settings from the checkpoint's `hyper_parameters`, or from the `config.yaml` that `hf/LAW-cs433` ships with each run |
 
 Shapes use P problems, S steps, J slots and K top tokens. **Step axis:** index s = 0..S−1 is pass s+1, in sampling order, at time `t[s]` (1 down to 1/S); in the paper's indexing that is $n = S - s$. **Slot axis:** index j is sequence position `prompt_len[i] + j`. Prompt slots are not stored in the arrays (the sampler keeps the clean prompt there at every step; its token ids are in `problems.jsonl`), and arrays are padded to the longest generation: entries with `j >= gen_len[i]` are NaN or −1 (`gen_mask`).
 
