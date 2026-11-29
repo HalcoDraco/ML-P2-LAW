@@ -9,9 +9,9 @@
   e1 REC [REC ...] an E1 recording (--probe-train): the recorder's own checks (sigma equal to
                    _pass_schedule's, the training state equal to the lab's _build_carry up to
                    bf16 rounding); the draws' share of correct slots against b(t), binomial;
-                   pass 1, where both sides start from pure noise: energy distance, typicality
-                   ratio - 1 and the difference of the shares correct within their 99% t-interval
-                   over the problems around 0; and
+                   pass 1, where both sides start from pure noise: the energy distance, D_x - D_tr
+                   (the typicality ratio r = 1) and the difference of the shares correct, each
+                   within its 99% t-interval over the problems around 0; and
                    the stored distances recomputed from the stored p_hat (|V| <= 64).
   e2 REC [REC ...] an E2 recording (--probe-time): Z(s)'s share of correct slots against b(s),
                    binomial; C(k) at its own time bit-identical to the sampler's pass k + 1
@@ -45,15 +45,15 @@ def same(a, b):
     if not (a / name).is_file():
       bad.append(f'{name}: missing in {a}')
       continue
-    x, y = np.load(a / name), np.load(b / name)
-    for key in x.files:
-      if key not in y.files:
+    x, y = dict(np.load(a / name)), dict(np.load(b / name))
+    for key in x:
+      if key not in y:
         bad.append(f'{name} {key}: missing in B')
       elif x[key].dtype != y[key].dtype or x[key].shape != y[key].shape:
         bad.append(f'{name} {key}: {x[key].dtype}{x[key].shape} vs {y[key].dtype}{y[key].shape}')
       elif x[key].tobytes() != y[key].tobytes():
         bad.append(f'{name} {key}: not bit-identical')
-    extra = sorted(set(y.files) - set(x.files))
+    extra = sorted(set(y) - set(x))
     if extra:
       bad.append(f'{name}: arrays only in B: {extra}')
   for name in JSONL:
@@ -116,8 +116,8 @@ def check_e1(rec):
   rec = Path(rec)
   meta = json.load(open(rec / 'meta.json'))
   pt, vocab = meta['probe_train'], meta['vocab_size']
-  a = np.load(rec / 'probe_train.npz')
-  m = np.load(rec / 'metrics.npz')
+  a = dict(np.load(rec / 'probe_train.npz'))   # in memory: an NpzFile decompresses on every access
+  m = dict(np.load(rec / 'metrics.npz'))
   R, D = pt['replicas'], pt['draws']
   out, bad = [], []
   # 1. the recorder's own checks
@@ -147,11 +147,13 @@ def check_e1(rec):
       if not lo <= 0 <= hi:
         bad.append(f'pass 1 {key}: energy distance {energy.mean():.4f}, band [{lo:.4f}, {hi:.4f}] excludes 0')
       out.append(f'pass 1 {key}: energy {energy.mean():+.4f} [{lo:+.4f}, {hi:+.4f}]')
-    ratio = cross / train
-    lo, hi = t_ci(ratio)
-    out.append(f'pass 1 {key}: typicality ratio {ratio.mean():.3f} [{lo:.3f}, {hi:.3f}]')
-    if not lo <= 1 <= hi:
-      bad.append(f'pass 1 {key}: typicality ratio {ratio.mean():.3f}, band [{lo:.3f}, {hi:.3f}] excludes 1')
+    # r = D_x / D_tr = 1 tested as D_x - D_tr = 0 (a per-problem ratio is undefined where the two
+    # training draws give identical outputs, D_tr = 0, as on Maze at T = 0.1); r is a ratio of means.
+    lo, hi = t_ci(cross - train)
+    out.append(f'pass 1 {key}: typicality ratio {cross.mean() / train.mean():.3f} (ratio of means); '
+               f'D_x - D_tr {np.mean(cross - train):+.4f} [{lo:+.4f}, {hi:+.4f}]')
+    if not lo <= 0 <= hi:
+      bad.append(f'pass 1 {key}: D_x - D_tr = {np.mean(cross - train):+.4f}, band [{lo:+.4f}, {hi:+.4f}] excludes 0')
   P = x.shape[0]
   s_share = (m['top1_id'][:, 0] == np.repeat(x, R, axis=0)).reshape(P, R, -1).mean((1, 2))
   tr_share = (a['tr_top1_id'][j0] == x[:, None, :]).mean((1, 2))
@@ -161,8 +163,8 @@ def check_e1(rec):
   if not lo <= 0 <= hi:
     bad.append('pass 1: the two shares correct differ')
   # 4. the distances recomputed from the stored p_hat
-  if 'tr_logp' in a.files:
-    tk = np.load(rec / 'topk.npz')
+  if 'tr_logp' in a:
+    tk = dict(np.load(rec / 'topk.npz'))
     if tk['topk_id'].shape[-1] != vocab:
       out.append('distances not recomputed: topk.npz holds fewer than |V| tokens')
     else:
@@ -190,7 +192,7 @@ def check_e2(rec):
   rec = Path(rec)
   meta = json.load(open(rec / 'meta.json'))
   pt, vocab = meta['probe_time'], meta['vocab_size']
-  a = np.load(rec / 'probe_time.npz')
+  a = dict(np.load(rec / 'probe_time.npz'))
   out, bad = [], []
   own = pt['own_time_check']
   if not own['all_bit_identical']:
@@ -209,7 +211,7 @@ def check_e2(rec):
   dup = 0
   for i in np.flatnonzero(kinds == 'Z'):
     ti = int(np.flatnonzero(np.isclose(a['t_prime'][i, :-1], a['own_time'][i]))[0])
-    keys = ['out_top1', 'out_entropy'] + (['out_logp'] if 'out_logp' in a.files else [])
+    keys = ['out_top1', 'out_entropy'] + (['out_logp'] if 'out_logp' in a else [])
     dup += sum(a[k][i, ti].tobytes() != a[k][i, -1].tobytes() for k in keys)
   out.append(f'Z(s) at its own time equal to the grid time: {dup == 0}')
   if dup:

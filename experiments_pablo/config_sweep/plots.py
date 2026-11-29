@@ -390,6 +390,62 @@ def e2_matched(d, region, path, title):
   return path
 
 
+def e2_mean_over_T(ds):
+  """The E2 measures of one task averaged over its runs (the four T), in the layout of one run."""
+  out = dict(ds[0])
+  for key in ds[0]:
+    if key.endswith(('_all', '_content')) and np.asarray(ds[0][key]).dtype.kind == 'f':
+      out[key] = np.nanmean([d[key] for d in ds], 0)
+  return out
+
+
+def e2_clock_figure(ds, path, title, region='all'):
+  """Per T: each sampler state C(k)'s best t' (E2) and its matched time from E1's effective time,
+  tau'(tau_{k-1}) - delta, against the lab's time tau_k of the pass that reads it; below, how much
+  the output's share correct varies over t' (a flat response makes the best t' arbitrary)."""
+  agg = np.load(DATA / 'aggregates.npz')
+  fig, axes = plt.subplots(2, len(ds), figsize=(4.3 * len(ds), 7.2), sharex=True, sharey='row',
+                           constrained_layout=True, squeeze=False)
+  for j, d in enumerate(ds):
+    task, T, N = str(d['task']), float(d['T']), int(d['N'])
+    delta = {'sudoku': 1 / 180, 'maze': 1 / 800}[task]
+    rows = np.flatnonzero(d['kind'] == 'C')
+    ks = d['level'][rows].astype(int)
+    tau = d['own_time'][rows]
+    share = d[f'share_{region}'][rows, :len(d['times'])]
+    ax = axes[0, j]
+    ax.plot([0, 1], [0, 1], color=C['axis'], lw=0.8)
+    ax.plot(tau, d[f'best_t_{region}'][rows], 'o', color=C['sampler'], ms=7, mec=C['surface'], mew=1.5,
+            label="best t' of C(k) (E2)")
+    curves = [agg[f'tau_eff_{region}|run|{task}_{T:g}_{s}_{N}|mean'] for s in SEEDS
+              if f'tau_eff_{region}|run|{task}_{T:g}_{s}_{N}|mean' in agg.files]
+    if curves:
+      eff = np.mean(curves, 0)[np.arange(N) * (GRID // N)]          # tau'(tau_k), k = 0..N-1
+      kk = np.arange(1, N)
+      lab = np.linspace(1, 1e-5, N + 1)[kk]
+      ax.plot(lab, np.clip(eff[kk - 1] - delta, 1e-3, 1), color=C['ink'], lw=BOLD,
+              label="matched time tau'(tau_{k-1}) − delta (E1)")
+    ax.set_xlim(1.02, -0.02)
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_title(f'T = {T:g}')
+    if j == 0:
+      ax.set_ylabel("time for the state c_k")
+      ax.legend(loc='best')
+    ax = axes[1, j]
+    ax.plot(tau, 100 * (np.nanmax(share, 1) - np.nanmin(share, 1)), 'o', color=C['sampler'], ms=7,
+            mec=C['surface'], mew=1.5)
+    for k, x, y in zip(ks, tau, 100 * (np.nanmax(share, 1) - np.nanmin(share, 1))):
+      ax.annotate(f'k={k}', (x, y), textcoords='offset points', xytext=(0, 6), ha='center', fontsize=7,
+                  color=C['ink2'])
+    ax.set_xlabel("lab's time tau_k of the pass that reads c_k")
+    if j == 0:
+      ax.set_ylabel("spread of the output's % correct over t'")
+  fig.suptitle(title, x=0.01, ha='left')
+  path.parent.mkdir(parents=True, exist_ok=True)
+  fig.savefig(path, dpi=90)
+  plt.close(fig)
+  return path
+
 # ============================================================================== index
 SECTIONS = (  # (title, glob under figures/), in reading order (PLAN.md §10)
   ('E1 overviews: all tasks and seeds per quantity', 'e1/overview_*.png'),
@@ -505,6 +561,17 @@ def main():
                      title + ': tokens and sampler states of the same quality')
       if m:
         e2_items.append((f'E2 {task} T={T:g}: matched quality', m))
+    by_task = {}
+    for path in sorted((DATA / 'derived_e2').glob('*/*.npz')):
+      d = dict(np.load(path))
+      by_task.setdefault(str(d['task']), []).append(d)
+    for task, ds in by_task.items():
+      ds = sorted(ds, key=lambda d: float(d['T']))
+      title = f'E2 · {MODEL[task]} · mean over T = ' + ', '.join(f"{float(d['T']):g}" for d in ds) + f' ({args.region} slots)'
+      base = FIG / 'e2' / task
+      e2_items.append((f'E2 {task}: mean over T', e2_card(e2_mean_over_T(ds), args.region, base / f'meanT{sfx}.png', title)))
+      e2_items.append((f'E2 {task}: the clock', e2_clock_figure(ds, base / f'clock{sfx}.png',
+                       f"E2 · {MODEL[task]}: each sampler state's best t' and matched time, against the lab's", args.region)))
     sections.append(('E2: the response to t', e2_items))
   index = write_index()
   print(f'wrote {sum(len(s[1]) for s in sections)} figures; open {index.relative_to(ROOT)}')

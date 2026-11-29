@@ -447,6 +447,33 @@ def aggregate_precomputed(tree, curves):
   return result
 
 
+# ============================================================================== any set of runs
+def combo(runs, keys, quantity, region='all', idx=None):
+  """Macro-average and 95% band of a quantity of LINEAR or RATIOS over any set of runs (e.g. one
+  task and T, over N and both seeds), on the common grid. Within a task the per-problem curves
+  are averaged over its runs (each run weighs the same, as the aggregation levels do) and then
+  resampled with the task's draws of problems; across tasks the task means are averaged, each
+  task resampled independently. Returns (mean, lo, hi), each (GRID + 1,)."""
+  if idx is None:
+    tasks = sorted({k[0] for k in keys})
+    P = {t: int(next(runs[k]['P'] for k in keys if k[0] == t)) for t in tasks}
+    idx = {t: boot_indices(P[t], 20261129 + TASKS.index(t)) for t in tasks}
+  parts = RATIOS.get(quantity, (quantity,))
+  means, boots = [], []
+  for name in parts:
+    pattern, axis = LINEAR[name]
+    by_task = {}
+    for k in keys:
+      by_task.setdefault(k[0], []).append(grid_curve(runs[k], pattern.format(r=region), axis))
+    task_mean = {t: np.mean(c, 0) for t, c in by_task.items()}          # (P, G) per task
+    means.append(np.mean([m.mean(0) for m in task_mean.values()], 0))
+    boots.append(np.mean([m.astype(np.float32)[idx[t]].mean(1) for t, m in task_mean.items()], 0))
+  with np.errstate(invalid='ignore', divide='ignore'):
+    mean = means[0] / means[1] if len(parts) == 2 else means[0]
+    boot = boots[0] / boots[1] if len(parts) == 2 else boots[0]
+  lo, hi = np.nanpercentile(boot, [2.5, 97.5], axis=0)
+  return mean, lo, hi
+
 def main():
   ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
   ap.add_argument('what', choices=('derive', 'aggregate'))

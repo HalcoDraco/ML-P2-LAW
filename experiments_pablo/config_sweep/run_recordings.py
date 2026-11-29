@@ -10,7 +10,11 @@ E1 (--part e1): the sweep of PLAN.md §7 without GSM8K (Pablo, 2026-11-29: Sudok
   each at T = 0.1, 0.5, 1, 2 and sampling seeds 1 and 100.
 E2 (--part e2): 8 runs, the response to t (--probe-time) at N = 128, seed 1, the four T, on the
   first 8 problems and 8 that the model failed once (PLAN.md §4).
-E3 (--part e3): a clock matched to the state (PLAN.md §5), decided after E2: not in the queue yet.
+E3 (--part e3): 24 runs, E2's runs (16 problems, N = 128, seed 1, the four T) with another clock
+  (--time), decided after E2 (notebook 2026-11-29 23:30): eff, the clock matched to the state by
+  E1's effective time (clocks.py), and the two ends, const1 (t = 1 at every pass) and
+  lab1-const0.001 (pass 1 at t = 1, then t = 0.001). E2's own runs are the lab clock's baseline.
+  The recordings go to data/e3/<model>/<tag>/; clocks.py must run first.
 
 Order: Sudoku, then Maze (cheapest first); within a task by seed, T, N. A run is done when its
 folder holds meta.json; an incomplete folder is moved aside (suffix .failed-<date>) before the
@@ -21,7 +25,8 @@ Usage (from the repo root):
   .venv/bin/python experiments_pablo/config_sweep/run_recordings.py                 # status of every run
   .venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run --pilot   # the 3 pilot runs
   .venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run --part e1 --only sudoku
-  .venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run           # everything missing
+  .venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run           # E1 and E2 missing
+  .venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run --part e3 # E3, after clocks.py
 To stop after the current run: touch experiments_pablo/config_sweep/STOP
 """
 import argparse
@@ -95,6 +100,30 @@ class Run:
     return 'incomplete' if self.folder.exists() else 'pending'
 
 
+E3_CLOCKS = ('eff', 'const1', 'lab1-const0.001')   # decided after E2 (notebook): PLAN.md §5
+
+
+class E3Run(Run):
+  """E3: an E2 run's sampler (same 16 problems, N = 128, T, seed 1, batch) with another clock."""
+
+  def __init__(self, task, temperature, clock):
+    super().__init__('e2', task, E2_SEED, temperature, E2_STEPS)
+    self.part, self.clock = 'e3', clock
+    p = TASKS[task]
+    problems = list(range(8)) + list(p['e2_extra'])
+    self.tag = (f'steps{E2_STEPS}_T{temperature:g}_n{len(problems)}_bs{self.batch_size}_seed{E2_SEED}'
+                f'_time-{clock}')
+    self.folder = DATA / 'e3' / self.model / self.tag
+    spec = f'@{DATA / "clocks" / f"{task}_T{temperature:g}_{clock}.json"}' if clock == 'eff' else clock
+    self.args = ['--problems', ','.join(map(str, problems)), '--time', spec]
+
+  @property
+  def key(self):
+    return ('e3', self.task, self.seed, self.temperature, self.steps, self.clock)
+
+  def estimate_s(self):
+    return ROW_PASS_S[self.task] * 16 * self.steps + STARTUP_S
+
 def queue(parts, only):
   runs = []
   for task in ORDER:
@@ -108,6 +137,10 @@ def queue(parts, only):
     if 'e2' in parts:
       for temperature in TEMPERATURES:
         runs.append(Run('e2', task, E2_SEED, temperature, E2_STEPS))
+    if 'e3' in parts:
+      for temperature in TEMPERATURES:
+        for clock in E3_CLOCKS:
+          runs.append(E3Run(task, temperature, clock))
   return runs
 
 
@@ -146,13 +179,17 @@ def summary(meta):
 def main():
   ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
   ap.add_argument('--run', action='store_true', help='record the pending runs, in order')
-  ap.add_argument('--part', default='e1,e2', help='comma-separated parts: e1, e2 (default both)')
+  ap.add_argument('--part', default='e1,e2', help='comma-separated parts: e1, e2, e3 (default e1,e2)')
   ap.add_argument('--only', default='', help='comma-separated tasks: sudoku, maze')
   ap.add_argument('--pilot', action='store_true', help='only the three pilot runs (PLAN.md §13, step 2)')
   args = ap.parse_args()
   parts = set(filter(None, args.part.split(',')))
-  if not parts <= {'e1', 'e2'}:
-    raise SystemExit('--part: e1 and/or e2 (E3 is decided after E2, PLAN.md §5)')
+  if not parts <= {'e1', 'e2', 'e3'}:
+    raise SystemExit('--part: e1, e2 and/or e3')
+  if 'e3' in parts:
+    missing = [r for r in queue({'e3'}, set()) if r.clock == 'eff' and not Path(r.args[-1][1:]).is_file()]
+    if missing:
+      raise SystemExit(f'--part e3: no clock file {missing[0].args[-1][1:]}; run clocks.py first')
   runs = queue(parts, set(filter(None, args.only.split(','))))
   if args.pilot:
     runs = [r for r in runs if r.key in PILOT]
