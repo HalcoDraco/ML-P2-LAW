@@ -234,6 +234,8 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | Run | NFE | T | n | Accuracy | Paper | Duration |
 |---|---|---|---|---|---|---|
 | `steps256_T1_n16_bs16_check-recorder` (= the recording `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851`, identical grids) | 256 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 1 min 1 s (recording: 71 s) |
+| `raw_data/maze-hard/steps16_T1_n16_bs16_seed1_20261129-105036` (recording only) | 16 | 1 | 16 | 87.5% (14/16; exact 14/16) | – (90.9 at 4 NFE, 92.2 at 800) | 10 s |
+| `raw_data/maze-hard/steps64_T1_n16_bs16_seed1_20261129-105048` (recording only) | 64 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 20 s |
 
 ## 9. Constraints and resources
 
