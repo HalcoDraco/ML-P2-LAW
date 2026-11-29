@@ -46,8 +46,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-STUDY = ROOT / 'experiments_pablo' / 'settle_detection'
+ROOT = next(p for p in HERE.parents if (p / 'models.toml').is_file())  # the repo root
+STUDY = HERE.parent / 'settle_detection'
 sys.path.insert(0, str(STUDY))
 sys.pycache_prefix = str(ROOT / '.cache' / 'pycache')
 

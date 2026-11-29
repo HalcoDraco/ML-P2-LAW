@@ -1,5 +1,7 @@
 # Detecting wrong answers
 
+*An earlier study, kept as it was. Since 2026-11-29 it has been in `experiments_pablo/learned_detection/old/` (it was `experiments_pablo/wrong_detection/`), under the learned-detection study, whose plan is [../../PLAN.md](../../PLAN.md). That study replaces the single threshold with classifiers on several signals. Only the paths changed in the move.*
+
 Can a threshold on one per-pass signal tell which problems LAW gets wrong? This is Pablo's question of 2026-11-20. It is answered on the recordings of the settle-detection study ([../settle_detection/](../settle_detection/); the held-out stopping study until 2026-11-24, when it was renamed), with no new runs. Every detector is fitted on that study's half A and tested on its half B, at every pass. The thresholds are a constant one, a free one per pass and a 2-parameter schedule. The report, with its conclusions, is [wrong_detection.ipynb](wrong_detection.ipynb).
 
 The short answer is yes on Sudoku from about pass 10, partly on GSM8K and only with a threshold per pass, and no on Maze.
@@ -14,7 +16,7 @@ It reads the settle-detection study's `data/` through that study's `settle.py`: 
 
 ```bash
 .venv/bin/jupyter nbconvert --to notebook --execute --inplace \
-  experiments_pablo/wrong_detection/wrong_detection.ipynb     # rerun the report (about 2 min)
-.venv/bin/python experiments_pablo/wrong_detection/dev/make_notebook.py \
-  experiments_pablo/wrong_detection/dev/conclusions.md        # rebuild its cells first, if the text changed
+  experiments_pablo/learned_detection/old/wrong_detection/wrong_detection.ipynb     # rerun the report (about 2 min)
+.venv/bin/python experiments_pablo/learned_detection/old/wrong_detection/dev/make_notebook.py \
+  experiments_pablo/learned_detection/old/wrong_detection/dev/conclusions.md        # rebuild its cells first, if the text changed
 ```

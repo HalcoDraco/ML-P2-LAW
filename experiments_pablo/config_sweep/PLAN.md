@@ -251,7 +251,7 @@ This gives one curve per run, aggregated like the others. It turns Pablo's "a $t
 - **$Z(0) = E(x)$ at $t' = 1$.** Training says tokens at $t = 1$ are noise, so a model that learned this discards even the correct answer there. The long refinement says a soft state at $t = 1$ is kept.
 
 **Runs.** 12 recordings with `--probe-time`: 3 tasks × 4 temperatures, seed 1, $N = 128$, no replicas.
-- **Sudoku and Maze** add 8 problems that the model failed once, because few of the first 8 are still wrong late in the run. They are the smallest indices $\ge 8$ that are wrong under argmax in `experiments_pablo/settle_detection/data/` ($T = 1$, $N = 512$): Sudoku 24, 39, 59, 95, 123, 174, 187, 197; Maze 9, 35, 41, 48, 49, 51, 53, 55.
+- **Sudoku and Maze** add 8 problems that the model failed once, because few of the first 8 are still wrong late in the run. They are the smallest indices $\ge 8$ that are wrong under argmax in `experiments_pablo/learned_detection/old/settle_detection/data/` ($T = 1$, $N = 512$): Sudoku 24, 39, 59, 95, 123, 174, 187, 197; Maze 9, 35, 41, 48, 49, 51, 53, 55.
 - **GSM8K** keeps its 8 problems, 5 of which are wrong at $T = 0.1$.
 
 **Stored** in `probe_time.npz`, per input, $t'$, problem and slot: the output's top-1 token, its entropy and the two change measures; for Sudoku and Maze, also the full $\hat p'$.
@@ -328,7 +328,7 @@ GSM8K runs add `--answers raw_data/gsm8k-scratch/steps128_T0.1_n16_bs4_seed1_202
 - log to `data/queue.log` and print each run's estimate (§8);
 - stop after the current run when `STOP` exists in this folder.
 
-**Where the recordings go.** E1's go to `data/recordings/<model>/<tag>/` and E2's to `data/time_response/<model>/<tag>/`. Both are git-ignored and outside `raw_data/`, as for `settle_detection/`. To see one in the dashboard, copy its folder to `raw_data/<model>/` and rebuild (`scripts/build_dashboard.py`); each replica then shows as a problem. To share them: `scripts/recordings.py --raw-dir experiments_pablo/config_sweep/data/recordings export --all`.
+**Where the recordings go.** E1's go to `data/recordings/<model>/<tag>/` and E2's to `data/time_response/<model>/<tag>/`. Both are git-ignored and outside `raw_data/`, as for `learned_detection/old/settle_detection/`. To see one in the dashboard, copy its folder to `raw_data/<model>/` and rebuild (`scripts/build_dashboard.py`); each replica then shows as a problem. To share them: `scripts/recordings.py --raw-dir experiments_pablo/config_sweep/data/recordings export --all`.
 
 ## 8. Wall-clock estimate
 

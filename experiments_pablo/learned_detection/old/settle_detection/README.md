@@ -1,5 +1,7 @@
 # Settle detection
 
+*An earlier study, kept as it was. Since 2026-11-29 it has been in `experiments_pablo/learned_detection/old/` (it was `experiments_pablo/settle_detection/`), under the learned-detection study, whose plan is [../../PLAN.md](../../PLAN.md). That study replaces the single threshold with classifiers on several signals, and uses this study's recordings and split. Only the paths changed in the move.*
+
 When has a problem settled, so that LAW's refinement can stop? Problem $i$ settles at pass $s^\star_i$, the first pass from which the correctness of its decode no longer changes up to pass $N$. A stopping rule should stop each problem only once it has settled, and soon after. This study chooses a constant threshold on one per-problem signal on one half of a task's evaluation set (A), as the one with the fewest mean NFE that stops every problem of A settled (or 95% of them), and tests it on the other half (B). It covers GSM8K ($N = 256$), hard Sudoku and Maze-Hard ($N = 512$). Pablo's question of 2026-11-24.
 
 The report, with its conclusions, is [settle_detection.ipynb](settle_detection.ipynb). The thresholds transfer to within a few problems: chosen for 100% on A, they stop 98.0% (GSM8K), 99.9% (Sudoku) and 99.8% (Maze) of B settled. One threshold must wait for the few late settlers, though, so it spends 4–11 times the NFE of stopping each problem exactly when it settles.
@@ -17,11 +19,11 @@ Until 2026-11-24 this folder was `heldout_stopping/`, with the same split and re
 
 ```bash
 .venv/bin/jupyter nbconvert --to notebook --execute --inplace \
-  experiments_pablo/settle_detection/settle_detection.ipynb                     # rerun the report (about 3 min)
-.venv/bin/python experiments_pablo/settle_detection/data/dev/make_notebook.py \
-  experiments_pablo/settle_detection/data/dev/conclusions.md                    # rebuild its cells first, if the text changed
-.venv/bin/python experiments_pablo/settle_detection/data/dev/test_sweep.py      # check the sweep (about 1.5 min)
-.venv/bin/python experiments_pablo/settle_detection/run_recordings.py           # the recordings' queue and status
+  experiments_pablo/learned_detection/old/settle_detection/settle_detection.ipynb                     # rerun the report (about 3 min)
+.venv/bin/python experiments_pablo/learned_detection/old/settle_detection/data/dev/make_notebook.py \
+  experiments_pablo/learned_detection/old/settle_detection/data/dev/conclusions.md                    # rebuild its cells first, if the text changed
+.venv/bin/python experiments_pablo/learned_detection/old/settle_detection/data/dev/test_sweep.py      # check the sweep (about 1.5 min)
+.venv/bin/python experiments_pablo/learned_detection/old/settle_detection/run_recordings.py           # the recordings' queue and status
 ```
 
 The first run of the notebook computes the signals of every recording (about 1 min per recording) and caches them in `data/cache/`. The recordings' own `meta.json` files name the old folder in their commands and output paths.

@@ -17,10 +17,10 @@ k*chunk .. (k+1)*chunk - 1. It is written once to splits.json, which is in git, 
 against a regeneration on every call.
 
 Usage (from the repo root):
-  .venv/bin/python experiments_pablo/settle_detection/run_recordings.py          # the queue and its status
-  .venv/bin/python experiments_pablo/settle_detection/run_recordings.py --run    # record what is missing
+  .venv/bin/python experiments_pablo/learned_detection/old/settle_detection/run_recordings.py          # the queue and its status
+  .venv/bin/python experiments_pablo/learned_detection/old/settle_detection/run_recordings.py --run    # record what is missing
   ... --run --rounds 2 --only sudoku,maze
-To stop after the current chunk: touch experiments_pablo/settle_detection/data/STOP
+To stop after the current chunk: touch experiments_pablo/learned_detection/old/settle_detection/data/STOP
 """
 import argparse
 import datetime
@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = next(p for p in HERE.parents if (p / 'models.toml').is_file())  # the repo root
 DATA = HERE / 'data'
 SPLITS = HERE / 'splits.json'
 RECORDER = ROOT / 'scripts' / 'record_trajectories.py'

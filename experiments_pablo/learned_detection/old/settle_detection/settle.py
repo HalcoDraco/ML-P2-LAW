@@ -52,7 +52,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = next(p for p in HERE.parents if (p / 'models.toml').is_file())  # the repo root
 DATA = HERE / 'data'
 CACHE = DATA / 'cache'
 sys.path.insert(0, str(ROOT / 'scripts'))
