@@ -233,3 +233,28 @@ How to use it:
 **2026-11-29 22:45** · Config sweep queue started (Pablo's go-ahead after the pilot cards): `.venv/bin/python experiments_pablo/config_sweep/run_recordings.py --run`, the 69 runs left of E1 (64, Sudoku then Maze) and E2 (8), with the plan's defaults (§12), about 50 min of GPU; log `experiments_pablo/config_sweep/data/queue.log`. E3 follows once E2's response to $t$ has been read.
 
 **2026-11-29 23:25** · Config sweep: E1 and E2 recorded. The queue ran 22:05–22:57 (69 runs in 52 min, no failure; with the pilot, 72: 64 E1, 8 E2). Checks (`checks.py`): all 72 pass, after two fixes of the checks themselves: arrays are read into memory once, and the pass-1 typicality is tested as $D_\times - D_{\mathrm{tr}} = 0$, because the per-problem ratio is undefined where training's two draws agree exactly (Maze at $T = 0.1$). The draws stay within binomial error of $b(t)$ (max $\lvert z\rvert$ 2.68), $\sigma$ equals `_pass_schedule`'s, the state is within $2.4 \cdot 10^{-3}$ of `_build_carry`'s, the distances recompute to $2 \cdot 10^{-6}$, and all 64 own-time checks of E2 are bit-identical. E2, read before E3 (the plan's decision point): on both tasks the sampler's states, soft ($C$) or hardened ($H$), barely respond to $t'$ (Sudoku: keep and repair move by a few points; Maze: about 0.1 point of share), their best $t'$ is erratic, and late states are repaired at no $t'$ (Sudoku 0.03–0.12, Maze about 0). Tokens $Z(s)$ respond strongly on Sudoku (keep 0.85–0.94 at $t' = 1$, 1.0 below) and weakly on Maze (at most 1 point), where the answer is mostly copied from the prompt. So E2 shows no time at which the sampler's states would be used better. E3 therefore runs E1's matched clock `eff` (`clocks.py`: pass $k + 1$ at $\tau'(\tau_{k-1}) - \delta$, as a running minimum since training's curve is flat near $t = 1$ on Maze) and the two ends, `const1` and `lab1-const0.001`; all three share pass 1 with the lab clock. 24 runs, about 11 min. Correction: the two entries above stamped 22:30 and 22:45 were written at about 22:00 and 22:04 (the queue started at 22:05).
+
+**2026-11-30 09:33** · Config sweep, E3 recorded (2026-11-29 23:20–23:30; 24 runs in 11 min, no failure; `run_recordings.py --run --part e3`). E2's runs (16 problems, $N = 128$, seed 1) were rerun with three other clocks: `eff`, the clock matched to the state by E1's effective time (`clocks.py`); `const1`; and `lab1-const0.001`. Problems solved at pass 128 under argmax (lab, `eff`, `const1`, `lab1-const0.001`; of 16):
+
+| $T$ | Sudoku | Maze |
+|---|---|---|
+| 0.1 | 8, 7, 8, 6 | 9, 9, 9, 9 |
+| 0.5 | 8, 8, 8, 8 | 10, 9, 10, 9 |
+| 1 | 8, 8, 8, 8 | 10, 10, 9, 9 |
+| 2 | 10, 9, 10, 9 | 10, 10, 10, 10 |
+
+- No clock solves more problems than the lab's, and there was one late fix (wrong at pass 64, right at 128) in the 32 runs.
+- On Maze the two constant clocks settle by pass 6–17, where the lab's and the matched clock take 31–66 passes. The slowly moving lab clock holds Maze's progress back.
+- With $t = 1$ the sampled decode is noisier (Maze at $T = 2$: 5/16 sampled, against 10/16 under argmax).
+- Also done: the full aggregation (5 min, `data/aggregates.npz`) and every figure (292 PNGs, `figures/index.html`).
+- E3's choice of clocks is the 2026-11-29 23:25 entry, which I wrote at 23:20.
+
+**2026-11-30 09:34** · Config sweep finished (O15, H16, H17): report `experiments_pablo/config_sweep/config_sweep.ipynb`, executed, built by `data/dev/make_notebook.py` from `data/dev/conclusions.md`; folder `README.md`. 96 recordings: E1 64, E2 8, E3 24.
+- **Q1.** On Sudoku the sampler leaves the looped pass's training distribution from its second pass until about a quarter of the run. $\mathcal E$ for $d_{\mathrm{JS}}$ peaks at 0.16, 0.21, 0.27, 0.38 at $T$ = 0.1, 0.5, 1, 2, near $t \approx 0.95$–0.98, with bands excluding 0, and $r$ at 2.2–8.7. Its output at pass 2 is as clean as training's first pass at $\tau' \approx 0.73$–0.81 (lab: 0.992). So it runs ahead of its clock: H17 supported on Sudoku.
+- **Q1 on Maze.** The sampler stays close to training's outputs ($\mathcal E \le 0.017$, $r \le 1.8$), since one pass from noise already gets 98.4% right. It is on its clock early and behind it at the end.
+- **On both,** the direction of $h$ differs even where the predictions agree ($\mathcal E$ for $d_h$ 1.3 and 0.13). The rows that end wrong fall behind near $t = 0$ (22 of 1,024 rows).
+- **Q2 (H16).** $t$ sets how far the model trusts randomly corrupted tokens: on Sudoku it keeps 88–94% of their correct slots at $t' = 1$, and all of them, with every wrong slot repaired, from $t' = 0.8$ down. It barely matters for the sampler's own states, soft or hardened into tokens: keep and repair move by a few points over $t'$, and late errors stay at every $t'$. So the token/soft difference is in the errors (random against the model's own), not in the geometry: H16 holds for tokens, not in the form proposed for soft states.
+- **Kept analyses.** B1: two independent trajectories err on the same slots ($A \approx 0.8$ at pass 1; 0 between the noise draws). Figure 2's check: $A \approx 0$.
+- **For stopping.** After the first pass the clock is not a lever. That supports stopping once settled (O14), and suggests a constant clock to settle Maze sooner.
+- **Fixes during the analysis.** Two temperature keys written as `1` instead of `1.0`, and `plots.py` switching the notebook's backend to Agg, which hid its figures.
+- **Not committed:** at Pablo's request (2026-11-30), nothing after `131362e` is committed or pushed.

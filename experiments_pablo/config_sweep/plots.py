@@ -417,8 +417,10 @@ def e2_clock_figure(ds, path, title, region='all'):
     ax.plot([0, 1], [0, 1], color=C['axis'], lw=0.8)
     ax.plot(tau, d[f'best_t_{region}'][rows], 'o', color=C['sampler'], ms=7, mec=C['surface'], mew=1.5,
             label="best t' of C(k) (E2)")
-    curves = [agg[f'tau_eff_{region}|run|{task}_{T:g}_{s}_{N}|mean'] for s in SEEDS
-              if f'tau_eff_{region}|run|{task}_{T:g}_{s}_{N}|mean' in agg.files]
+    key = lambda s: f'tau_eff_{region}|run|{task}_{T}_{s}_{N}|mean'   # stored keys write T as a float, 1.0
+    curves = [agg[key(s)] for s in SEEDS if key(s) in agg.files]
+    if not curves:
+      raise SystemExit(f'e2_clock_figure: no effective time for {task}, T = {T}; run analyze.py aggregate')
     if curves:
       eff = np.mean(curves, 0)[np.arange(N) * (GRID // N)]          # tau'(tau_k), k = 0..N-1
       kk = np.arange(1, N)
