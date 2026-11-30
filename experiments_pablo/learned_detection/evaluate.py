@@ -17,8 +17,27 @@
   paired     differences with M0 on the same problems: bootstrap over problems (10,000) and exact
              McNemar tests
 
+Step 3b (PLAN.md §12, added 2026-11-30; --step 3b, from the saved predictions, nothing refitted, every
+threshold chosen on A's out-of-fold predictions; rules.py):
+  F1         beside every accuracy, the F1 of the rarer class with its precision and recall, and the
+             PR-AUC beside every AUROC: the detectors (also with thresholds chosen on A for F1, M0's
+             configuration included), the give-up rules, and per row the unsettled rows at the
+             stopping rules' thresholds
+  done       the done branch of Pablo's policy (PLAN.md §1.5, §5.2): stop and answer at the first
+             pass with P(done) >= lam_D, lam_D the smallest with at most 1% (and none) of A's
+             problems stopped on a wrong answer; P(done) from the product, the chain rule, the
+             4-class model and the AND; against the stop on P(S) alone and the oracle
+  policy     both branches at once (done and give-up, each with its own threshold), the first to fire
+             deciding: per problem stopped as done, given up as doomed, or run to N
+  AND        the give-up AND chosen again: Phase 1's models.giveup_and kept the pair with the most
+             passes run (its key had the sign of the passes reversed); now the fewest, as documented
+  condition  does conditioning on S help the wrong detector (PLAN.md §5.1 (c))? P(F | S = 1)
+             against P(F) on B's settled rows and on the rows the settle detector flags, per pass
+             bin, with a paired bootstrap over problems
+Writes data/fits/phase1/<task>/eval3b.pkl.
+
 Usage (from the repo root): .venv/bin/python experiments_pablo/learned_detection/evaluate.py --task sudoku
-Writes data/fits/phase1/<task>/eval.pkl.
+[--step 3b]. Writes data/fits/phase1/<task>/eval.pkl (or eval3b.pkl).
 """
 import argparse
 import sys
@@ -31,6 +50,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import features as FT  # noqa: E402
 import models as MD    # noqa: E402  (also sets up settle.py and detect.py on this study's data)
+import rules as R      # noqa: E402
 
 SD, WD = MD.SD, MD.WD
 BOOT = 10000
@@ -460,13 +480,326 @@ def argmax_B(task):
   return _settle_B(task)
 
 
+# ------------------------------------------------------------------------- weighted metrics, bootstrap
+def weighted_auc_ap(score, y, W):
+  """AUROC and average precision (sklearn's definition) of a score for y (R,) bool, for each row of
+  weights W (D, R) at once (D bootstrap draws, or one row of weights). Ties: half for the AUROC, one
+  threshold per distinct score for the AP."""
+  o = np.argsort(score, kind='stable')
+  s, yy = np.asarray(score)[o], np.asarray(y, bool)[o]
+  starts = np.flatnonzero(np.r_[True, s[1:] != s[:-1]])
+  Wo = np.asarray(W, np.float64)[:, o]
+  Pg = np.add.reduceat(Wo * yy, starts, axis=1)
+  Ng = np.add.reduceat(Wo * ~yy, starts, axis=1)
+  Pt, Nt = Pg.sum(1), Ng.sum(1)
+  below = np.cumsum(Ng, 1) - Ng
+  with np.errstate(invalid='ignore', divide='ignore'):
+    auc = (Pg * (below + 0.5 * Ng)).sum(1) / (Pt * Nt)
+    TP, FP = np.cumsum(Pg[:, ::-1], 1), np.cumsum(Ng[:, ::-1], 1)
+    ap = (Pg[:, ::-1] * (TP / np.maximum(TP + FP, 1e-300))).sum(1) / Pt
+  return auc, ap
+
+
+def bin_rows(mask, N, passes=None):
+  """[(label, rows)] for the pass bins of PLAN.md §6 plus '1–16' and 'all': rows = (problem index,
+  pass index 0-based, weight) of the rows of a (P, N) mask in the bin, restricted to `passes`
+  (1-based; default all), each problem weighing 1 in each bin, its rows there sharing the weight
+  (1 / the passes of the bin taken)."""
+  s_all = np.arange(1, N + 1)
+  keep = np.ones(N, bool) if passes is None else np.isin(s_all, passes)
+  out = []
+  for label, m in FT.pass_bin_masks(N) + [('1–16', s_all <= 16), ('all', np.ones(N, bool))]:
+    cols = m & keep
+    ii, ss = np.nonzero(mask[:, cols])
+    ss = np.flatnonzero(cols)[ss]
+    out.append((label, ii, ss, np.full(len(ii), 1.0 / cols.sum())))
+  return out
+
+
+def compare_rows(pa, pb, y, rows, thr, P, reps=BOOT, reps_rank=2000, seed=0):
+  """Two probabilities of the same label on the same rows of B (pa: the reference, pb: the
+  challenger), with thresholds chosen on A (thr: {model: {criterion: theta}}): per model log-loss,
+  Brier, AUROC, PR-AUC, accuracy, precision, recall and F1 of the positive class; the differences
+  b - a with paired bootstrap intervals over problems (reps draws; reps_rank for AUROC and PR-AUC)."""
+  ii, ss, w = rows
+  y = np.asarray(y, bool)
+  out = dict(n_problems=int(len(np.unique(ii))), n_pos_problems=int(len(np.unique(ii[y]))) if len(ii) else 0,
+             pos_share=float((w * y).sum() / w.sum()) if len(ii) else float('nan'), rows=int(len(ii)))
+  if not len(ii):
+    return out
+  per = {}
+  for name, p in (('a', pa), ('b', pb)):
+    p = np.clip(np.asarray(p, np.float64), MD.EPS, 1 - MD.EPS)
+    ll = -(y * np.log(p) + (~y) * np.log(1 - p))
+    d = dict(ll=np.bincount(ii, w * ll, P), brier=np.bincount(ii, w * (p - y) ** 2, P))
+    for crit, th in thr[name].items():
+      f = p > th
+      d[f'tp_{crit}'] = np.bincount(ii, w * (f & y), P)
+      d[f'fp_{crit}'] = np.bincount(ii, w * (f & ~y), P)
+      d[f'fn_{crit}'] = np.bincount(ii, w * (~f & y), P)
+      d[f'ok_{crit}'] = np.bincount(ii, w * (f == y), P)
+    per[name] = (p, d)
+  W_i = np.bincount(ii, w, P)
+  rng = np.random.default_rng(seed)
+  counts = rng.multinomial(P, np.full(P, 1.0 / P), size=reps).astype(np.float64)
+
+  def stats(d, c):
+    Wt = c @ W_i
+    r = dict(logloss=(c @ d['ll']) / Wt, brier=(c @ d['brier']) / Wt)
+    for crit in thr['a']:
+      tp, fp, fn = c @ d[f'tp_{crit}'], c @ d[f'fp_{crit}'], c @ d[f'fn_{crit}']
+      with np.errstate(invalid='ignore', divide='ignore'):
+        r[f'acc_{crit}'] = (c @ d[f'ok_{crit}']) / Wt
+        r[f'precision_{crit}'] = tp / (tp + fp)
+        r[f'recall_{crit}'] = tp / (tp + fn)
+        r[f'f1_{crit}'] = np.where(2 * tp + fp + fn > 0, 2 * tp / np.maximum(2 * tp + fp + fn, 1e-300), 0.0)
+    return r
+
+  one = np.ones((1, P))
+  for name in ('a', 'b'):
+    out[name] = {k: float(v[0]) for k, v in stats(per[name][1], one).items()}
+    auc, ap = weighted_auc_ap(per[name][0], y, w[None, :])
+    out[name].update(auroc=float(auc[0]), pr_auc=float(ap[0]))
+  sa, sb = stats(per['a'][1], counts), stats(per['b'][1], counts)
+  diff = {}
+  for k in sa:
+    dd = sb[k] - sa[k]
+    dd = dd[np.isfinite(dd)]
+    diff[k] = dict(diff=out['b'][k] - out['a'][k], ci=tuple(np.percentile(dd, [2.5, 97.5])) if len(dd) else (np.nan, np.nan),
+                   p_le0=float((dd <= 0).mean()) if len(dd) else np.nan)
+  # AUROC and PR-AUC: the same draws (the first reps_rank), weights per row = w * count of its problem
+  da, db = {'auroc': [], 'pr_auc': []}, {'auroc': [], 'pr_auc': []}
+  step = max(1, int(2e7 // max(len(ii), 1)))
+  for a0 in range(0, reps_rank, step):
+    Wd = counts[a0:min(reps_rank, a0 + step)][:, ii] * w[None, :]
+    for store, name in ((da, 'a'), (db, 'b')):
+      auc, ap = weighted_auc_ap(per[name][0], y, Wd)
+      store['auroc'].append(auc)
+      store['pr_auc'].append(ap)
+  for k in ('auroc', 'pr_auc'):
+    dd = np.concatenate(db[k]) - np.concatenate(da[k])
+    dd = dd[np.isfinite(dd)]
+    diff[k] = dict(diff=out['b'][k] - out['a'][k], ci=tuple(np.percentile(dd, [2.5, 97.5])) if len(dd) else (np.nan, np.nan),
+                   p_le0=float((dd <= 0).mean()) if len(dd) else np.nan)
+  out['diff'] = diff
+  return out
+
+
+def row_threshold(p, y, mask, criterion):
+  """A constant threshold "flag when p > theta" chosen on the rows of a (P, N) mask (every row
+  weighing the same), for the criterion (rules.best_splits)."""
+  ii, ss = np.nonzero(mask)
+  r = R.best_splits(np.asarray(p, np.float64)[ii, ss], np.asarray(y, bool)[ii], criterion)
+  return float(r['theta'][0])
+
+
+def unsettled_rows(score_S, theta, S, N):
+  """The rows of B classified by a stopping rule's threshold (not stopping there: -score > theta):
+  per pass bin, each problem weighing 1, the accuracy and the precision, recall and F1 of the rarer
+  class, unsettled (S = 0)."""
+  pred_uns = -np.asarray(score_S, np.float64) > theta
+  uns = ~np.asarray(S, bool)
+  out = {}
+  for label, m in FT.pass_bin_masks(N) + [('1–16', np.arange(1, N + 1) <= 16), ('all', np.ones(N, bool))]:
+    w = 1.0 / m.sum()
+    pu, u = pred_uns[:, m], uns[:, m]
+    tp, fp, fn = w * (pu & u).sum(), w * (pu & ~u).sum(), w * (~pu & u).sum()
+    tot = w * pu.size
+    out[label] = dict(acc=float(1 - (fp + fn) / tot), precision=float(tp / (tp + fp)) if tp + fp > 0 else float('nan'),
+                      recall=float(tp / (tp + fn)) if tp + fn > 0 else float('nan'),
+                      f1=float(2 * tp / (2 * tp + fp + fn)) if (2 * tp + fp + fn) > 0 else 0.0,
+                      uns_share=float(w * u.sum() / tot))
+  return out
+
+
+def per_pass_pr_auc(score, y):
+  """PR-AUC (average precision) of a score for y (P,) bool, at every pass of (P, N) scores."""
+  from sklearn.metrics import average_precision_score
+  y = np.asarray(y, bool)
+  if y.all() or not y.any():
+    return np.full(score.shape[1], np.nan)
+  score = np.nan_to_num(np.asarray(score, np.float64), nan=-1e300, posinf=1e300, neginf=-1e300)  # ranks kept
+  return np.array([average_precision_score(y, score[:, k]) for k in range(score.shape[1])])
+
+
+def m0_f1(task, A, B):
+  """M0 for F1: detect.py's configurations (argmax decoder, argmax labels), each with a constant and
+  a per-pass threshold chosen on A for F1; the configuration with the best A score per detector kind
+  (ties: the first), applied to B."""
+  Ao, Bo = MD.settle_halves(task, verbose=False)
+  Aa, Ba = MD.argmax_view(Ao, A['F']), MD.argmax_view(Bo, B['F'])
+  best = {}
+  for c, cfg in enumerate(Aa['configs']):
+    q = WD.q_of(Aa, c)
+    for kind in ('constant', 'per_pass'):
+      f = R.fit_detector(q, A['F'], 'f1', kind)
+      if kind not in best or f['score_A'] > best[kind][1]['score_A']:
+        best[kind] = (c, f)
+  out = {}
+  for kind, (c, f) in best.items():
+    th = WD.thresholds(f, B['N'])
+    qB = WD.q_of(Ba, c)
+    out[kind] = dict(config=Aa['configs'][c], fit=f, B=R.detector_rates(WD.flags(qB, th), B['F']),
+                     auroc_B=WD.auroc(qB, B['F']), pr_auc_B=per_pass_pr_auc(qB, B['F']))
+  return out
+
+
+def combo_scores(task, kind, which):
+  """(P(done), P(doomed)) on A (OOF) and B of a combination of a model kind: 'product' P(S)(1 - P(F))
+  and P(S) P(F); 'chain' the same with P(F | S); '4-class' the state model's P(done), P(doomed)."""
+  out = {}
+  if which == '4-class':
+    f = try_fit(task, f'{kind}_state')
+    for h, key in (('A', 'oof'), ('B', 'B')):
+      p = np.exp(f[key].astype(np.float64))
+      out[h] = (p[..., 0], p[..., 1])
+    return out
+  fS = try_fit(task, f'{kind}_S')
+  fF = try_fit(task, f'{kind}_F' if which == 'product' else f'{kind}_F_given_S')
+  for h, key in (('A', 'oof_p'), ('B', 'B_p')):
+    pS, pF = fS[key].astype(np.float64), fF[key].astype(np.float64)
+    out[h] = (pS * (1 - pF), pS * pF)
+  return out
+
+
+def step3b(task, verbose=True):
+  """Step 3b of PLAN.md §12 for one task, from the saved fits; writes eval3b.pkl."""
+  t0 = time.time()
+  log = (lambda msg: print(f'[{task} 3b {time.strftime("%H:%M:%S")}] {msg}', flush=True)) if verbose else (lambda msg: None)
+  A, B = FT.half(task, 'A'), FT.half(task, 'B')
+  N = A['N']
+  corrA, corrB = A['correct_argmax'].astype(bool), B['correct_argmax'].astype(bool)
+  out = dict(task=task, N=N, P_A=A['P'], P_B=B['P'], F_B=B['F'], budgets=(0.01, 0.0))
+
+  # detectors of F: F1 beside accuracy, thresholds for accuracy (saved) and for F1 (chosen on A now)
+  det = {}
+  for kind in F_MODELS:
+    f = try_fit(task, f'{kind}_F')
+    if f is None:
+      continue
+    zB = f['B'].astype(np.float64)
+    au, pr = WD.auroc(zB, B['F']), per_pass_pr_auc(zB, B['F'])
+    for kd in ('constant', 'per_pass'):
+      fits = {'accuracy': f['detector']['accuracy'][kd], 'f1': R.fit_detector(f['oof'], A['F'], 'f1', kd)}
+      for crit, fit in fits.items():
+        det[(kind, kd, crit)] = dict(fit=fit, B=R.detector_rates(WD.flags(zB, WD.thresholds(fit, N)), B['F']),
+                                     auroc_B=au, pr_auc_B=pr)
+  m0 = MD.load_fit(task, 'M0')
+  pk = m0['detect']['accuracy']['picks']
+  Bs = _settle_B(task)
+  for kd in ('constant', 'per_pass'):
+    qB = SD.q_config(Bs, pk[kd]['index'])
+    det[('M0', kd, 'accuracy')] = dict(config=pk[kd]['config'], B=R.detector_rates(WD.flags(qB, WD.thresholds(pk[kd]['fit'], N)), B['F']),
+                                      auroc_B=WD.auroc(qB, B['F']), pr_auc_B=per_pass_pr_auc(qB, B['F']))
+  for kd, r in m0_f1(task, A, B).items():
+    det[('M0', kd, 'f1')] = r
+  det[('never', '', '')] = dict(B=R.detector_rates(np.zeros((B['P'], N), bool), B['F']))
+  if task != 'gsm8k':
+    det[('grid', '', '')] = dict(B=R.detector_rates(B['violations_argmax'] > 0, B['F']))
+  else:
+    det[('answer key', '', '')] = dict(B=R.detector_rates(~corrB, B['F']))
+  out['detector'] = det
+  log('detectors done')
+
+  # the rarer class of settling, per row: PR-AUC of "unsettled", and the stopping rules' thresholds
+  # as classifiers of unsettled rows
+  rows = {}
+  for kind in ('M1', 'M2', 'M5'):
+    f = try_fit(task, f'{kind}_S')
+    if f is None:
+      continue
+    p = f['B_p'].astype(np.float64)
+    pr = {}
+    for label, ii, ss, w in bin_rows(np.ones((B['P'], N), bool), N):
+      y = ~B['S'][ii, ss]
+      if 0 < y.sum() < len(y):
+        _, ap = weighted_auc_ap(1 - p[ii, ss], y, w[None, :])
+        pr[label] = float(ap[0])
+    rows[kind] = dict(pr_auc_unsettled=pr, at_rule={t: unsettled_rows(f['B'], f['stop'][t]['theta'], B['S'], N) for t in (1.0, 0.95)})
+  out['rows_S'] = rows
+  log('settling rows done')
+
+  # give-up (with the AND chosen again), done, and both together, for M2 and M5
+  gu, dn, pol, cond = {}, {}, {}, {}
+  combos = try_fit(task, 'combos') or {}
+  NB = np.full(B['P'], N)
+  for kind in ('M2', 'M5'):
+    fS, fF = try_fit(task, f'{kind}_S'), try_fit(task, f'{kind}_F')
+    if fS is None or fF is None:
+      continue
+    pSA, pFA = fS['oof_p'].astype(np.float64), fF['oof_p'].astype(np.float64)
+    pSB, pFB = fS['B_p'].astype(np.float64), fF['B_p'].astype(np.float64)
+    rules_A = {}
+    for which in ('product', 'chain', '4-class'):
+      sc = combo_scores(task, kind, which)
+      g = R.giveup_rule(sc['A'][1], ~A['F'])
+      d = R.done_rule(sc['A'][0], corrA)
+      rules_A[which] = (sc, g, d)
+      for b in out['budgets']:
+        gu[(kind, which, b)] = dict(A=g[b], B=R.eval_giveup(sc['B'][1], g[b]['lam'], ~B['F'], NB))
+        dn[(kind, which, b)] = dict(A=d[b], B=R.eval_done(sc['B'][0], d[b]['lam'], corrB, B['sstar']))
+    # the AND, chosen again for give-up (fewest passes run) and for done; Phase 1's choice kept
+    gA = R.and_rule(pSA, pFA, 'giveup', ~A['F'])
+    dA = R.and_rule(pSA, pFA, 'done', corrA)
+    for b in out['budgets']:
+      gu[(kind, 'AND', b)] = dict(A=gA[b], B=R.eval_giveup(R.and_scores(pSB, pFB, 'giveup', gA[b]['lam_S']), gA[b]['lam'], ~B['F'], NB))
+      dn[(kind, 'AND', b)] = dict(A=dA[b], B=R.eval_done(R.and_scores(pSB, pFB, 'done', dA[b]['lam_S']), dA[b]['lam'], corrB, B['sstar']))
+      old = combos.get(kind, {}).get('AND', {}).get(b)
+      if old is not None:
+        gu[(kind, 'AND (Phase 1 choice)', b)] = dict(A=old, B=R.eval_giveup(R.and_scores(pSB, pFB, 'giveup', old['lam_S']), old['lam_F'], ~B['F'], NB))
+    # the stop on P(S) alone, scored as a done rule
+    for t in (1.0, 0.95):
+      dn[(kind, f'P(S) alone, {100 * t:.0f}% rule', None)] = dict(B=R.eval_done(fS['B'].astype(np.float64), -fS['stop'][t]['theta'], corrB, B['sstar']))
+    # both branches together: the done and give-up rules of one combination, each with its own lam
+    prodB = combo_scores(task, kind, 'product')['B']
+    prodA = combo_scores(task, kind, 'product')['A']
+    for which in ('product', 'chain', '4-class', 'AND'):
+      for b in out['budgets']:
+        if which == 'AND':
+          mdA, myA = R.and_scores(pSA, pFA, 'done', dA[b]['lam_S']), R.and_scores(pSA, pFA, 'giveup', gA[b]['lam_S'])
+          mdB, myB = R.and_scores(pSB, pFB, 'done', dA[b]['lam_S']), R.and_scores(pSB, pFB, 'giveup', gA[b]['lam_S'])
+          lD, lY = dA[b]['lam'], gA[b]['lam']
+          tieA, tieB = prodA, prodB
+        else:
+          sc, g, d = rules_A[which]
+          mdA, myA, mdB, myB = sc['A'][0], sc['A'][1], sc['B'][0], sc['B'][1]
+          lD, lY = d[b]['lam'], g[b]['lam']
+          tieA, tieB = sc['A'], sc['B']
+        pol[(kind, which, b)] = dict(lam_D=lD, lam_Y=lY,
+                                     A=R.eval_policy(mdA, lD, myA, lY, corrA, tieA[0], tieA[1]),
+                                     B=R.eval_policy(mdB, lD, myB, lY, corrB, tieB[0], tieB[1]))
+    # does conditioning on S help the wrong detector? P(F | S = 1) against P(F)
+    fFS = try_fit(task, f'{kind}_F_given_S')
+    pFSA, pFSB = fFS['oof_p'].astype(np.float64), fFS['B_p'].astype(np.float64)
+    sets = {'settled': (A['S'], B['S'])}
+    for t in (1.0, 0.95):
+      th = -fS['stop'][t]['theta']
+      sets[f'flagged ({100 * t:.0f}% rule)'] = (fS['oof'].astype(np.float64) >= th, fS['B'].astype(np.float64) >= th)
+    for sname, (mA, mB) in sets.items():
+      thr = {name: {crit: row_threshold(p, A['F'], mA, crit) for crit in ('accuracy', 'f1')}
+             for name, p in (('a', pFA), ('b', pFSA))}
+      res = {}
+      for label, ii, ss, w in bin_rows(mB, N, FT.pass_grid(N)):
+        res[label] = compare_rows(pFB[ii, ss], pFSB[ii, ss], B['F'][ii], (ii, ss, w), thr, B['P'])
+      cond[(kind, sname)] = dict(thresholds=thr, bins=res)
+    log(f'{kind}: give-up, done, policy and conditioning done')
+  out.update(giveup=gu, done=dn, policy=pol, condition=cond)
+  out['seconds'] = time.time() - t0
+  MD.save(out, MD.FITS / 'phase1' / task / 'eval3b.pkl')
+  log(f'step 3b saved ({out["seconds"]:.0f} s)')
+  return out
+
+
 def main():
   ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
   ap.add_argument('--task', required=True, choices=FT.TASKS)
   ap.add_argument('--A-only', action='store_true', help="print what A says (B's labels untouched)")
+  ap.add_argument('--step', default='', help="'3b': PLAN.md §12 step 3b from the saved predictions (eval3b.pkl)")
   args = ap.parse_args()
   if args.A_only:
     return summary_A(args.task)
+  if args.step == '3b':
+    return step3b(args.task)
   evaluate(args.task)
 
 

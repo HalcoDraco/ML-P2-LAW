@@ -1,6 +1,6 @@
 # Learned detection: has a LAW run settled, and is it wrong for good?
 
-Pablo's request of 2026-11-29. **Status: Phase 1 done (2026-11-30; report `learned_detection.ipynb`, files in [README.md](README.md)); Phase 2 recorded. On 2026-11-30 Pablo decided to continue with Phase 2, then Phase 3, and restated his objectives; §1.5 lists them and the parts of this plan they changed (each job still needs his confirmation).** This file is the plan followed. Every count below quoted from the RTX 2060 halves (§1.2, §1.4) was recounted on the A100 halves in the report's §2 and §10 (they are close; H19 holds).
+Pablo's request of 2026-11-29. **Status: Phases 1, 2 and 3 done (2026-11-30; report `learned_detection.ipynb`, Parts I–III; summary `SUMMARY.md`; files in [README.md](README.md)), with step 3b (§12).** On 2026-11-30 Pablo decided to continue with Phase 2, then Phase 3, and restated his objectives; §1.5 lists them and the parts of this plan they changed (each job still needs his confirmation). Phase 2 added two configurations after its planned fits, from their failure analysis, so post hoc (§5, Phase 2: `clip` and `robust`). This file is the plan followed. Every count below quoted from the RTX 2060 halves (§1.2, §1.4) was recounted on the A100 halves in the report's §2 and §10 (they are close; H19 holds).
 
 **Since 2026-11-29 the whole study runs on sciCORE's A100s** (Pablo's decision): every recording, those of Phase 1 included, is made there by `run_recordings.py`, and the analysis runs in CPU jobs there. The setup is done and tested, and the costs are measured (§2.3; AGENT_DOCUMENTATION.md §10). The RTX 2060 recordings of the halves (`old/settle_detection/data/`) are not in the cluster's clone, and they must not be mixed with A100 recordings in any case. So every count below that comes from them (§1.2, §1.4, §2.2's table) is to be redone on the A100 recordings before any model is fitted (§5.0).
 
@@ -353,6 +353,8 @@ Changed on 2026-11-30 for Pablo's objectives (§1.5):
 - **Folds grouped by problem across settings.** Chunk A0 holds the same problems at every setting, so the inner cross-validation groups the rows by problem, not by recording. Otherwise a problem's passes at one setting would validate its fit at another.
 - **Conditioning on $N$ and $T$ that can change the slopes.** In M2, $\ln N$ and $T$ as main effects only move the intercept. Yet a confidence feature's scale shifts with $T$ by construction. So M2 also gets coefficients linear in them, $\beta_j(u) + \gamma_j\,T + \delta_j \ln N$ (ridge on the $\gamma_j$ and $\delta_j$ too). This is compared with the $T$-free confidence features (§3) and with M5, which finds such interactions itself.
 
+**Added after the planned fits (2026-11-30), so post hoc.** With $T = 0.1$ left out, M2 extrapolated linearly in inputs far outside their training range: at $T = 0.1$ the tempered entropy reaches the float floor and most TV are exactly 0, up to 2,775 standard deviations from the training rows. Two configurations test the remedy: `clip` (M2 with every input clipped to its range on the training rows) and `robust` (the confidence features without $T$ of §3, no $\ln N$ or $T$, and for M2 the inputs clipped), fitted for every family, with $F \mid S$ for `robust`. Their B numbers are optimistic, since they were defined after the held-out results were seen; they are a hypothesis for the next data.
+
 **5.4 Point 3, across $N$.** Every $N$ is left out in turn, including the smallest and the largest (extrapolation).
 - **References:**
   - a model fitted at that $N$ only, on its A-problems: the ceiling;
@@ -527,14 +529,14 @@ Pablo's brief to Claude Chat, and the prompt it wrote back, are the source of mo
 1. **Features.** Write `features.py`: the labels and features of every recording of the halves, cached, with the checks of §5.0. Add a notebook entry.
 2. **Models.** Write `models.py` and `evaluate.py`. Reproduce M0 first. Then fit M0–M5 for $S$ and $F$ on A (inner cross-validation), the combinations (a)–(e) and the ablations, in the background.
 3. **Test on B, once.** Write Phase 1's part of the report, a notebook entry, and the updates to the plan (O16, H18, H19).
-   - **3b** (added 2026-11-30, §1.5): add to Phase 1's report and `SUMMARY.md` the F1, precision and recall beside every accuracy, the PR-AUC beside every AUROC, the F1-chosen detector thresholds, the done rule, the two branches together (§6), and the test of whether conditioning on $S$ helps the wrong detector (§5.1 (c)). Use the saved predictions on B and the out-of-fold predictions on A. Nothing is refitted, and every threshold comes from A, so B still chooses nothing.
+   - **3b** (added 2026-11-30, §1.5): add to Phase 1's report and `SUMMARY.md` the F1, precision and recall beside every accuracy, the PR-AUC beside every AUROC, the F1-chosen detector thresholds, the done rule, the two branches together (§6), and the test of whether conditioning on $S$ helps the wrong detector (§5.1 (c)). Use the saved predictions on B and the out-of-fold predictions on A. Nothing is refitted, and every threshold comes from A, so B still chooses nothing. **Done 2026-11-30** (`evaluate.py --step 3b`, job 35012649; it also found and fixed a bug in Phase 1's AND, which had kept the pair with the most passes run).
 4. **Show Pablo**, and decide Phase 2 with him (§10). Done 2026-11-30: continue with Phase 2 as changed in §1.5, then Phase 3.
 5. **Phase 2:**
    - `run_recordings.py` is written, and its pilot passed on 2026-11-29 (§2.3): same $z$ across $T$ in 20/20 pairs;
    - record the grid with `--phase 2`, unless it was recorded with Phase 1 (step 0): about 0.8 allocated GPU-hours, with notebook entries at the start and the end;
    - check on the grid's recordings that each chunk starts from the same $z$ at every $N$ and $T$ (`step0.npz`), and the clocks of §2.2;
-   - analyse points 3–5, write their part of the report, and update H20.
-6. **Phase 3,** after Phase 2, on Sudoku and Maze (§5, Phase 3).
+   - analyse points 3–5, write their part of the report, and update H20. **Done 2026-11-30:** `phase2.py` and `evaluate2.py`, jobs 35012976 (1,210 planned fits), 35016298 and 35016468 (472 post-hoc fits and the evaluation); Part II of the report.
+6. **Phase 3,** after Phase 2, on Sudoku and Maze (§5, Phase 3). **Done 2026-11-30:** `phase3.py`, jobs 35018433 (per-slot tables), 35018899 (58 fits and the evaluation); Part III of the report. The fit units: a logistic regression and boosted trees, for wrong slots and not corrected at the base setting, wrong slots with each grid setting left out, and token settling on all three tasks.
 7. **Bookkeeping:** a `README.md` for this folder; the study lists in `experiments_pablo/AGENTS.md`, `experiments_pablo/README.md` and the root `AGENTS.md`; the research plan.
 
 ## 13. Estimate
@@ -570,9 +572,12 @@ The setup and smoke jobs of 2026-11-29 used 0.92 GPU-hours and 42 CPU-hours (0.2
 | Path | What | In git |
 |---|---|---|
 | `PLAN.md` | This plan | yes |
-| `features.py` | Labels and features per (problem, pass), cached (to write) | yes |
-| `models.py` | M0–M5, the grouped cross-validation, calibration, the combinations (a)–(e) (to write) | yes |
-| `evaluate.py` | The stopping and give-up rules, detector accuracy, metrics per pass bin, bootstrap and paired tests (to write) | yes |
+| `features.py` | Labels and features per (problem, pass), cached | yes |
+| `models.py` | M0–M5, the grouped cross-validation, calibration, the combinations (a)–(e) (Phase 1) | yes |
+| `evaluate.py` | The stopping and give-up rules, detector accuracy, metrics per pass bin, bootstrap and paired tests (Phase 1); `--step 3b` (§12) | yes |
+| `rules.py` | The rules on sets of runs of different $N$ (stop, give-up, done, AND, both branches, detector thresholds), for step 3b and Phase 2 | yes |
+| `phase2.py`, `evaluate2.py` | Phase 2: the leave-one-setting-out fits and their test (§5.3–5.6) | yes |
+| `phase3.py` | Phase 3: per-slot labels (the nearest correct grid on Maze), features, fits and evaluation (§5, Phase 3) | yes |
 | `run_recordings.py` | The queue of every recording of the study, Phase 1's (the halves, again on the A100), the grid and seed2's; written and tested 2026-11-29 (§2.2, §2.3) | yes |
 | `learned_detection.ipynb` | The report (to write) | yes |
 | `dev/` | The report's builder and its text, and the checks of §5.0 | no |
