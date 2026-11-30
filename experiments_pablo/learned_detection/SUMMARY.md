@@ -73,10 +73,11 @@ What to keep in mind:
   - To know that, combine it with the ends-wrong model: $P(\text{settled}) \times (1 - P(\text{ends wrong}))$. This combination was not scored on its own.
   - A run that is correct now but overwritten later counts as not settled, so the rule keeps going there. This is rare: at most 0.4% of the passes with a correct answer.
 - **At these settings, (b) is the same as "will end wrong".**
-  - LAW practically never fixes a wrong answer here. Of the runs that end wrong, 235/239 (GSM8K), 79/79 (Sudoku) and 134/135 (Maze) were wrong at every pass.
-  - So your two variants, two models combined or one model, target the same label.
-  - The hard part is the first passes, where the runs that will end correct are often still wrong.
-  - Whether wrong answers get fixed late at other $N$ and $T$ is unknown.
+  - LAW almost never destroys a correct answer here. Of the runs that end wrong, 235/239 (GSM8K), 79/79 (Sudoku) and 134/135 (Maze) were wrong at every pass, so they were never correct.
+  - Wrong answers, by contrast, are fixed often, but early. Nearly every run that ends correct on GSM8K and Sudoku, and over 40% on Maze, is wrong at pass 1 and becomes correct within the first few passes.
+  - So a run that ends wrong is wrong for good from pass 1, and your two variants, two models combined or one model, target the same label.
+  - The converse does not hold: knowing that a run ends correct does not tell you whether it is correct now. Early in the run it is often still wrong. This is the hard part.
+  - Whether correct answers get destroyed at other $N$ and $T$ is unknown.
 - **Only one setting per task was tested.** The test problems are held out, but they come from the same dataset and checkpoint. Other $N$, $T$ and checkpoints are untested.
 - **The answer key is needed only to build the training labels.** At use time, every input is computed without it.
 
@@ -146,7 +147,7 @@ What to keep in mind:
   - Sudoku and Maze: $N$ = 32–512 at $T = 1$, and $T$ = 0.1, 0.5 and 2 at $N$ = 32 and 128;
   - GSM8K: $N$ = 64–256 at $T = 0.1$, and $T$ = 0.3 and 1 at $N = 64$.
 
-  It would also recount whether wrong answers ever get fixed at those settings. Its analysis is a 2–4 h CPU job on sciCORE: about 0.1–0.3 CHF at the internal rate, or 0.4–1.2 at the external one.
+  It would also recount whether correct answers ever get destroyed at those settings, which would make "wrong for good" differ from "ends wrong". Its analysis is a 2–4 h CPU job on sciCORE: about 0.1–0.3 CHF at the internal rate, or 0.4–1.2 at the external one.
 - **Do you need the next phases?**
   - **Phase 2:** only if you want one detector for several $N$ and $T$, or one that holds at a setting it was not fitted on. If you fit one detector per setting, Phase 1's recipe is enough.
   - **Phase 3** (wrong tokens) is not needed for (a) or (b).
