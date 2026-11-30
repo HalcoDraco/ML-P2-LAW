@@ -1,6 +1,6 @@
 # Learned detection: has a LAW run settled, and is it wrong for good?
 
-Pablo's request of 2026-11-29. **Status: Phase 1 done (2026-11-30; report `learned_detection.ipynb`, files in [README.md](README.md)); Phase 2 recorded, its analysis waits for Pablo's decision.** This file is the plan followed. Every count below quoted from the RTX 2060 halves (§1.2, §1.4) was recounted on the A100 halves in the report's §2 and §10 (they are close; H19 holds).
+Pablo's request of 2026-11-29. **Status: Phase 1 done (2026-11-30; report `learned_detection.ipynb`, files in [README.md](README.md)); Phase 2 recorded. On 2026-11-30 Pablo decided to continue with Phase 2, then Phase 3, and restated his objectives; §1.5 lists them and the parts of this plan they changed (each job still needs his confirmation).** This file is the plan followed. Every count below quoted from the RTX 2060 halves (§1.2, §1.4) was recounted on the A100 halves in the report's §2 and §10 (they are close; H19 holds).
 
 **Since 2026-11-29 the whole study runs on sciCORE's A100s** (Pablo's decision): every recording, those of Phase 1 included, is made there by `run_recordings.py`, and the analysis runs in CPU jobs there. The setup is done and tested, and the costs are measured (§2.3; AGENT_DOCUMENTATION.md §10). The RTX 2060 recordings of the halves (`old/settle_detection/data/`) are not in the cluster's clone, and they must not be mixed with A100 recordings in any case. So every count below that comes from them (§1.2, §1.4, §2.2's table) is to be redone on the A100 recordings before any model is fitted (§5.0).
 
@@ -14,7 +14,7 @@ The report will be `learned_detection.ipynb`, findings first, like the earlier r
 
 ## Index
 
-1. [Question](#1-question): [Pablo's request](#11-pablos-request), [where the threshold studies stopped](#12-where-the-threshold-studies-stopped), [labels and four states](#13-labels-and-four-states), [what the labels already say](#14-what-the-labels-already-say)
+1. [Question](#1-question): [Pablo's request](#11-pablos-request), [where the threshold studies stopped](#12-where-the-threshold-studies-stopped), [labels and four states](#13-labels-and-four-states), [what the labels already say](#14-what-the-labels-already-say), [Pablo's objectives, 2026-11-30](#15-pablos-objectives-2026-11-30)
 2. [Data](#2-data): [Phase 1, the halves](#21-phase-1-the-halves), [Phase 2, a grid of N and T](#22-phase-2-a-grid-of-n-and-t)
 3. [Features](#3-features)
 4. [Models](#4-models)
@@ -117,6 +117,20 @@ Three consequences shape the plan:
 
    On these two tasks, a learned detector must beat this check: early in the run, and on the late settlers. On GSM8K the same check needs the answer key (85% at pass 10, 94% at pass 20). There, "wrong now" is as hard to predict as "ends wrong".
 3. **Most rows are trivial.** $S = 1$ for 96–99.6% of the (problem, pass) pairs; the unsettled ones sit in the first passes and in a few late settlers. Pooled row scores are inflated by the late passes, so every metric is reported per pass bin (§6).
+
+### 1.5 Pablo's objectives (2026-11-30)
+
+After Phase 1, Pablo restated what the study is for. Where the plan did not serve these goals, it was changed that day (the sections in brackets).
+
+- **For any $N$ and $T$, two calibrated probabilities at every pass:** that the problem has settled, $\hat P(S_i(s))$, and that its answer is wrong, $\hat P(F_i)$. Once a problem has settled, $W = F$, so the second is also "the current answer is wrong". Pablo prefers to have it conditioned on settling, $\hat P(F \mid S = 1)$ (the chain rule, §5.1 (c)), beside the unconditioned $\hat P(F)$. He wants one model per task that is robust to $N$ and $T$, conditioned on them if that helps (Phase 2, §5.4–5.6).
+- **These probabilities will feed a policy that is not part of this study:**
+  - settled and right (**done**): stop and decode;
+  - settled and wrong (**doomed**): change the dynamics, by spiking $T$, moving the time conditioning, or resetting the problem;
+  - otherwise: continue.
+
+  Phase 1 scored only the doomed branch (the give-up rule) and the stop on $S$ alone, which also stops the doomed runs. The done branch is now scored as well, and so are both branches together (§5.2, §6).
+- **In a doomed run, which slots are wrong** (Phase 3, point 6). A later policy could then change the temperature of only those slots, or reset only them. So Phase 3 is part of the study, aimed at the doomed runs, and Maze gets a definition of a wrong cell.
+- **Metrics robust to class imbalance:** every accuracy is reported with the F1 of the rarer class, its precision and its recall (§6). Phase 1's tables get F1 too (§12, step 3b).
 
 ## 2. Data
 
@@ -294,7 +308,10 @@ The models form a ladder from the old rules to free interactions. Each step adds
 **5.1 Point 1, two models combined.** For each task, fit a model of $S$ and a model of $F$ (the label of O12; once settled, $W = F$), each with M0–M5. Then flag $Y$ in three ways:
 - (a) **AND:** $\hat P(S) \ge \lambda_S$ and $\hat P(F) \ge \lambda_F$, with the two thresholds chosen together on A for $Y$;
 - (b) **product** $\hat P(S)\,\hat P(F)$ of the calibrated probabilities. It treats $S$ and $F$ as independent given the features, which they are not: the problems that end wrong settle at pass 1;
-- (c) **chain rule** $\hat P(S)\,\hat P(F \mid S = 1)$, with the second model fitted on the settled rows of A.
+- (c) **chain rule** $\hat P(S)\,\hat P(F \mid S = 1)$, with the second model fitted on the settled rows of A. Pablo prefers this form (2026-11-30). The settle detector works well, and the wrong detector may improve once it knows that the problem has settled. Once settled, $W = F$, so $\hat P(F \mid S = 1)$ is exactly what the inner branch of his policy asks: is the settled answer right or wrong? Its own test is the following.
+  - **Does conditioning help the wrong detector?** On B's settled rows, per pass bin, compare $\hat P(F \mid S = 1)$ with the unconditioned $\hat P(F)$: log-loss, AUROC, PR-AUC, accuracy and F1, with a paired bootstrap over problems and each bin's share of wrong problems. Also compare on the rows that the settle detector flags ($\hat P(S) \ge \lambda_S$), which are where the policy would ask.
+  - **What to expect.** On Sudoku and Maze, a settled grid is wrong exactly when it has violations ($W = F$, §1.4), so $\hat P(F \mid S = 1)$ should be nearly the grid check, and the chain rule leaves the work to $\hat P(S)$. GSM8K, where no check gives $W$, is the real test.
+  - **Phase 1 already has these fits,** so this needs no new fit (§12, step 3b).
 
 **5.2 Point 2, one model:**
 - (d) a binary model of $Y$;
@@ -303,6 +320,14 @@ The models form a ladder from the old rules to free interactions. Each step adds
   - the chance that a correct answer is overwritten (H6).
 
 (a)–(e) are compared on B (§6). After §1.4, they should agree everywhere except in the first passes.
+
+**The done branch of Pablo's policy** (§1.5). The same models also give the probability that a problem is done, i.e. settled and right:
+- $\hat P(S)\,\big(1 - \hat P(F)\big)$ from the product;
+- $\hat P(S)\,\big(1 - \hat P(F \mid S = 1)\big)$ from the chain rule;
+- $\hat P(\text{done})$ from the 4-class model;
+- for the AND, $\hat P(S) \ge \lambda_S$ and $\hat P(F) < \lambda'_F$.
+
+It is scored as a stop-and-answer rule, alone and together with the give-up rule (§6).
 
 **5.3 Ablations, on A** (inner cross-validation):
 - the feature groups (§7);
@@ -313,7 +338,20 @@ The models form a ladder from the old rules to free interactions. Each step adds
 
 ### Phase 2: across $N$ and $T$ (points 3–5; recordings first, §2.2)
 
-Each target ($S$, $F$, and $Y$ by Phase 1's best combination) is fitted on the A-problems of every setting but one, and tested on the B-problems of the setting left out. Each setting is left out in turn.
+Each target ($S$, $F$ and $F \mid S$; from them $Y$ and done) is fitted on the A-problems of every setting but one, and tested on the B-problems of the setting left out. Each setting is left out in turn.
+
+Changed on 2026-11-30 for Pablo's objectives (§1.5):
+- **The chain rule as well as the product.** Pablo's request, §5.1 (c). Until then, Phase 2 would have kept only Phase 1's best combination, which on B was the product. Now both are carried, for doomed and for done, together with §5.1's test of whether conditioning on $S$ helps the wrong detector, at every setting left out. $F \mid S$ is fitted only in the main configuration of M2 and M5, not in the ablations. That adds about 10–25% to Phase 2's CPU time (a guess; §13).
+- **Both probabilities on every task, Sudoku included.** The report's §11 proposed settling only on Sudoku, because at $T = 1$ only about 10 puzzles per chunk end wrong. Other settings may have more, and the policy needs $\hat P(F)$ at every setting.
+  - Count the wrong problems per setting first, together with H19's recount.
+  - Report that count with every result.
+  - Where one Sudoku setting has too few, pool settings for the fit, but still score the setting left out.
+- **Calibrated on the setting left out.** A fixed policy threshold transfers to a new $N$ or $T$ only if the probabilities do. So, for each setting left out:
+  - the log-loss, Brier score and reliability curves of $\hat P(S)$, $\hat P(F)$ and the joint probabilities (doomed, done), per pass bin;
+  - the stopping, give-up and done rules with their $\lambda$ chosen on the other settings' out-of-fold predictions, applied unchanged;
+  - the setting's share of wrong problems against the mean $\hat P(F)$. That share moves with $N$ and $T$, and in Phase 1 a shift on GSM8K, from 51% wrong on A to 42% on B, already moved the thresholds (report §6–§7).
+- **Folds grouped by problem across settings.** Chunk A0 holds the same problems at every setting, so the inner cross-validation groups the rows by problem, not by recording. Otherwise a problem's passes at one setting would validate its fit at another.
+- **Conditioning on $N$ and $T$ that can change the slopes.** In M2, $\ln N$ and $T$ as main effects only move the intercept. Yet a confidence feature's scale shifts with $T$ by construction. So M2 also gets coefficients linear in them, $\beta_j(u) + \gamma_j\,T + \delta_j \ln N$ (ridge on the $\gamma_j$ and $\delta_j$ too). This is compared with the $T$-free confidence features (§3) and with M5, which finds such interactions itself.
 
 **5.4 Point 3, across $N$.** Every $N$ is left out in turn, including the smallest and the largest (extrapolation).
 - **References:**
@@ -329,15 +367,27 @@ Each target ($S$, $F$, and $Y$ by Phase 1's best combination) is fitted on the A
 
 **5.6 Point 5, across $N$ and $T$.** All runs of a task, with each setting left out in turn. Reported with it: how often a run that is wrong at pass $s$ is correct at pass $N$, for each setting. Does the "no correction" of §1.4 hold at other $N$ and $T$?
 
-### Phase 3: wrong tokens (point 6; only if 1–5 work)
+### Phase 3: wrong slots in doomed runs (point 6)
 
-- **Sudoku,** where every cell has exactly one right digit:
-  - rows are (puzzle, pass, blank cell), on a coarse pass grid, grouped by puzzle;
-  - targets: "the cell's argmax is wrong", and "wrong and not corrected";
-  - per-cell features: the cell's own metrics and history, plus its row, column and box (conflicts with its peers in the current grid, its peers' entropy, how many of its candidates its peers already hold).
-- **Maze:** a cell is wrong only relative to one chosen shortest path, and every maze checked has more than one (NOTATION.md §5, item 8). So it needs a definition first (§10).
-- **GSM8K** has no reference per token.
-- **Token settling,** label-free on all three tasks: will this slot's argmax change again before pass $N$? This is the analogue that needs no reference.
+Pablo's aim (§1.5): in a run that has settled on a wrong answer, find which slots are wrong, so that a later policy can change their temperature or reset only them. **Phase 3 runs after Phase 2, on the tasks where the doomed detector works:** in Phase 1, Sudoku and Maze. On GSM8K it caught only a third of the doomed runs, and GSM8K has no reference per token anyway. Until 2026-11-30 this phase waited for points 1–5 to work on every task.
+
+- **Label: a slot is wrong if it differs from the nearest correct answer.** These are the slots that would have to change.
+  - **Sudoku:** the solution is unique, so the wrong slots are the blank cells with $Y_s(r, c) \ne X(r, c)$ (NOTATION.md §5, item 7).
+  - **Maze:** any shortest path is correct (item 8), so the labelled path $X$ is the wrong reference: every maze checked has another shortest path. The nearest correct grid is the maze $M$ with the shortest path marked that differs from $Y_s$ in the fewest cells. A dynamic program over the breadth-first layers of the maze finds it, since each cell on the path adds $-1$, $0$ or $+1$ to the difference. Where several paths tie, a cell is wrong if it differs in all of them; count the ties.
+  - A second target, as before: wrong now and at every later pass (not corrected).
+- **Rows:** (problem, pass, slot) on a coarse pass grid, grouped by problem.
+  - The model is fitted on all of A's wrong rows ($W = 1$).
+  - It is scored on B's doomed rows ($Y = 1$), and on the rows that the doomed detector of Phase 1–2 flags, which are where a policy would act.
+- **Across $N$ and $T$:** fitted on the Phase 2 grid too, with $\ln N$ and $T$ as features, and tested on a setting left out (§5.4–5.6). The grid also adds doomed problems: the A100 halves at $T = 1$ have only 79 doomed Sudoku puzzles and 135 mazes.
+- **Per-slot features:**
+  - the slot's own metrics and history;
+  - Sudoku: its row, column and box, i.e. its conflicts with its peers in the current grid, its peers' entropy, and how many of its candidates its peers already hold;
+  - Maze: whether a violation term points at the cell (item 8), and its neighbours' metrics.
+- **Baseline with no model:** the grid check per slot. On Sudoku, the cells of a row, column or box with a repeated or missing digit; on Maze, the cells a violation term points at.
+- **Measures:**
+  - per slot: PR-AUC, and accuracy and F1 of "wrong" (wrong slots are a small share of each grid);
+  - per doomed problem: the share of its wrong slots that are flagged, against the number of slots flagged, as a curve. This is how much of the error a reset of the flagged slots would cover, and at what size.
+- **Token settling,** label-free on all three tasks: will this slot's argmax change again before pass $N$? This is the analogue that needs no reference, and the only per-slot target on GSM8K.
 
 ## 6. Evaluation
 
@@ -354,13 +404,26 @@ Everything here is fixed before any model is fitted.
 - the sweep is `settle.py`'s exact one (`events`, `sweep`), on the score $q = -\operatorname{logit}\hat P$, so the old and new rules go through the same code;
 - also the whole curve: settled share against mean NFE.
 
-**Ends wrong, as a detector** (the measure of O12): on B, the accuracy and balanced accuracy at every pass, with the threshold chosen on A for accuracy as in O12, and the AUROC per pass. Compared with M0, with never flagging, and with the grid check of §1.4.
+**Class imbalance** (Pablo, 2026-11-30). Every accuracy is reported beside the F1 of the rarer class, with its precision and recall, and every AUROC beside the PR-AUC. The rarer class is "wrong" for $F$, $Y$ and the slots, and "unsettled" for $S$. Never flagging, for example, has 96.2% accuracy on Sudoku's B and an F1 of 0. Where a base rate differs between halves or settings, it is reported next to the F1, which depends on it.
+
+**Ends wrong, as a detector** (the measure of O12): on B, the accuracy, balanced accuracy and F1 at every pass, and the AUROC and PR-AUC per pass. The thresholds are chosen on A for accuracy as in O12, and separately for F1 (a third criterion beside `detect.py`'s accuracy and balanced accuracy, added in this study's code without changing `old/`). Compared with M0, with never flagging, and with the grid check of §1.4.
 
 **Doomed, as a give-up rule:**
 - give up on problem $i$ at the first pass with $\hat P(Y_i(s)) \ge \lambda_Y$, with $\lambda_Y$ chosen on A so that at most 1% (and, separately, none) of the problems that end correct are given up;
 - on B: the share of the problems that end wrong that are given up, the pass at which they are, the NFE saved, and the problems lost that would have ended correct;
+- the same counts per problem as precision (caught over given up), recall (caught over ending wrong) and F1;
 - also the selective accuracy against coverage, with no answer given on the given-up problems;
 - with a second seed (optional, §2.2): the accuracy against the total NFE when a given-up run restarts from the other seed's run.
+
+**Done, as a stop-and-answer rule** (the first branch of Pablo's policy, §1.5, §5.2):
+- stop problem $i$ and decode its argmax at the first pass with $\hat P(\text{done}_i(s)) \ge \lambda_D$;
+- $\lambda_D$ is chosen on A as the smallest threshold whose stops are wrong at the stop for at most 1% (and, separately, none) of A's problems;
+- on B:
+  - the share of the problems that end correct that are stopped, and at which pass (NFE);
+  - the stops on a wrong answer, split into two kinds. A run on its way loses accuracy. A doomed run loses no accuracy, but the policy loses its chance to intervene;
+  - precision, recall and F1 of the stops, against the stop on $\hat P(S)$ alone (which stops doomed runs too) and against the oracle (each problem that ends correct stopped at $s^\star_i$).
+
+**The two branches together:** both rules run at once, and the first to fire decides. On B, each problem gets one outcome: stopped as done, flagged as doomed, or run to pass $N$. A table crosses these outcomes with the true outcome (ends correct or wrong), and reports the mean NFE and the accuracy of the answers given.
 
 **Row-level diagnostics:**
 - per pass bin ($s$ = 1, 2, 3–4, 5–8, 9–16, 17–64, 65–$N$), and pooled with each problem counted once: log-loss, Brier score, PR-AUC, ROC-AUC, reliability curves;
@@ -389,7 +452,7 @@ Everything here is fixed before any model is fitted.
 
 1. Settled, on B: settled share against mean NFE for M0–M5 and each task, with the 95% and 100% rules and the oracle marked.
 2. Ends wrong, on B: accuracy and AUROC per pass, against M0, never flagging and the grid check.
-3. Doomed, on B: the give-up rule. Problems that end wrong and are given up, against problems that end correct and are given up, and when.
+3. Doomed, on B: the give-up rule. Problems that end wrong and are given up, against problems that end correct and are given up, and when. Then the same for the done rule, and the two branches together (§6).
 4. M1's implied thresholds $\theta(s)$ against the old per-pass and 2-parameter thresholds, per task.
 5. M4's shapes: each signal's contribution against the signal, at a few passes.
 6. Reliability curves and the group ablations.
@@ -397,7 +460,7 @@ Everything here is fixed before any model is fitted.
    - the stopping NFE and the detector accuracy for each setting left out, with the per-setting and unconditioned references;
    - the check of the clocks, $s$ against $t$;
    - the share of wrong runs that are corrected, per setting.
-8. Phase 3, if it is run.
+8. Phase 3: per doomed problem, the share of wrong slots flagged against the number flagged, for the model and the grid check.
 
 ## 9. Hypotheses
 
@@ -422,7 +485,7 @@ To add to the research plan:
 | Phase 2 | the grid of §2.2, after Phase 1 (on the A100: about 0.8 allocated GPU-hours, 0.2–0.6 CHF, §2.3) | recorded in the same job as Phase 1, before its analysis (proposed 2026-11-29: about 10 more minutes on the `a100-fast` node, and no second queue wait); GSM8K reduced to $N$ = 64 and 128 at $T = 0.1$; or GSM8K at $N = 128$, $T = 1$ added, a setting on neither axis; Sudoku also on the 74 puzzles that end wrong in the halves (their A100 count may differ), with weights in the metrics |
 | Its recordings | `data/recordings/`, not in the dashboard | `raw_data/`, in the dashboard |
 | Restart policy | not run; selective accuracy only | a second seed of half B (`--phase seed2`; on the A100 about 0.6 allocated GPU-hours, 0.1–0.5 CHF) |
-| Point 6 | Sudoku cells, and token settling on all tasks | Maze cells too, with a definition of a wrong cell |
+| Point 6 | (2026-11-30, for Pablo's objective of §1.5) the wrong slots of doomed runs, on Sudoku and Maze, with "wrong" meaning different from the nearest correct answer (Phase 3), plus token settling on all tasks | Sudoku cells only (the plan until 2026-11-30); or Maze cells against the labelled path, which is wrong for any maze solved by another shortest path |
 
 ## 11. What changed from Claude Chat's brief
 
@@ -464,13 +527,14 @@ Pablo's brief to Claude Chat, and the prompt it wrote back, are the source of mo
 1. **Features.** Write `features.py`: the labels and features of every recording of the halves, cached, with the checks of §5.0. Add a notebook entry.
 2. **Models.** Write `models.py` and `evaluate.py`. Reproduce M0 first. Then fit M0–M5 for $S$ and $F$ on A (inner cross-validation), the combinations (a)–(e) and the ablations, in the background.
 3. **Test on B, once.** Write Phase 1's part of the report, a notebook entry, and the updates to the plan (O16, H18, H19).
-4. **Show Pablo**, and decide Phase 2 with him (§10).
+   - **3b** (added 2026-11-30, §1.5): add to Phase 1's report and `SUMMARY.md` the F1, precision and recall beside every accuracy, the PR-AUC beside every AUROC, the F1-chosen detector thresholds, the done rule, the two branches together (§6), and the test of whether conditioning on $S$ helps the wrong detector (§5.1 (c)). Use the saved predictions on B and the out-of-fold predictions on A. Nothing is refitted, and every threshold comes from A, so B still chooses nothing.
+4. **Show Pablo**, and decide Phase 2 with him (§10). Done 2026-11-30: continue with Phase 2 as changed in §1.5, then Phase 3.
 5. **Phase 2:**
    - `run_recordings.py` is written, and its pilot passed on 2026-11-29 (§2.3): same $z$ across $T$ in 20/20 pairs;
    - record the grid with `--phase 2`, unless it was recorded with Phase 1 (step 0): about 0.8 allocated GPU-hours, with notebook entries at the start and the end;
    - check on the grid's recordings that each chunk starts from the same $z$ at every $N$ and $T$ (`step0.npz`), and the clocks of §2.2;
    - analyse points 3–5, write their part of the report, and update H20.
-6. **Phase 3,** if points 1–5 work.
+6. **Phase 3,** after Phase 2, on Sudoku and Maze (§5, Phase 3).
 7. **Bookkeeping:** a `README.md` for this folder; the study lists in `experiments_pablo/AGENTS.md`, `experiments_pablo/README.md` and the root `AGENTS.md`; the research plan.
 
 ## 13. Estimate
@@ -488,8 +552,8 @@ Revised 2026-11-29 for sciCORE. The recordings are measured (§2.3); the analysi
   - fits: the pass grid gives A 12k rows (GSM8K), 28k (Maze) and 56k (Sudoku). A boosted model takes seconds, and the spline model (about 35 × 9 columns) tens of seconds;
   - all fits together, the inner cross-validation of every model, target and ablation: about 1–3 h on Pablo's 16 threads, so a 32-CPU job of 1–3 h, 30–100 CPU-hours;
   - report: about 10 min.
-- **Phase 2:** the same analysis on about three times as many rows: a 32-CPU job of 3–8 h, 100–250 CPU-hours.
-- **Phase 3,** if run: Sudoku's rows are (puzzle, pass, cell), so 81 times more per pass than Phase 1's; perhaps 50–150 CPU-hours.
+- **Phase 2:** the same analysis on about three times as many rows: a 32-CPU job of 3–8 h, 100–250 CPU-hours. After Phase 1, the report's §11 revised this to 50–150 CPU-hours. Carrying the chain rule's $F \mid S$ (Pablo, 2026-11-30) adds about 10–25%, so 55–190 CPU-hours: at most about 0.08 CHF more at the internal rate, or 0.3 at the external one.
+- **Phase 3,** on Sudoku and Maze, the halves and the grid: rows are (problem, pass, slot), so 81 (Sudoku) to 400 (Maze) times more per pass than Phase 1's, on the wrong rows only; perhaps 50–200 CPU-hours (a guess, revised 2026-11-30).
 
 **In all** (the analysis's share is the uncertain part):
 - 2.0–2.8 GPU-hours;
