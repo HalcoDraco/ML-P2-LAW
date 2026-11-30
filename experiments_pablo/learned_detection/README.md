@@ -9,6 +9,7 @@ Everything runs on sciCORE's A100s and CPUs (AGENT_DOCUMENTATION.md §10; Pablo'
 | Path | What | In git |
 |---|---|---|
 | `PLAN.md` | The plan | yes |
+| `SUMMARY.md` | Short plain-language summary for Pablo: what was run, whether it tests his two goals, the best model and how to train it (2026-11-30; update it when Phase 2 or 3 report) | yes |
 | `run_recordings.py` | The queue of the study's 92 recordings (Phase 1's halves, the grid of $N$ and $T$, seed2) | yes |
 | `features.py` | Labels ($S$, $W$, $F$, $Y$, the four states) and about 35 causal features per (problem, pass) of a recording, cached in `data/features/` | yes |
 | `models.py` | M0 (the old threshold rules, through `old/settle_detection/settle.py` and `old/wrong_detection/detect.py`), M1–M5, grouped CV on half A, calibration, the combinations (a)–(e), every threshold chosen on A, the ablations; results in `data/fits/phase1/<task>/` | yes |

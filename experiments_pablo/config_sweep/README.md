@@ -55,6 +55,7 @@ Details: the report, `../RESEARCH_NOTEBOOK.md` (2026-11-29 21:30 to 2026-11-30) 
 | Path | What | In git |
 |---|---|---|
 | `PLAN.md` | The plan, with the scope and status at the top | yes |
+| `SUMMARY.md` | Short plain-language summary for Pablo: the hypotheses tested, why, and their results (2026-11-30) | yes |
 | `run_recordings.py` | The queue: `--part e1` (64), `e2` (8), `e3` (24), `--pilot` | yes |
 | `checks.py` | The checks of PLAN.md §3.5 and §7: `same`, `e1`, `e2` | yes |
 | `analyze.py` | E1: per-run curves, the common $t$ grid, the cluster bootstrap, aggregates over $N$, $T$, task and seed, the effective time, B1 | yes |
