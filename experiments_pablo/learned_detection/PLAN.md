@@ -1,6 +1,6 @@
 # Learned detection: has a LAW run settled, and is it wrong for good?
 
-Pablo's request of 2026-11-29. **Status: planned, nothing run yet.** This file is the plan to follow.
+Pablo's request of 2026-11-29. **Status: Phase 1 done (2026-11-30; report `learned_detection.ipynb`, files in [README.md](README.md)); Phase 2 recorded, its analysis waits for Pablo's decision.** This file is the plan followed. Every count below quoted from the RTX 2060 halves (§1.2, §1.4) was recounted on the A100 halves in the report's §2 and §10 (they are close; H19 holds).
 
 **Since 2026-11-29 the whole study runs on sciCORE's A100s** (Pablo's decision): every recording, those of Phase 1 included, is made there by `run_recordings.py`, and the analysis runs in CPU jobs there. The setup is done and tested, and the costs are measured (§2.3; AGENT_DOCUMENTATION.md §10). The RTX 2060 recordings of the halves (`old/settle_detection/data/`) are not in the cluster's clone, and they must not be mixed with A100 recordings in any case. So every count below that comes from them (§1.2, §1.4, §2.2's table) is to be redone on the A100 recordings before any model is fitted (§5.0).
 
