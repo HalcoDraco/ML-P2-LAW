@@ -223,6 +223,12 @@ def parse_args():
                       '(probe_time.npz; Sudoku and Maze, no replicas; scripts/probes.py)')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
+  p.add_argument('--metrics', choices=('loop', 'batched'), default='loop',
+                 help="how the per-step metrics are computed: 'loop' = one problem at a time (default; "
+                      "every recording before 2026-11-30); 'batched' = the whole batch at once, which "
+                      'needs every problem to have the same prompt and generated lengths (Sudoku, Maze). '
+                      'Same values and decodes, far fewer kernel launches; for fast GPUs where the '
+                      'per-problem loop, not the model, sets the pace (AGENT_DOCUMENTATION.md §10)')
   p.add_argument('--ckpt', help="checkpoint to load instead of the model's (e.g. a local training output)")
   p.add_argument('--timeout', type=float, default=5.0, help='GSM8K: sandbox timeout (lab default 5 s)')
   p.add_argument('--workers', type=int, default=8, help='GSM8K: parallel sandbox processes')
@@ -1269,9 +1275,13 @@ def main():
   topk = min(args.topk, vocab)
   gen_len = ctx - prompt_len
   slots = int(gen_len.max())
+  batched = args.metrics == 'batched'
+  if batched and len(set(prompt_len.tolist())) != 1:
+    raise SystemExit(f'--metrics batched needs every problem to have the same prompt length (Sudoku, '
+                     f'Maze); these {task.name} prompts have {prompt_len.min()}..{prompt_len.max()} tokens')
   print(f'[record] {task.name}: {n} problems, {steps} steps, T={temperature:g}, batch {batch_size}, '
         f'|V|={vocab}, context {ctx}, generated slots {gen_len.min()}..{gen_len.max()}, '
-        f'state update {args.state_update}, init {args.init}, time {args.time}')
+        f'state update {args.state_update}, init {args.init}, time {args.time}, metrics {args.metrics}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
   entropy = np.full((n, steps, slots), np.nan)
@@ -1291,6 +1301,7 @@ def main():
   tv_step1 = np.full((n, slots), np.nan, dtype=np.float32)
   t_grid = None
   step_seconds = []
+  metric_seconds = []
   nfe = []
 
   hooks_on = [True]   # the probes' passes pause the hooks below (they read their own outputs)
@@ -1390,6 +1401,8 @@ def main():
       prev_logp[bi] = logq
       del rec, logq
     del init_logq
+    if batched:  # (B, g, V): every problem of the batch has the same g
+      prev_logp = torch.stack(prev_logp)
     # The probes' inputs of this batch (they read the prompt and the answer, never the RNG).
     for probe in (probe_train, probe_time):
       if probe is not None:
@@ -1408,6 +1421,7 @@ def main():
         state.trajectory = dataclasses.replace(state.trajectory, carry=c_t)
       torch.cuda.synchronize()
       step_seconds.append(time.perf_counter() - tick)
+      tick = time.perf_counter()                                    # the metrics of this step
       if len(captured) != 1 or len(block_inputs) != 1:
         raise SystemExit(f'expected one backbone pass per step, saw {len(captured)} LM-head '
                          f'and {len(block_inputs)} first-block calls')
@@ -1426,7 +1440,38 @@ def main():
         intended = (c0_hat.double() if update_fn is None else updated_state(
           update_fn, x, c0_hat.double(), valid, times[k], times[k + 1]))
       del x
-      for bi, i in enumerate(batch):
+      if batched:
+        # --metrics batched: the per-problem loop below, for the whole batch at once. Every op is
+        # per slot (row of |V| values), so each value is the loop's; the private RNG is still drawn
+        # once per problem, in batch order and with the loop's shape, so the decodes are too.
+        rows = slice(batch[0], batch[-1] + 1)
+        p0, g = int(prompt_len[batch[0]]), int(gen_len[batch[0]])
+        scaled = apply_temperature(logits[:, p0:], temperature)     # (B, g, V) bf16, as the sampler
+        logp = torch.log_softmax(scaled.double(), dim=-1)           # log p_hat, float64
+        entropy[rows, k, :g] = (-(logp.exp() * logp).sum(-1)).cpu().numpy()
+        top_lp, top_id = logp.topk(topk, dim=-1)
+        margin[rows, k, :g] = (top_lp[..., 0].exp() - top_lp[..., 1].exp()).cpu().numpy()
+        topk_logp[rows, k, :g] = top_lp.float().cpu().numpy()
+        topk_id[rows, k, :g] = top_id.int().cpu().numpy()
+        js, tv = consecutive_js_tv(logp.reshape(-1, vocab), prev_logp.reshape(-1, vocab),
+                                   chunk=max(128, (1 << 24) // vocab))
+        js, tv = js.reshape(len(batch), g).cpu().numpy(), tv.reshape(len(batch), g).cpu().numpy()
+        if k == 0:                                                  # step 1 vs step 0, the input
+          js_step1[rows, :g], tv_step1[rows, :g] = js, tv
+        else:
+          js_prev[rows, k, :g], tv_prev[rows, k, :g] = js, tv
+        prev_logp = logp
+        if last:
+          tokens = state.xt[:, p0:]                                 # the run's own decodes
+        else:  # eta_raw as in LAWSampler.step: Gumbel-max on bf16 probabilities
+          probs = scaled.log_softmax(-1).exp()
+          u = torch.stack([torch.rand(probs.shape[1:], generator=private_rng, device=device,
+                                      dtype=probs.dtype) for _ in batch])
+          tokens = samplers.sample_categorical(probs, gumbel_noise=1e-10 - (u + 1e-10).log())
+          del probs, u
+        sample_id[rows, k, :g] = tokens.int().cpu().numpy()
+        del scaled, top_lp, top_id, js, tv
+      for bi, i in enumerate([] if batched else batch):
         p0, g = int(prompt_len[i]), int(gen_len[i])
         lg = logits[bi, p0:]                                        # generated slots only
         scaled = apply_temperature(lg, temperature)                 # bf16, as the sampler
@@ -1450,7 +1495,9 @@ def main():
           tokens = samplers.sample_categorical(probs, gumbel_noise=1e-10 - (u + 1e-10).log())
         sample_id[i, k, :g] = tokens.int().cpu().numpy()
         del lg, scaled, top_lp, top_id
-      # Probes of pass k + 1, after the recorder's own reading of it (scripts/probes.py).
+      metric_seconds.append(time.perf_counter() - tick)             # synced by the last .cpu()
+      # Probes of pass k + 1, after the recorder's own reading of it (scripts/probes.py). They
+      # keep their own time (meta.json probe_train / probe_time 'seconds'), not in metric_seconds.
       if probe_train is not None and k in probe_train.index:
         paused(probe_train.probe, k, state.timesteps[k], logits, hidden_last[0])
       if probe_time is not None:
@@ -1460,7 +1507,8 @@ def main():
       k += 1
     nfe.append(model_.sampler.metadata(state)['nfe'])
     print(f'[record] batch {b0 // batch_size + 1}: problems {batch[0]}..{batch[-1]} sampled, '
-          f'{np.mean(step_seconds[-steps:]):.2f} s/step')
+          f'{np.mean(step_seconds[-steps:]):.3f} s/step in the sampler, '
+          f'{np.mean(metric_seconds[-steps:]):.3f} s/step in the metrics')
     del prev_logp, state, padded, lengths, valid, c_t, intended, c0_hat
     gc.collect()
     torch.cuda.empty_cache()
@@ -1549,6 +1597,7 @@ def main():
     'duration_s': round((end - start).total_seconds(), 1),
     'gpu_stage_s': round(gpu_seconds, 1), 'scoring_s': round(scoring_seconds, 1),
     'mean_sampler_step_s': round(float(np.mean(step_seconds)), 4),
+    'mean_metrics_step_s': round(float(np.mean(metric_seconds)), 4),
     'command': ' '.join([sys.executable] + sys.argv),
     'model': model.name, 'task': task.name, 'setting': model.lab_script,
     'lab_script': str(model.script.relative_to(ROOT)),
@@ -1571,7 +1620,8 @@ def main():
     **({} if probe_train is None else {'probe_train': probe_train.meta()}),
     **({} if probe_time is None else {'probe_time': probe_time.meta()}),
     'steps': steps, 'temperature': temperature, 'batch_size': batch_size,
-    'seed': int(config.seed), 'topk': topk, 'context_length': ctx, 'vocab_size': vocab,
+    'seed': int(config.seed), 'topk': topk, 'metrics': args.metrics,
+    'context_length': ctx, 'vocab_size': vocab,
     'eos_id': tokenizer.eos_token_id, 'pad_id': tokenizer.pad_token_id,
     'bos_id': tokenizer.bos_token_id,
     'decoder_final': config.sampler.noise_removal, 'ema': not config.eval.disable_ema,
@@ -1611,6 +1661,8 @@ def main():
     'accuracy_per_step_argmax': [round(float(a), 4) for a in acc_argmax],
     'versions': {'python': sys.version.split()[0], 'torch': torch.__version__,
                  'cuda': torch.version.cuda, 'gpu': torch.cuda.get_device_name(0)},
+    'machine': {'host': os.uname().nodename, 'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
+                'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES')},
     'git': {'repo': git_head(ROOT), 'github/law': git_head(LAB),
             **({ckpt_source['submodule']: ckpt_source['revision']} if ckpt_source else {})},
     'conventions': {**CONVENTIONS, **task.conventions},
