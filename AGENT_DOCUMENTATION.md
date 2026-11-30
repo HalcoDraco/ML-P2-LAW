@@ -30,6 +30,8 @@ Until 2026-11-19 this setup lived in `experiments_pablo/`. Older notebook entrie
 7. [Local patches: what differs from the lab's setup, and why](#7-local-patches)
 8. [Troubleshooting](#8-troubleshooting)
 9. [Map of the lab code used by GSM8K, Sudoku and Maze evaluation](#9-map-of-the-lab-code-used-by-gsm8k-sudoku-and-maze-evaluation)
+10. [sciCORE: the A100 cluster of the University of Basel](#10-scicore-the-a100-cluster-of-the-university-of-basel)
+   - 10.1 [Rules in short](#101-rules-in-short) · 10.2 [Setting up a clone](#102-setting-up-a-clone-done-2026-11-29) · 10.3 [What the A100 changes](#103-what-the-a100-changes-and-the-settings-chosen) · 10.4 [Runtime and memory](#104-runtime-and-memory-on-the-a100) · 10.5 [Running jobs](#105-running-jobs) · 10.6 [Checks](#106-checks-on-the-a100-2026-11-29) · 10.7 [Troubleshooting](#107-troubleshooting-on-scicore)
 
 ## 1. How to use this file
 
@@ -240,6 +242,7 @@ It sets up its own environment, so it needs no wrapper: `HF_HOME`, the `.pyc` pr
 | `--init` | `tokens` | The first pass's input at the generated slots (NOTATION.md §3, "Variants of the initial state"): `tokens` = the lab's prior, $c_N = E(z)$; `gauss` = random soft tokens, $c_N = \mathrm{softmax}(\varepsilon/T)\,E$ with $\varepsilon \sim \mathcal N(0, I)$ over the vocabulary. A variant adds `_<name>init` to the tag, before the update's suffix (`..._seed1_gaussinit_flow_<date>`) |
 | `--time` | `lab` | The time $t$ each pass is conditioned on (NOTATION.md §3, "Variants of the time conditioning"): `lab` = the lab's grid, $t$ from 1 down to about $1/N$; `const<v>` = $t = v$ at every pass (`const1`); `lab<M>-const<v>` = the lab's grid of an $M$-step run for passes $1..M$, then $t = v$ (`lab180-const0`); $0 \le v \le 1$. Only with `--state-update law`. A variant adds `_time-<spec>` to the tag, after the init's and update's suffixes (`..._seed1_time-lab180-const0_<date>`). Since 2026-11-23; $v = 0$ since 2026-11-24 |
 | `--topk` | 16 | Tokens of $\hat p$ kept per step and slot, at most $\lvert V\rvert$ (Sudoku: 12, Maze: 6, so all of $\hat p$) |
+| `--metrics` | `loop` | How the per-step metrics are computed: `loop` = one problem at a time (every recording before 2026-11-30); `batched` = the whole batch at once, for batches whose problems all have the same prompt and generated lengths (Sudoku, Maze; refused for GSM8K). Same values and decodes: the private RNG is still drawn once per problem, in batch order and with the loop's shape, and the two modes gave bit-identical recordings on an A100 (§10.3). It matters on fast GPUs, where the loop's small kernels, not the model, set the pace (35–50 times faster metrics). `meta.json` `metrics` names the mode. Since 2026-11-30 |
 | `--ckpt` | the model's | Another checkpoint for the same lab script, e.g. a local training output |
 | `--workers`, `--timeout` | 8, 5.0 | GSM8K only: parallel sandbox processes; sandbox timeout |
 | `--tag`, `--out-dir` | `steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>`, `raw_data/<model>/<tag>` | Where to write. An existing folder is never overwritten. |
@@ -272,6 +275,7 @@ NUM_EXAMPLES=16 STEPS=32 TEMPERATURE=0.1 BATCH_SIZE=4 RUN_TAG=steps32_T0.1_n16_b
 | 2026-11-16 | `sudoku-hard`, 16 puzzles, 100 steps, T=0.3, **seed 2** (lab: `run_lab_sample.sh sudoku-hard seed=2`) | 16/16 grids identical; both 14/16 |
 | 2026-11-17 | `maze-hard`, 16 mazes, 256 steps, T=1, batch 16 | 16/16 grids identical; both 15/16 by each of the lab's four criteria, the prompt intact in all 16 |
 | 2026-11-29 | `gsm8k-scratch` (first run of this model), 16 problems, 128 steps, T=0.1, batch 4 | 16/16 responses identical; both 5/16 |
+| 2026-11-29 | **A100 (sciCORE)**, `gsm8k-ft50k` 16 × 32 (T=0.1, batch 4), 64 × 32 (batch 64, and batch 32); `sudoku-hard` 250 × 32 (T=1, batch 250, `--metrics loop` and `batched`); `maze-hard` 125 × 32 (T=1, batch 125, both modes) | all identical: 16/16, 64/64, 64/64, 250/250 (twice), 125/125 (twice); §10.6 |
 
 After the restructuring of 2026-11-16 (tasks, registry), again after adding `--state-update` and the state check (2026-11-16 18:50), and again after adding `--init` (2026-11-16 21:30), the pilot settings of both tasks (GSM8K 16 × 32 at T=0.1, Sudoku 16 × 100 at T=0.3) were re-recorded with the default update and init: every array of `metrics.npz` and `topk.npz` and every line of `decodes.jsonl` and `problems.jsonl` were identical to the earlier recordings. On 2026-11-16 21:30 the Sudoku pilot with `--state-update flow` was also re-recorded, identical to its recording of 18:53. After the Maze task was added (2026-11-17), both pilots were re-recorded identical once more. After step 0 was added (2026-11-17 14:45), all 15 existing recordings were rerun by `scripts/add_step0.py` (below), each with every file of steps $1, \dots, S$ identical to its recording. After `--problems` was added (2026-11-19), the three pilots (Sudoku 16 × 100 at T=0.3, Maze 16 × 256, GSM8K 16 × 32 at T=0.1) were re-recorded both with the default and with `--problems 0-15`: `metrics.npz`, `topk.npz` and `step0.npz` bit-identical and `decodes.jsonl` byte-identical to their recordings in all six; scrambled selections (Sudoku 5,3,100; Maze 9,0; GSM8K 7,2,1318) held the right puzzles, mazes and questions. Without a lab counterpart for a scrambled selection, the faithfulness check stays the first-N one.
 
@@ -362,7 +366,7 @@ Folders mirror `runs/`: `raw_data/<setting>/<tag>/`, written by §4.6. About 6 M
 
 | File | Content |
 |---|---|
-| `meta.json` | Settings, exact command, checkpoint, git commits, versions, timings, final accuracy, per-step accuracy for both decoders, the array conventions and a description of every array. Since 2026-11-16 18:50 also `state_update` (`law` or a variant; absent = `law`), `state_update_formula`, `state_update_ratio` (the $s/t$ of each of the S − 1 updates, null for `law`) and `state_check` (§4.6). Since 2026-11-16 21:30 also `init` (`tokens` or a variant; absent = `tokens`), `init_formula` and `init_stats` (entropy, effective number of tokens and top weight of the initial weights $q$ over the generated slots; null for `tokens`). Since 2026-11-17 also `step0`: what $q_0$ is, how its sampled decode is drawn, its accuracy for both decoders, mean entropy, mean TV to step 1, and the scoring counts of its decodes; plus `step0_added` when `scripts/add_step0.py` added it (date, rerun command, what was checked). Since 2026-11-19 also `problem_ids` (the `--problems` indices, row by row; null for the first N) and `problem_selection`. Since 2026-11-23 also `time` (`lab` or a variant; absent = `lab`), `time_formula`, `time_lab_passes` (the $M$ passes on the lab grid of an $M$-step run; $N$ for `lab`, 0 for `const<v>`) and `time_value` (the $t$ of the later passes; null for `lab`) (§4.6, `--time`) |
+| `meta.json` | Settings, exact command, checkpoint, git commits, versions, timings, final accuracy, per-step accuracy for both decoders, the array conventions and a description of every array. Since 2026-11-16 18:50 also `state_update` (`law` or a variant; absent = `law`), `state_update_formula`, `state_update_ratio` (the $s/t$ of each of the S − 1 updates, null for `law`) and `state_check` (§4.6). Since 2026-11-16 21:30 also `init` (`tokens` or a variant; absent = `tokens`), `init_formula` and `init_stats` (entropy, effective number of tokens and top weight of the initial weights $q$ over the generated slots; null for `tokens`). Since 2026-11-17 also `step0`: what $q_0$ is, how its sampled decode is drawn, its accuracy for both decoders, mean entropy, mean TV to step 1, and the scoring counts of its decodes; plus `step0_added` when `scripts/add_step0.py` added it (date, rerun command, what was checked). Since 2026-11-19 also `problem_ids` (the `--problems` indices, row by row; null for the first N) and `problem_selection`. Since 2026-11-23 also `time` (`lab` or a variant; absent = `lab`), `time_formula`, `time_lab_passes` (the $M$ passes on the lab grid of an $M$-step run; $N$ for `lab`, 0 for `const<v>`) and `time_value` (the $t$ of the later passes; null for `lab`) (§4.6, `--time`). Since 2026-11-30 also `metrics` (`loop` or `batched`; absent = `loop`), `mean_metrics_step_s` (the metrics' time per step, next to the sampler's `mean_sampler_step_s`) and `machine` (host, Slurm job ID, `CUDA_VISIBLE_DEVICES`) |
 | `problems.jsonl` | One line per problem: question, ground truth, gold answer, `prompt_len`, `gen_len`, `prompt_tokens` (the prompt as fed, `[BOS] question separator`; since 2026-11-17 22:00), final response, answer and correctness |
 | `decodes.jsonl` | One line per (problem, `step` 1..S, `decoder` `sample` or `argmax`): `correct`, `answer` (the program's value, or null), `status` (`ok`, `no_function`, `no_answer`, `timeout`, `error:<Type>`, `killed`), `response` text |
 | `metrics.npz` | The per-step metrics, below |
@@ -673,3 +677,131 @@ The backbone hard-codes `torch.amp.autocast('cuda', dtype=torch.bfloat16)` (mode
 | Maze evaluation | `main.py`: `_maze_eval` (batches of `maze.batch_size` over the first `maze.max_examples` mazes; the prompt is the first 400 tokens; checks that the prompt stays intact; scores the four criteria) |
 | Maze data, tokenizer and checker | `dataloader.py`: `MazeTokenizer` (6 tokens; the maze, then the same grid with the path), `get_maze_dataset` (cache folder name, generation on first use); `build_maze_hard_dataset.py` (HRM's Maze-Hard recipe at 20 × 20: rejection sampling on 8 processes, labels by BFS with a fixed neighbour order); `utils.py`: `maze_solution_validity` (valid path, valid solution) |
 | Scoring | `sandbox_gsm8k.py`: `evaluate_samples` extracts the code, `exec`s it with a few whitelisted builtins plus `math`, under a 5 s alarm, calls `simple_math_problem()` and compares with the number after `####`. This is not a real sandbox. It is fine for these checkpoints, but keep in mind that it executes model-written code. |
+
+## 10. sciCORE: the A100 cluster of the University of Basel
+
+Pablo's sciCORE account was set up on 2026-11-29 for the learned-detection study (`experiments_pablo/learned_detection/PLAN.md`), whose recordings are all made there. The clone is `/scicore/home/boguno0000/gonzal0025/ML-P2-LAW`. Everything in this section was measured on that day, in smoke jobs on one A100-SXM4-40GB of partition `a100-fast` (node `sga06`). Pablo's rules for his clusters, his account, its limits and the fees are in [experiments_pablo/AGENTS.md](experiments_pablo/AGENTS.md#pablos-compute-clusters).
+
+### 10.1 Rules in short
+
+- No Slurm job (`sbatch`, `srun`, `salloc`, arrays, smoke tests) without Pablo's confirmation. Each request names the job's partition, QoS, GPUs, CPUs, memory, time limit, its estimated GPU-hours and CPU-hours, and its cost under both fee categories (internal Uni Basel: 0.20 CHF per A100-hour, 0.002 per core-hour; external academic: 0.80 and 0.008). `sbatch --test-only` submits nothing and needs no confirmation.
+- A smoke or test job is submitted only if `sbatch --test-only` says it starts within 3 minutes.
+- A100 GPUs only (`a100`, `a100-fast`, `a100-80g`), and any CPU partition. Never H200, H100, L40s, RTX 4090 or Titan.
+- Nothing outside the repo's folder, and no change to the cluster's configuration. **`source scripts/scicore/env.sh`** in every shell and job: it keeps every cache and tool inside the repo (§10.2).
+- The login (`vscode`) node is shared by about 90 users: editing, git, downloads and short checks only. Datasets, recordings and model fits go into jobs.
+- Record every job in the research notebook: job ID, partition, QoS, resources, elapsed time and cost (§10.6).
+
+### 10.2 Setting up a clone (done 2026-11-29)
+
+The cluster has no `uv` and no `pip` for its Python 3.10, and no Python 3.12. `uv` is a single static binary, so it is taken from its PyPI wheel (sha256-checked against PyPI) and extracted into the git-ignored `.cache/tools/uv/`. No installer runs, and nothing is written outside the repo. uv then downloads its own CPython 3.12 into `.cache/uv-python/`.
+
+```bash
+cd /scicore/home/boguno0000/gonzal0025/ML-P2-LAW
+scripts/lab.sh init                                  # submodules; LFS pointers only; repo-local git config only
+# uv 0.13.8 (2026-11-12): its manylinux wheel from PyPI, checked against the sha256 PyPI lists,
+# then only the two binaries extracted (python3 -I -c 'import zipfile; ...'; the wheel in a scratch folder):
+#   .cache/tools/uv/uv, .cache/tools/uv/uvx
+source scripts/scicore/env.sh                        # caches and tools into .cache/; uv on PATH
+scripts/setup_env.sh                                 # .venv: CPython 3.12.16 (uv-managed), env/requirements.txt; 2 min
+for m in sudoku-hard maze-hard gsm8k-ft50k; do scripts/download.sh $m; done     # sha256 OK; 3.1 GB
+.venv/bin/python -I scripts/audit_checkpoint.py <each .ckpt>                     # 15, 15 and 20 globals, as locally
+.venv/bin/python -c "from transformers import AutoTokenizer as T; T.from_pretrained('HuggingFaceTB/SmolLM-135M')"
+mkdir -p .cache/slurm                                # Slurm's output files (it does not create folders)
+sbatch --cpus-per-task=32 --time=00:45:00 scripts/scicore/make_dataset.sbatch sudoku   # CPU job, with confirmation
+sbatch --cpus-per-task=8  --time=01:30:00 scripts/scicore/make_dataset.sbatch maze
+```
+
+- **`scripts/scicore/env.sh`** sets, into `.cache/`: uv's cache, its managed Pythons and tools (and `UV_PYTHON_INSTALL_BIN=0`, so nothing is linked into `~/.local/bin`); `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`; `PIP_CACHE_DIR`; `HF_HOME`; `TORCH_HOME`; `TORCHINDUCTOR_CACHE_DIR`; `TRITON_CACHE_DIR`; `CUDA_CACHE_PATH` (the CUDA JIT cache, `~/.nv` by default); `MPLCONFIGDIR`; `IPYTHONDIR` and `JUPYTER_*_DIR` (the report notebooks are executed with nbconvert); `WANDB_DIR`; `PYTHONPYCACHEPREFIX`. It also sets `PYTHONNOUSERSITE=1`, so packages in `~/.local` are ignored, and loads no module. After setting up and after the smoke jobs, `~/.cache`, `~/.config` and `~/.local` held nothing new.
+- **Datasets** are generated by the lab's code on a CPU node, never in a GPU job: inside a job `os.cpu_count()` is the node's 128, not the CPUs given, so a recorder or lab evaluation that finds no dataset would start 128 generator processes while holding the GPU. `make_dataset.sbatch sudoku` (32 CPUs: 7 min) then checks the first 128 validation solutions against a lab evaluation made on Pablo's machine (`scripts/scicore/check_sudoku_data.py`, against `runs/sudoku-hard/steps256_T1_n128_bs64_check-recorder/results.json`). `make_dataset.sbatch maze` (the generator's fixed 8 processes: about 20 min) checks all 1,000 validation mazes against the lab's released `results.json` (`scripts/maze_data.py --check`).
+- **The first import is slow**: uv installs without bytecode, so the first Python process that imports torch, Lightning and the lab code compiles them into `.cache/pycache/` (about 2 min once, on NFS). Later processes start in 10–20 s.
+- Disk, all inside the repo: `.venv` 5.9 GB, `checkpoints/` 3.1 GB, `.cache/` about 0.3 GB, the datasets about 60 MB; the learned-detection recordings will take about 16 GB (`experiments_pablo/learned_detection/PLAN.md`). The home file system is the group's NFS share (`/scicore/home/boguno0000`, 20 TB, 3.9 TB free on 2026-11-29). No quota command exists on the login node.
+
+### 10.3 What the A100 changes, and the settings chosen
+
+| | RTX 2060 (Pablo's machine) | A100-SXM4-40GB (sciCORE) |
+|---|---|---|
+| bf16 | emulated, about 3.3 TFLOPS | native: 230 TFLOPS on an 8192³ matmul; fp32 18 TFLOPS, fp64 19 TFLOPS |
+| Attention | SDPA's math or memory-efficient kernel | SDPA's own FlashAttention-2 kernel (`pytorch_flash::flash_fwd_kernel`), picked by default: 0.33 ms for a GSM8K batch of 64 (efficient kernel 0.65 ms, math 9.5 ms) |
+| Rotary embedding (`shims/flash_attn`) | | 1.1 ms (batch 4) to 2.7 ms (batch 64) per block call, 8 times the attention itself |
+| GSM8K pass, batch 4 | 0.22 s, mostly the model | 81 ms: 23 ms model, 58 ms the recorder's metrics |
+| What limits a recording | the model (emulated bf16) | the recorder: float64 metrics over $\lvert V\rvert$ = 49,152 (GSM8K), the per-problem loop (Sudoku, Maze), and the CPU work after sampling |
+
+- **flash-attn stays out.** The lab's LAW path calls the `flash_attn` package only for the rotary embedding; attention itself already runs on FlashAttention-2 kernels through PyTorch (§7.1). The real package would replace the stand-in's rotary (about 30 ms of the 0.2 s model pass of a GSM8K batch of 64), saving about 5 GPU-minutes over the whole learned-detection study, but its fused kernel need not round like the stand-in, and the RTX 2060 cannot run it. Not worth either.
+- **`--metrics batched`** (new recorder option, 2026-11-30; §4.6). The recorder computed the per-step metrics one problem at a time: about 30 small kernels and 7 copies to the host per problem and pass. With the model now fast, that loop set the pace on Sudoku and Maze: 283 ms against 65 ms for the model, per pass of a Sudoku batch of 250. Batched, it takes 7–8 ms (35–50 times less). It is used where every problem of a batch has the same prompt and generated lengths (Sudoku, Maze), and draws the private RNG once per problem, in batch order and with the loop's shape. On the A100 the two modes gave **bit-identical** recordings: every array of `metrics.npz`, `topk.npz` and `step0.npz`, and `decodes.jsonl` and `problems.jsonl` byte for byte (Sudoku 250 × 32 at batch 250, Maze 125 × 32 at batch 125). The default stays `loop`, so local runs are unchanged. GSM8K keeps the loop: its prompts differ in length, and each problem's metrics are already large kernels (14.7 ms per problem and pass, about 82% of a GSM8K recording's GPU time; the float64 metrics are memory-bound, the GPU is 98% busy).
+- **Batch sizes:** one batch per chunk of the learned-detection study for Sudoku (250, 1.5 GiB) and Maze (125, 1.4 GiB). For GSM8K 32 (16 GiB peak), not 64 (30 GiB): the cost per problem and pass is the same (18.1 against 18.0 ms), and two recordings fit on one 40 GB A100, so one samples while the other runs its CPU work. All recordings of a task in a study must use one batch size: the batch decides each problem's random tokens $z$ (§4.3, Seeds). Since the sampler draws from the global stream only $z$ and the final decode's noise, the same for any $N$ and $T$, a batch starts from the same $z$ at every $N$ and $T$.
+- **GSM8K scoring** (`--workers`): each distinct program runs in a fresh Python process, about 0.6 s each on the NFS home (numpy import, two runs of the program). With 30 processes, 1,381 programs took 26 s; the queue gives each GSM8K recording 16 (§10.5).
+- **Several recordings per GPU.** After sampling, a recording scores its decodes and writes its files on one CPU core: for a Sudoku chunk (250 × 512) 33 s of GPU stage and then 185 s of CPU (90 s writing the 256,000 decodes, about 60 s compressing the `.npz` files), so the GPU is busy 14% of the recording (Maze 24%, GSM8K 68%). The queue of the learned-detection study (`experiments_pablo/learned_detection/run_recordings.py`) therefore runs up to 3 recordings per GPU, GPU memory permitting, dearest first. Two GSM8K recordings at batch 32 on one GPU, the second started 60 s after the first, took 223 s for both against about 244 s one after the other. Where their GPU stages overlap, each runs 1.5–1.8 times slower. Three recordings at once, one per task (Sudoku 250 × 256, Maze 125 × 256, GSM8K 64 × 64), were done in 169 s against about 322 s one after another. A single recording leaves gaps between its kernels that another one fills, so sharing hides the CPU work and adds some GPU throughput too. The queue starts recordings on one GPU 30 s apart (`--stagger`), so that their CPU parts do not coincide.
+
+### 10.4 Runtime and memory on the A100
+
+Smoke jobs of 2026-11-29 (`scripts/scicore/smoke.sbatch`: jobs 34937631 `gsm8k`, 34938138 `grids`, 34938607 `queue`; outputs in `.cache/smoke/<job>-<part>/`, git-ignored; `scripts/scicore/smoke_report.py summary <folder>` prints these). One recording alone on one A100-SXM4-40GB, 30 sandbox processes for GSM8K. "Pass" = sampler step + metrics; "GPU busy" = nvidia-smi's utilization averaged over the recording.
+
+| Recording | Batch, metrics | Model per pass | Metrics per pass | GPU stage | Scoring | Total | GPU busy | Peak GPU memory |
+|---|---|---|---|---|---|---|---|---|
+| GSM8K 16 × 32, T = 0.1 | 4, loop | 25 ms | 60 ms | 13 s | 6 s (200 programs) | 34 s | 28% | 3.3 GiB |
+| GSM8K 64 × 32, T = 0.1 | 64, loop | 212 ms | 944 ms | 38 s | 27 s (924) | 83 s | 45% | 30.3 GiB |
+| GSM8K 64 × 32, T = 0.1 | 32, loop | 107 ms | 472 ms | 38 s | 26 s (949) | 83 s | 45% | 15.9 GiB |
+| **GSM8K 64 × 256, T = 0.1** (a base chunk) | 64, loop | 203 ms | 945 ms | 294 s | 82 s (1,381) | 427 s | 68% | 30.3 GiB |
+| GSM8K 64 × 64, T = 1 | 64, loop | 195 ms | 941 ms | 73 s | 111 s (5,043) | 210 s | 35% | 27.3 GiB |
+| Sudoku 250 × 32, T = 1 | 250, loop | 64 ms | 283 ms | 12 s | 6 s | 36 s | 11% | 1.5 GiB |
+| Sudoku 250 × 32, T = 1 | 250, batched | 65 ms | 8 ms | 3 s | 6 s | 25 s | 8% | 1.5 GiB |
+| **Sudoku 250 × 512, T = 1** (a base chunk) | 250, batched | 57 ms | 7 ms | 33 s | 90 s | 218 s | 14% | 1.5 GiB |
+| Maze 125 × 32, T = 1 | 125, loop | 73 ms | 348 ms | 14 s | 2 s | 34 s | 17% | 1.4 GiB |
+| Maze 125 × 32, T = 1 | 125, batched | 73 ms | 7 ms | 3 s | 2 s | 23 s | 10% | 1.4 GiB |
+| **Maze 125 × 512, T = 1** (a base chunk) | 125, batched | 65 ms | 6 ms | 37 s | 13 s (949 distinct grids) | 146 s | 24% | 1.4 GiB |
+
+- Per problem and pass on the GPU: GSM8K 18.0–18.5 ms at batch 32 or 64; Sudoku 0.26 ms and Maze 0.58 ms batched at the chunk sizes above. What follows the GPU stage (scoring, writing `decodes.jsonl`, compressing the `.npz` files) costs about 6 ms per problem and pass for GSM8K, plus its sandbox (0.02 s per distinct program with 30 processes), and 1.3–1.5 ms for Sudoku and Maze, on one core. Start-up is 15–20 s once the `.pyc` files exist.
+- The lab's own evaluations are fast: GSM8K 64 × 32 in 20 s, Sudoku 128 × 256 in 35 s, Maze 125 × 32 in 23 s, start-up included.
+- Files: a Sudoku base chunk writes 566 MB (`metrics.npz` 194, `topk.npz` 268, `decodes.jsonl` 103), a Maze one 674 MB (346, 246, 81), a GSM8K one about 250 MB.
+- GSM8K writes more distinct programs at higher $T$: 64 problems give 924 (N = 32) and 1,381 (N = 256) at $T = 0.1$, and 5,043 at N = 64, $T = 1$. At $T = 1$ the sandbox takes longer than the GPU stage.
+
+### 10.5 Running jobs
+
+Every job script sources `scripts/scicore/env.sh`, runs from the repo root, and writes its Slurm log to `.cache/slurm/<name>-<job id>.out` (`mkdir -p .cache/slurm` first: Slurm does not create the folder). Before asking Pablo, look at the queue, then ask Slurm when the job would start, which submits nothing:
+
+```bash
+sinfo -N -p a100,a100-fast,a100-80g -O 'NodeList:8,StateCompact:8,GresUsed:30,CPUsState:18'   # free GPUs
+squeue -p a100,a100-fast,a100-80g -t PD                                                       # who waits
+sbatch --test-only <the same options and script>     # "Job N to start at <time> ... on nodes ..."
+```
+
+| Script | What | Default resources |
+|---|---|---|
+| `scripts/scicore/make_dataset.sbatch sudoku\|maze` | The lab's dataset of a task, generated once and checked (§10.2) | `scicore`, QoS `6hours`, 32 GB; set `--cpus-per-task` and `--time` |
+| `scripts/scicore/smoke.sbatch gsm8k\|grids\|queue` | The smoke tests of §10.4 and §10.6 | `a100-fast`, `a100-6hours`, 1 GPU, 32 CPUs, 96 GB, 45 min |
+| `scripts/scicore/queue.sbatch <queue script> <args>` | A recording queue over every GPU of the job, e.g. `experiments_pablo/learned_detection/run_recordings.py --run --phase 1` | the whole `a100-fast` node: 4 GPUs, 128 CPUs, 480 GB, `a100-6hours`, 6 h |
+
+- **`a100-fast` first.** It is one node with 4 A100s and takes only `a100-30min` and `a100-6hours` jobs. On 2026-11-29 it was idle while `a100` had all 40 GPUs busy and 111 jobs waiting (other users' 6-hour and 1-day jobs), with estimated starts hours away. `--test-only` shows which applies at the time.
+- **The learned-detection queue** (`experiments_pablo/learned_detection/run_recordings.py`) lists its 92 recordings with their status and estimated cost when run without `--run`. With `--run`, inside a job, it starts up to `--per-gpu` (default 3) recordings per GPU, as GPU memory allows (two GSM8K recordings fill an A100 40 GB), dearest first. It gives each GSM8K recording the job's CPUs over twice its GPUs as sandbox processes, at least 8. It never starts a recording that would not end before the job's time limit (estimate × 1.5), stops starting new ones after a failure or when `data/STOP` exists, and moves incomplete folders aside. `--pilot` cuts every run to 8 problems × 8 passes, into `data/pilot/`, to test the queue itself (§10.6). `--simulate <GPUs>` gives, before asking for a job, the queue's wall time and the GPU- and CPU-hours it would allocate, simulated from its cost model, with no gain from sharing a GPU, so an upper bound (e.g. `--phase 1,2 --simulate 4`: 30 min, 2.0 GPU-h, 64 CPU-h). Its log: `experiments_pablo/learned_detection/data/queue.log`; the GPUs' utilization every 5 s: `.cache/slurm/law-queue-<job id>.gpu.csv`.
+- **Follow a job:** `squeue -u $USER`, `tail -f .cache/slurm/<name>-<id>.out`, `sstat -j <id>.batch --format=AveCPU,MaxRSS` (CPU time and memory so far), and for the queue `tail -f experiments_pablo/learned_detection/data/queue.log`. Cancel only our own jobs: `scancel <id>`.
+- **Cost of a finished job,** to record in the notebook:
+
+  ```bash
+  sacct -j <id> --format=JobID,JobName,Partition,QOS,AllocTRES%60,Elapsed,TotalCPU,State -P
+  ```
+
+  GPU-hours = GPUs × elapsed hours, CPU-hours = CPUs × elapsed hours (allocated, not used). CHF = 0.20 × GPU-h + 0.002 × CPU-h at the internal rate, or 0.80 and 0.008 at the external academic rate (experiments_pablo/AGENTS.md, "Fees").
+
+### 10.6 Checks on the A100 (2026-11-29)
+
+| Check | Result |
+|---|---|
+| `scripts/check_shim.py` | shim OK |
+| Faithfulness (§4.6): the recorder's final decodes against the lab's evaluation of the same settings | identical: GSM8K 16 × 32 at batch 4 (16/16), 64 × 32 at batch 64 and at 32 (64/64 each); Sudoku 250 × 32 at batch 250 (250/250, both metrics modes); Maze 125 × 32 at batch 125 (125/125, both modes) |
+| `--metrics loop` against `batched` | bit-identical recordings (Sudoku 250 × 32, Maze 125 × 32; `smoke_report.py same`) |
+| The learned-detection queue, `run_recordings.py --run --pilot --phase all --per-gpu 3`, on 2 GPUs | all 92 runs cut to 8 problems × 8 passes (56 distinct) in 200 s, no failure; each on the GPU the queue gave it (`meta.json` `machine`); every two of one chunk and seed at different $T$ start from identical $z$ (20/20) |
+| Datasets against Pablo's machine and the lab | Sudoku: the first 128 validation solutions equal the ground truths of `runs/sudoku-hard/steps256_T1_n128_bs64_check-recorder` (128/128). Maze: all 1,000 validation mazes pass `maze_data.py --check` against the lab's released `results.json` |
+| The A100 against the RTX 2060, the lab's evaluation at the same settings, seed, batch and subset (runs/ in git) | GSM8K 16 × 32, $T = 0.1$, batch 4: **5/16** final programs identical, 6 against 8 correct. Sudoku 128 × 256, $T = 1$, batch 64: 123/128 grids identical, correctness the same on 128/128 (122 correct each). Maze 16 × 256, $T = 1$, batch 16: 16/16 identical (15 correct each) |
+
+**So recordings from the two machines must not be mixed in one comparison** (experiments_pablo/AGENTS.md, "One machine per comparison"). GSM8K diverges most: at $T = 0.1$ a different bf16 rounding of the logits changes which token wins near-ties, and a different token changes the rest of the program.
+
+### 10.7 Troubleshooting on sciCORE
+
+| Symptom | Cause / fix |
+|---|---|
+| The first Python process of a new clone sits for 2 min before doing anything | uv installs without bytecode; the first imports compile into `.cache/pycache/`. Once only |
+| A CPU job's last step sat almost idle for 8 min (`make_dataset.sbatch sudoku` on a busy node, `sca04`), where the same check took 12–64 s on the login node | Probably imports from the NFS home on a loaded node. Harmless; give CPU jobs some slack in `--time` |
+| A job script hangs after its tests, with the GPU idle | A bare `wait` also waits for background helpers such as the `nvidia-smi` monitor. Wait for the PIDs of the steps (`wait "$P1" "$P2"`). Fixed in `smoke.sbatch` on 2026-11-29, after job 34938138 idled for 11 min |
+| `torch.OutOfMemoryError` with two GSM8K recordings on one GPU | Batch 64 takes 30 GiB; use 32 (16 GiB), as the learned-detection queue does |
+| A recording or lab evaluation starts generating a dataset inside a GPU job | The dataset is missing from `data_cache/`: generate it with `make_dataset.sbatch` (§10.2) |
+| `~/.cache/...` or `~/.local/...` appears | Something ran without `source scripts/scicore/env.sh`. Move nothing by hand without checking what wrote it |

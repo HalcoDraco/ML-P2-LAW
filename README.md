@@ -51,6 +51,8 @@ Run every command below from the repo root.
 
 **Only viewing the dashboard?** Run `setup_env.sh`, import a teammate's recordings ([Sharing recordings](#sharing-recordings)), then build it ([The dashboard](#the-dashboard)). That needs neither a checkpoint nor the GPU.
 
+**On the sciCORE cluster** (Basel's A100s; Pablo's account), run `source scripts/scicore/env.sh` first in every shell and job. It keeps every cache and tool inside the repo. The cluster has no `uv`, so a copy lives in `.cache/tools/uv/`. Datasets, recordings and analyses run as Slurm jobs (`scripts/scicore/*.sbatch`), never on the login node. [AGENT_DOCUMENTATION.md §10](AGENT_DOCUMENTATION.md#10-scicore-the-a100-cluster-of-the-university-of-basel) has the setup, the measured speeds and the job scripts. Recordings made there differ from those of another GPU, so don't mix machines in one comparison.
+
 ## Models
 
 Everything we run is a **model**: one of the lab's sampling scripts plus a checkpoint the lab released. The models are listed in [`models.toml`](models.toml), and every script takes a model name. To see them, with their task and whether their checkpoint is downloaded:

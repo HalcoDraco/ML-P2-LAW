@@ -2,10 +2,12 @@
 
 Pablo's request of 2026-11-29. **Status: planned, nothing run yet.** This file is the plan to follow.
 
+**Since 2026-11-29 the whole study runs on sciCORE's A100s** (Pablo's decision): every recording, those of Phase 1 included, is made there by `run_recordings.py`, and the analysis runs in CPU jobs there. The setup is done and tested, and the costs are measured (§2.3; AGENT_DOCUMENTATION.md §10). The RTX 2060 recordings of the halves (`old/settle_detection/data/`) are not in the cluster's clone, and they must not be mixed with A100 recordings in any case. So every count below that comes from them (§1.2, §1.4, §2.2's table) is to be redone on the A100 recordings before any model is fitted (§5.0).
+
 The two earlier studies used one per-pass signal and a threshold. One predicted when a problem has settled (O14, H15, [old/settle_detection/](old/settle_detection/)), the other which problems end wrong (O12, H13, [old/wrong_detection/](old/wrong_detection/)). This study replaces the threshold with small classifiers that read several signals at once and are conditioned on the pass. It also adds Pablo's final target: a problem that is wrong and will not be corrected. Both earlier studies moved into `old/` on 2026-11-29; only their paths changed. This study reads their recordings and their split.
 
-- **Phase 1** (Pablo's points 1–2) runs on those recordings, on the CPU.
-- **Phase 2** (points 3–5) needs new recordings on a grid of $N$ and $T$: about 5.5 h of GPU, to be approved after Phase 1 (§2.2).
+- **Phase 1** (Pablo's points 1–2) runs on the halves, recorded again on the A100 (§2.1, §2.3), then on CPUs.
+- **Phase 2** (points 3–5) needs new recordings on a grid of $N$ and $T$ (§2.2). On the RTX 2060 that was about 5.5 h of GPU, to approve after Phase 1. On the A100 it is about 0.5 h of GPU stage, roughly 0.8 allocated GPU-hours (§2.3), so it can be recorded together with Phase 1 if Pablo agrees (§10).
 - **Phase 3** (point 6) runs only if the first two work.
 
 The report will be `learned_detection.ipynb`, findings first, like the earlier reports. The results go into the research notebook and the plan (`experiments_pablo/RESEARCH_PLAN.md`: O16, H18–H20). Notation: [NOTATION.md](../../NOTATION.md); pass $s = 1, \dots, N$ runs at time $t_s = 1 - (s-1)/N$. Paths are relative to the repo root, except `old/`, `data/` and `dev/`, which are this folder's.
@@ -120,13 +122,13 @@ Three consequences shape the plan:
 
 ### 2.1 Phase 1: the halves
 
-The 24 recordings of the settle-detection study (`old/settle_detection/data/`) and its split (`old/settle_detection/splits.json`). These are the same problems, so the B numbers compare directly with O12 and O14.
+The problems, chunks and seeds of the settle-detection study's 24 recordings (its split, `old/settle_detection/splits.json`), **recorded again on the A100** into `data/recordings/` (`run_recordings.py --phase 1`, §2.3). They are the same problems, so the B numbers still compare with O12 and O14, but no longer exactly. The recordings differ from the RTX 2060's (§2.3), and the batch sizes changed: Sudoku 250, Maze 125 and GSM8K 32, against 64, 16 and 4.
 
-| Task | Model | $N$ | $T$ | Problems, A + B | Recordings | Size |
-|---|---|---|---|---|---|---|
-| GSM8K | `gsm8k-ft50k` | 256 | 0.1 | 256 + 256 | 4 + 4 chunks of 64 | 1.2 GB |
-| Sudoku | `sudoku-hard` | 512 | 1 | 1000 + 1000 | 4 + 4 chunks of 250 | 4.5 GB |
-| Maze | `maze-hard` | 512 | 1 | 500 + 500 | 4 + 4 chunks of 125 | 5.4 GB |
+| Task | Model | $N$ | $T$ | Problems, A + B | Recordings | Batch (A100) | Size |
+|---|---|---|---|---|---|---|---|
+| GSM8K | `gsm8k-ft50k` | 256 | 0.1 | 256 + 256 | 4 + 4 chunks of 64 | 32 | 1.2 GB |
+| Sudoku | `sudoku-hard` | 512 | 1 | 1000 + 1000 | 4 + 4 chunks of 250 | 250 | 4.5 GB |
+| Maze | `maze-hard` | 512 | 1 | 500 + 500 | 4 + 4 chunks of 125 | 125 | 5.4 GB |
 
 Chunk $k$ of half A has seed $100 + k$, and chunk $k$ of B has seed $200 + k$.
 
@@ -157,31 +159,66 @@ Pablo's points 3–5; to approve after Phase 1.
 
 **The grid:**
 
-| Task | Model | $N$ (at the base $T$) | $T$ (at a fixed $N$) | Problems | New recordings | GPU | Disk |
-|---|---|---|---|---|---|---|---|
-| Sudoku | `sudoku-hard` | 32, 64, 128, 256, (512) at $T = 1$ | 0.1, 0.5, 2 at $N = 32$ and $128$ | chunks A0 + B0: 250 + 250 | 10 settings × 2 chunks | 45–50 min | 2.1 GB |
-| Maze | `maze-hard` | 32, 64, 128, 256, (512) at $T = 1$ | 0.1, 0.5, 2 at $N = 32$ and $128$ | A0 + B0: 125 + 125 | 10 × 2 | about 1 h | 2.5 GB |
-| GSM8K | `gsm8k-ft50k` | 64, 128, (256) at $T = 0.1$ | 0.3, 1 at $N = 64$ | A0, A1 + B0, B1: 128 + 128 | 4 × 4 | about 3.7 h | 0.7 GB |
+| Task | Model | $N$ (at the base $T$) | $T$ (at a fixed $N$) | Problems | New recordings | RTX 2060 (planned) | A100: alone, of it GPU stage | Disk |
+|---|---|---|---|---|---|---|---|---|
+| Sudoku | `sudoku-hard` | 32, 64, 128, 256, (512) at $T = 1$ | 0.1, 0.5, 2 at $N = 32$ and $128$ | chunks A0 + B0: 250 + 250 | 10 settings × 2 chunks | 45–50 min | 19 min, 2 min | 2.1 GB |
+| Maze | `maze-hard` | 32, 64, 128, 256, (512) at $T = 1$ | 0.1, 0.5, 2 at $N = 32$ and $128$ | A0 + B0: 125 + 125 | 10 × 2 | about 1 h | 15 min, 2 min | 2.5 GB |
+| GSM8K | `gsm8k-ft50k` | 64, 128, (256) at $T = 0.1$ | 0.3, 1 at $N = 64$ | A0, A1 + B0, B1: 128 + 128 | 4 × 4 | about 3.7 h | 60 min, 25 min | 0.7 GB |
 
-The settings in parentheses are recorded already: they are the halves. In total, about **5.5 h of GPU and 5.3 GB**. Sudoku and Maze go first (about 1.8 h); GSM8K runs overnight.
+The settings in parentheses are the halves' (Phase 1). In total about **5.3 GB**. On the RTX 2060 the grid was about 5.5 h of GPU. On the A100 it is 1.6 h of recording time if the 56 recordings run one after another, 0.49 h of it GPU stage, and about 0.8 allocated GPU-hours in a queue that shares the GPUs (§2.3). The "A100" column is the queue's cost model (`run_recordings.py`), measured on 2026-11-29.
 
-- **Problems and seeds.** Each new recording uses a chunk of the halves with that chunk's seed. So every new run pairs with the recorded one by problem, batch and seed. The pilot checks that they also start from the same initial tokens $z$ (in `step0.npz`).
+- **Problems and seeds.** Each new recording uses a chunk of the halves with that chunk's seed and batch size, so it pairs with the Phase 1 recording of that chunk by problem, batch and seed. The sampler draws only $z$ and the final decode's noise from the global stream, the same amounts whatever $N$ and $T$, so each batch starts from the same initial tokens $z$ at every setting. Sudoku and Maze have one batch per chunk; GSM8K has two of 32, and each pairs. The pilot checks this in `step0.npz`.
 - **Use for points 3–5:**
   - Point 3 is the $N$ column.
   - Point 4 is the $T$ column together with the base $T$ at the same $N$: Sudoku and Maze at $N = 128$, and again at 32; GSM8K at $N = 64$.
   - Point 5 uses every setting of a task.
 - **Temperatures.** Sudoku and Maze use the config sweep's values (O15: 0.1, 0.5, 1, 2), so the two studies share them. Both checkpoints were trained with carry temperatures in $[0.5, 2]$, so $T = 0.1$ is outside the training range. The paper reports GSM8K at 0.1 and 1.
 - **Sudoku has few wrong puzzles:** about 10 per chunk at $T = 1$. So on Sudoku, points 3–5 are mostly about settling (choice in §10).
-- **Cost.** It comes from the queue log of 2026-11-20, per problem and pass: 5.2 ms (Sudoku), 13.7 ms (Maze), 163 ms (GSM8K, mostly the scoring of both decodes). It assumes that nothing else uses the GPU. GSM8K at $T = 1$ produces more distinct programs, and so more to score.
-- **Where the recordings go:** `data/recordings/<model>/<chunk>_steps<N>_T<T>_n<P>_bs<b>_seed<s>/`, git-ignored and outside `raw_data/`, like the halves.
-- **The queue,** `run_recordings.py`, follows `old/settle_detection/run_recordings.py`:
-  - it lists the runs with their status;
-  - `--run` records what is missing, cheapest task first;
+- **Cost.** On the RTX 2060 (the queue log of 2026-11-20), per problem and pass: 5.2 ms (Sudoku), 13.7 ms (Maze) and 163 ms (GSM8K, mostly the scoring of both decodes). On the A100, the GPU stage takes 0.26 ms, 0.58 ms and 18 ms, and the CPU work after it 1.3, 1.5 and 6 ms (GSM8K's sandbox comes on top: 0.02–0.04 s per distinct program). GSM8K at $T = 1$ produces more distinct programs (5,043 against about 1,100 per 64 problems at $N = 64$), and so more to score (§2.3).
+- **Where the recordings go:** `data/recordings/<model>/<chunk>_steps<N>_T<T>_n<P>_bs<b>_seed<s>/`, git-ignored and outside `raw_data/`, with the re-recorded halves (§2.1).
+- **The queue,** `run_recordings.py` (written 2026-11-29; its docstring has the details) lists all 92 runs of the study with their status and estimated cost: Phase 1 (`--phase 1`), the grid (`2`) and the optional second seed (`seed2`). With `--run` it records what is missing:
+  - inside a Slurm job, over every GPU of it, up to `--per-gpu` (3) recordings per GPU as memory allows, dearest first, starts on one GPU `--stagger` (30 s) apart;
   - it refuses to start if `nvidia-smi` shows another process;
   - it moves an incomplete folder aside;
   - it logs to `data/queue.log`;
-  - it stops after the current run when `STOP` exists in this folder.
-- **Optional, for a restart policy:** a second seed of half B at the base settings (GSM8K 3 h, Sudoku 45 min, Maze 1 h). A run given up as doomed could then be replaced, offline, by the other seed's run (§6). No problem of the halves has two seeds today.
+  - it stops starting new recordings when `data/STOP` exists, after a failure, or when one would not end before the job's time limit;
+  - `--pilot` cuts every run to 8 problems × 8 passes, into `data/pilot/`, to test the queue (done 2026-11-29, §2.3).
+- **Optional, for a restart policy:** a second seed of half B at the base settings, seed $300 + k$ for chunk B$k$ (`--phase seed2`). It was 4.7 h of GPU on the RTX 2060; on the A100 it is 0.4 h of GPU stage, about 0.6 allocated GPU-hours. A run given up as doomed could then be replaced, offline, by the other seed's run (§6). No problem of the halves has two seeds today.
+
+### 2.3 On sciCORE: where the recordings are made, and what they cost
+
+Pablo decided on 2026-11-29 to run the whole study on sciCORE's A100s, the halves of Phase 1 included, so that no comparison mixes machines. AGENT_DOCUMENTATION.md §10 has the setup, the job scripts and every measurement, and `experiments_pablo/AGENTS.md` ("Pablo's compute clusters") has his rules. In short: no job without his confirmation and its estimated GPU-hours, `sbatch --test-only` first, nothing outside the repo's folder, and A100s only.
+
+**Why the halves are recorded again.** The lab's evaluation at identical settings, seed, batch and problems on the A100 and on the RTX 2060 gave the same final answer for 5/16 GSM8K problems (16 × 32, $T = 0.1$), 123/128 Sudoku puzzles (128 × 256, $T = 1$) and 16/16 mazes (16 × 256). On GSM8K the trajectories differ, not just their last bits. The labels of §1.4 and the reference numbers of §1.2 will move with them, so they are recomputed on the A100 halves (§5.0).
+
+**Settings on the A100** (measured; AGENT_DOCUMENTATION.md §10.3–§10.4):
+- one batch per chunk for Sudoku (250) and Maze (125); for GSM8K two batches of 32 per chunk (16 GiB each), so that two GSM8K recordings share one A100 40 GB;
+- `--metrics batched` for Sudoku and Maze: it gives bit-identical recordings, with metrics 35–50 times faster than the loop. GSM8K keeps `loop`, since its prompts differ in length;
+- per recording alone, the GPU stage is 0.26 ms (Sudoku), 0.58 ms (Maze) and 18 ms (GSM8K) per problem and pass, followed by CPU work (scoring, writing, compressing) of 1.3, 1.5 and about 6 ms, plus GSM8K's sandbox. A recording alone keeps the GPU busy 14% (Sudoku), 24% (Maze) and 68% (GSM8K, base chunk) of its time. Three at once on one GPU, one per task, finished in 169 s against about 322 s one after another;
+- the queue therefore runs up to 3 recordings per GPU (two GSM8K at most), started 30 s apart, over every GPU of the job. Its pilot (2026-11-29, job 34938607) ran all 92 runs cut to 8 problems × 8 passes on 2 GPUs: all 56 distinct pilot recordings in 200 s, no failure, each on the GPU the queue gave it, and every two of one chunk and seed at different $T$ start from identical $z$ (20/20 pairs).
+
+**Cost of the recordings.** The table is a simulation of the queue with its measured cost model, on the `a100-fast` node (4 A100s, 128 CPUs, jobs of at most 6 h), assuming sharing gains nothing on the GPU, so it is conservative: in the tests, sharing gave 1.2–1.9 times the throughput. CHF is given at the internal rate (0.20 per GPU-hour, 0.002 per CPU-hour) and the external academic one (0.80, 0.008); which one applies is not known (`experiments_pablo/AGENTS.md`, "Fees").
+
+| Recordings | Their time alone, of it GPU stage | Wall time, 4 GPUs | Allocated | CHF internal / external |
+|---|---|---|---|---|
+| Phase 1: 24 | 1.9 h, 0.82 h | about 20 min | 1.2–1.4 GPU-h, 40–45 CPU-h | 0.3–0.4 / 1.3–1.5 |
+| Phases 1 + 2: 80 | 3.5 h, 1.31 h | about 30 min | 1.9–2.2 GPU-h, 60–70 CPU-h | 0.5–0.6 / 2.0–2.3 |
+| Phases 1 + 2 + seed2: 92 | 4.4 h, 1.73 h | about 35–40 min | 2.4–2.8 GPU-h, 80–90 CPU-h | 0.6–0.7 / 2.6–3.0 |
+
+On one GPU (`--gres=gpu:1 --cpus-per-task=32`) the same work takes about 4 times longer, for the same GPU-hours: Phase 1 in about 70 min, Phases 1 + 2 in about 2 h. On 2026-11-29 `a100-fast` was idle, while `a100` had all 40 GPUs busy and starts hours away, so check `sbatch --test-only` first. Disk: about 16 GB of recordings in `data/recordings/` (Phase 1 11 GB, grid 5.3 GB, seed2 5.5 GB).
+
+**Commands** (from the repo root, after `source scripts/scicore/env.sh`; each `sbatch` only with Pablo's confirmation):
+
+```bash
+.venv/bin/python experiments_pablo/learned_detection/run_recordings.py --phase all     # status, estimates
+.venv/bin/python experiments_pablo/learned_detection/run_recordings.py --phase 1,2 --simulate 4   # the job's cost
+sbatch --test-only scripts/scicore/queue.sbatch experiments_pablo/learned_detection/run_recordings.py --run --phase 1,2
+sbatch scripts/scicore/queue.sbatch experiments_pablo/learned_detection/run_recordings.py --run --phase 1,2
+tail -f experiments_pablo/learned_detection/data/queue.log
+sacct -j <job id> --format=JobID,JobName,Partition,QOS,AllocTRES%60,Elapsed,TotalCPU,State -P  # cost, notebook
+```
+
+**The analysis** (features, fits, report) runs in CPU jobs (`scripts/scicore/cpu.sbatch`, partition `scicore`), not on the login node. Give every scikit-learn fit `n_jobs` or OpenMP threads equal to the job's CPUs: inside a job, `os.cpu_count()` returns the node's 128.
 
 ## 3. Features
 
@@ -249,9 +286,10 @@ The models form a ladder from the old rules to free interactions. Each step adds
 ### Phase 1: one task at its settings (points 1–2; no GPU)
 
 **5.0 Checks, before any model:**
-- **labels:** $s^\star_i$ equals `settle.py`'s `sstar_argmax`, and $F_i$ equals the argmax decode's correctness at pass $N$, on every half;
+- **the A100 halves first** (§2.3): recount §1.4's table and H19's numbers on them, and note how they differ from the RTX 2060's. Every number quoted from O12 and O14 in this plan (§1.2, §1.4, §2.2) is the RTX 2060's;
+- **labels:** $s^\star_i$ equals `settle.py`'s `sstar_argmax`, and $F_i$ equals the argmax decode's correctness at pass $N$, on every half. `settle.py` reads its own `data/`, so point its `DATA` and `CACHE` at this study's `data/recordings/` and a cache of its own, and select the base setting's recordings (its glob `A*`/`B*` would also take the grid's and seed2's);
 - **causality:** the features of a recording cut after pass $s$ equal those of the full recording up to pass $s$, for several $s$ (a test in `dev/`);
-- **baseline:** M0 reproduces the B numbers of the old reports with their own decoders (§1.2), before it is refitted on argmax labels.
+- **baseline:** M0, run through `settle.py`'s and `detect.py`'s code on the A100 halves, gives numbers close to the old reports' B numbers with their own decoders (§1.2), but not equal to them, since the recordings differ (§2.3). Reproducing the old numbers exactly is possible only on the RTX 2060 recordings, on Pablo's machine. Then M0 is refitted on argmax labels.
 
 **5.1 Point 1, two models combined.** For each task, fit a model of $S$ and a model of $F$ (the label of O12; once settled, $W = F$), each with M0–M5. Then flag $Y$ in three ways:
 - (a) **AND:** $\hat P(S) \ge \lambda_S$ and $\hat P(F) \ge \lambda_F$, with the two thresholds chosen together on A for $Y$;
@@ -381,9 +419,9 @@ To add to the research plan:
 | Final target | $Y = S\,W$: wrong at every pass from $s$ to $N$ | $W\,F$: wrong now and at $N$ (differs on 0–4 problems per half) |
 | Test set | B of the earlier split, untouched until the end | grouped cross-validation over A and B together: twice the data, but no direct comparison with O12 and O14 |
 | Passes in the fit | the grid of §7 | all passes, weighted $1/s$ (an ablation either way) |
-| Phase 2 | the grid of §2.2, about 5.5 h of GPU, after Phase 1 | GSM8K reduced to $N$ = 64 and 128 at $T = 0.1$ (−1.5 h); or GSM8K at $N = 128$, $T = 1$ added, a setting on neither axis (+1.5 h); Sudoku also on the 74 puzzles that end wrong in the halves, with weights in the metrics (up to +6 min) |
+| Phase 2 | the grid of §2.2, after Phase 1 (on the A100: about 0.8 allocated GPU-hours, 0.2–0.6 CHF, §2.3) | recorded in the same job as Phase 1, before its analysis (proposed 2026-11-29: about 10 more minutes on the `a100-fast` node, and no second queue wait); GSM8K reduced to $N$ = 64 and 128 at $T = 0.1$; or GSM8K at $N = 128$, $T = 1$ added, a setting on neither axis; Sudoku also on the 74 puzzles that end wrong in the halves (their A100 count may differ), with weights in the metrics |
 | Its recordings | `data/recordings/`, not in the dashboard | `raw_data/`, in the dashboard |
-| Restart policy | not run; selective accuracy only | a second seed of half B (about 4.7 h of GPU) |
+| Restart policy | not run; selective accuracy only | a second seed of half B (`--phase seed2`; on the A100 about 0.6 allocated GPU-hours, 0.1–0.5 CHF) |
 | Point 6 | Sudoku cells, and token settling on all tasks | Maze cells too, with a definition of a wrong cell |
 
 ## 11. What changed from Claude Chat's brief
@@ -422,30 +460,46 @@ Pablo's brief to Claude Chat, and the prompt it wrote back, are the source of mo
 
 ## 12. Procedure
 
+0. **Recordings, on sciCORE** (§2.3; AGENT_DOCUMENTATION.md §10). Ask Pablo to confirm the job, with its estimated GPU-hours and cost and the phases it records (Phase 1 alone, or 1 + 2, or with seed2: §10). Check the start with `sbatch --test-only`, then submit `scripts/scicore/queue.sbatch experiments_pablo/learned_detection/run_recordings.py --run --phase <...>`. Record the job in the notebook, with its `sacct` cost and the queue's summary, and recount §1.4 on the A100 halves (§5.0).
 1. **Features.** Write `features.py`: the labels and features of every recording of the halves, cached, with the checks of §5.0. Add a notebook entry.
 2. **Models.** Write `models.py` and `evaluate.py`. Reproduce M0 first. Then fit M0–M5 for $S$ and $F$ on A (inner cross-validation), the combinations (a)–(e) and the ablations, in the background.
 3. **Test on B, once.** Write Phase 1's part of the report, a notebook entry, and the updates to the plan (O16, H18, H19).
 4. **Show Pablo**, and decide Phase 2 with him (§10).
 5. **Phase 2:**
-   - write `run_recordings.py`;
-   - record a pilot: Sudoku, chunk A0, $N = 32$, $T = 0.1$ (about 1 min);
-   - on the pilot, check the initial tokens and the clocks of §2.2;
-   - record Sudoku and Maze (about 1.8 h), then GSM8K (about 3.7 h, overnight), with notebook entries at the start and the end;
+   - `run_recordings.py` is written, and its pilot passed on 2026-11-29 (§2.3): same $z$ across $T$ in 20/20 pairs;
+   - record the grid with `--phase 2`, unless it was recorded with Phase 1 (step 0): about 0.8 allocated GPU-hours, with notebook entries at the start and the end;
+   - check on the grid's recordings that each chunk starts from the same $z$ at every $N$ and $T$ (`step0.npz`), and the clocks of §2.2;
    - analyse points 3–5, write their part of the report, and update H20.
 6. **Phase 3,** if points 1–5 work.
 7. **Bookkeeping:** a `README.md` for this folder; the study lists in `experiments_pablo/AGENTS.md`, `experiments_pablo/README.md` and the root `AGENTS.md`; the research plan.
 
 ## 13. Estimate
 
-**Phase 1, CPU only:**
-- **Features:** about 1 min per recording, like `settle.py`'s signal cache, so 25–30 min once for the 24.
-- **Fits:** the pass grid gives A 12k rows (GSM8K), 28k (Maze) and 56k (Sudoku). A boosted model takes seconds, and the spline model (about 35 × 9 columns) tens of seconds.
-- **All fits together:** the inner cross-validation of every model, target and ablation takes about 1–3 h in the background.
-- **Report:** about 10 min to execute from the cached fits.
+Revised 2026-11-29 for sciCORE. The recordings are measured (§2.3); the analysis is a rough guess, since its code does not exist yet.
 
-**Phase 2:** 5.5 h of GPU (§2.2), plus the same analysis on about three times as many rows.
+**Recordings, on the A100s** (§2.3; a simulation of the queue on the 4-GPU `a100-fast` node from measured costs, conservative):
+- Phase 1, 24 recordings: about 20 min, 1.2–1.4 GPU-hours and 40–45 CPU-hours allocated;
+- Phases 1 + 2, 80 recordings: about 30 min, 1.9–2.2 GPU-hours, 60–70 CPU-hours;
+- with seed2, 92: about 35–40 min, 2.4–2.8 GPU-hours, 80–90 CPU-hours.
 
-**Disk:** about 0.3 GB of features; 5.3 GB of Phase 2 recordings.
+**Analysis, in CPU jobs** (partition `scicore`; allocated CPU-hours = CPUs × wall time):
+- **Phase 1:**
+  - features: about 1 min per recording on one core, like `settle.py`'s signal cache; 24 recordings in about 5 min on 8 processes;
+  - fits: the pass grid gives A 12k rows (GSM8K), 28k (Maze) and 56k (Sudoku). A boosted model takes seconds, and the spline model (about 35 × 9 columns) tens of seconds;
+  - all fits together, the inner cross-validation of every model, target and ablation: about 1–3 h on Pablo's 16 threads, so a 32-CPU job of 1–3 h, 30–100 CPU-hours;
+  - report: about 10 min.
+- **Phase 2:** the same analysis on about three times as many rows: a 32-CPU job of 3–8 h, 100–250 CPU-hours.
+- **Phase 3,** if run: Sudoku's rows are (puzzle, pass, cell), so 81 times more per pass than Phase 1's; perhaps 50–150 CPU-hours.
+
+**In all** (the analysis's share is the uncertain part):
+- 2.0–2.8 GPU-hours;
+- 250–550 CPU-hours, those of the GPU jobs included;
+- about 1–2 CHF at the internal rate and 4–7 CHF at the external academic one, against the team's cap of 100 CHF;
+- compute wall time about 0.5 h on the GPUs and 5–15 h on CPUs, not counting the queues' waits or writing the code.
+
+The setup and smoke jobs of 2026-11-29 used 0.92 GPU-hours and 42 CPU-hours (0.27 CHF internal, 1.07 external; notebook).
+
+**Disk:** about 16 GB of recordings (Phase 1 11 GB, the grid 5.3 GB, seed2 5.5 GB) and 0.3–1 GB of features.
 
 ## 14. Files
 
@@ -455,8 +509,8 @@ Pablo's brief to Claude Chat, and the prompt it wrote back, are the source of mo
 | `features.py` | Labels and features per (problem, pass), cached (to write) | yes |
 | `models.py` | M0–M5, the grouped cross-validation, calibration, the combinations (a)–(e) (to write) | yes |
 | `evaluate.py` | The stopping and give-up rules, detector accuracy, metrics per pass bin, bootstrap and paired tests (to write) | yes |
-| `run_recordings.py` | Phase 2's queue (to write) | yes |
+| `run_recordings.py` | The queue of every recording of the study, Phase 1's (the halves, again on the A100), the grid and seed2's; written and tested 2026-11-29 (§2.2, §2.3) | yes |
 | `learned_detection.ipynb` | The report (to write) | yes |
 | `dev/` | The report's builder and its text, and the checks of §5.0 | no |
-| `data/` | `features/` and `fits/`; for Phase 2, `recordings/` and `queue.log` | no |
+| `data/` | `recordings/` (every recording of the study, §2.1–§2.3), `queue.log`, `STOP` (stops the queue), `pilot/` (the queue's pilot of 2026-11-29: 56 tiny recordings, 56 MB, deletable), `features/` and `fits/` | no |
 | `old/settle_detection/`, `old/wrong_detection/` | The two threshold studies (O14, O12), moved here on 2026-11-29 with only their paths changed. Their reports re-execute from here with identical text outputs. Their `data/` (the 24 recordings, 11 GB) and `dev/` came along | yes, except their `data/` and `dev/` |
