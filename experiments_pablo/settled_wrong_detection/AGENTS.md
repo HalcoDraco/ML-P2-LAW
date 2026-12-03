@@ -64,8 +64,8 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 |---|---|---|---|
 | 0 | Review of the sketch, Pablo's decisions, sketch updated | here | done 2026-12-03 |
 | 1 | **Code.** Route A's four vectors, the sample of per-slot $h^{(k)}$, and a recorder mode that applies Route B's per-slot models while sampling. The queue covers 69 recordings. The labels $W$, $F$ and the signals are implemented. Small tests on the CPU passed | login node, no job | done 2026-12-03, none |
-| 2 | **Pilot**: every recording cut to 8 problems × 8 passes, to test the code end to end and measure sizes and times | GPU job | < 0.2 GPU-h |
-| 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job | ≈ 1.5–2 GPU-h; ≈ 40 GB |
+| 2 | **Pilot**: every recording cut to 8 problems × 8 passes, to test the code end to end and measure sizes and times | GPU job `35276605` | done 2026-12-03, 0.13 GPU-h and 3.58 GB |
+| 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job `35313466`, CPU job `35354502` | done 2026-12-03, 1.87 GPU-h and 61.31 CPU-h, 50.63 GB of recordings |
 | 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | short job, GPU or CPU | < 0.5 GPU-h |
 | 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run must match stage 3 exactly (checked) | GPU job | ≈ 1–1.5 GPU-h |
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job | ≈ 10–30 CPU-h |
@@ -78,7 +78,9 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 
 - **Stage 1, code, is complete.** Seven CPU tests passed. A synthetic CPU test also verified exact replay through both recording modes. The queue lists 22 Sudoku, 22 Maze and 25 GSM8K recordings in both the full and pilot plans. GPU use and Slurm cost were zero.
 - **The extra GSM8K test is settled.** The queue uses the three replacements Pablo approved in the Data section of `SKETCH.md`. They occupy positions 11, 13 and 35 of the 64-question group. The five settings use seed 204. The pilot uses questions in positions 1 through 8.
-- **Stage 2, pilot, starts in Pablo's next chat.** Source `scripts/scicore/env.sh`, check the pilot plan below and prepare the job for Pablo's confirmation under the sciCORE rules. The pilot records 8 problems by 8 passes for each of the 69 entries. Verify completion, measure time and output sizes and log the actual cost and the findings in the notebook.
+- **Stage 2, pilot, complete (2026-12-03).** SciCORE job `35276605` on `a100` completed all 69 recordings of 8 problems by 8 passes in 7 min 44 s. Checked the labels, pooled features and hidden-state arrays, including 1,024 sampled problem-passes and 38 exact matches across repeated settings. The pilot recordings use 3.58 GB (3.48 GB sampled block outputs), at 0.034 CHF internal or 0.136 CHF external academic. Details are in the [research notebook](../RESEARCH_NOTEBOOK.md).
+- **Stage 3, first recordings, complete on sciCORE (2026-12-03).** A100 job `35313466` completed all 69 recordings (9,850 runs, 1,288,320 problem-passes) in 1 h 52 min 13 s. The files take 50.63 GB, including 38.22 GB of sampled block outputs. Job `35354502` on `scicore-fast` with QoS `fast` verified all recordings and rebuilt the dashboard with the 69 full and 69 pilot recordings. See `data/stage3_verification.json` for the checks and the [research notebook](../RESEARCH_NOTEBOOK.md) for resources and costs.
+- **Stage 4, Route B's per-slot models, awaits Pablo's approval.** The training inputs are the sampled block outputs and signals in the stage 3 recordings of A.
 
 ## Recording and reading the data
 
@@ -90,7 +92,36 @@ On the sciCORE login node, source `scripts/scicore/env.sh` from the repo root. T
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_stage1
 ```
 
+The pilot job used one A100, 32 CPUs, 96 GB RAM and a 10-minute limit. It ran up to four recordings at once with eight GSM8K scoring processes per recording. The queue estimated 7 min 35 s. Slurm estimated the earliest start on `a100` and started the job 6 min 15 s after submission.
+
+```bash
+source scripts/scicore/env.sh
+HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 sbatch --parsable \
+  --account=boguno0000 --partition=a100 --qos=a100-30min \
+  --job-name=law-sw-pilot --gres=gpu:1 --cpus-per-task=32 --mem=96G --time=00:10:00 \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  --pilot --run --per-gpu 4 --workers 8
+```
+
 With Pablo's approval for the respective job, pass the queue script and its `--run` argument to `scripts/scicore/queue.sbatch`. Keep `--pilot` for stage 2, pilot. All 69 pilot entries keep their chunk and seed, with the original $N$ in the directory name. Each uses the first eight problems of the chunk and eight passes. The full batch sizes are 250, 125 and 32 for Sudoku, Maze and GSM8K. For stage 5, second recordings, add `--route-b <models directory>` to the queue args.
+
+Stage 3 uses one A100 for all settings and a dependent CPU job to verify the files and rebuild the dashboard. The post-recording script `data/stage3_postflight.py` is local to the sciCORE checkout. It checks settings, prompts and initial tokens, scored decodes, the pass grid, pooled vectors and the sampled block outputs. It writes `data/stage3_verification.json` and updates `dashboard/data/` with both the pilot and full recordings.
+
+```bash
+source scripts/scicore/env.sh
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
+gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours \
+  --job-name=law-sw-first --gres=gpu:1 --cpus-per-task=32 --mem=96G --time=02:15:00 \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  --run --per-gpu 3 --workers 16)
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
+  --job-name=law-sw-check --cpus-per-task=2 --mem=32G --time=01:30:00 \
+  --dependency="afterok:${gpu_job%%;*}" --kill-on-invalid-dep=yes \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u \
+  experiments_pablo/settled_wrong_detection/data/stage3_postflight.py
+```
+
+After the recording job has succeeded, run the verification submission without the dependency options.
 
 First recordings live under `data/recordings/<model>/<recording>/`, with `data/pilot/` as the parent for the pilot. They add these arrays to the ordinary trajectory data.
 

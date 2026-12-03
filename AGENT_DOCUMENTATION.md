@@ -696,7 +696,6 @@ Pablo's sciCORE account was set up on 2026-11-29 for the learned-detection study
 ### 10.1 Rules in short
 
 - No Slurm job (`sbatch`, `srun`, `salloc`, arrays, smoke tests) without Pablo's confirmation. Each request names the job's partition, QoS, GPUs, CPUs, memory, time limit, its estimated GPU-hours and CPU-hours, and its cost under both fee categories (internal Uni Basel: 0.20 CHF per A100-hour, 0.002 per core-hour; external academic: 0.80 and 0.008). `sbatch --test-only` submits nothing and needs no confirmation.
-- A smoke or test job is submitted only if `sbatch --test-only` says it starts within 3 minutes.
 - A100 GPUs only (`a100`, `a100-fast`, `a100-80g`), and any CPU partition. Never H200, H100, L40s, RTX 4090 or Titan.
 - Nothing outside the repo's folder, and no change to the cluster's configuration. **`source scripts/scicore/env.sh`** in every shell and job: it keeps every cache and tool inside the repo (§10.2).
 - The login (`vscode`) node is shared by about 90 users: editing, git, downloads and short checks only. Datasets, recordings and model fits go into jobs.
@@ -775,6 +774,8 @@ sinfo -N -p a100,a100-fast,a100-80g -O 'NodeList:8,StateCompact:8,GresUsed:30,CP
 squeue -p a100,a100-fast,a100-80g -t PD                                                       # who waits
 sbatch --test-only <the same options and script>     # "Job N to start at <time> ... on nodes ..."
 ```
+
+Check `AllowQos` with `scontrol -o show partition <partition>` when choosing a partition. For CPU jobs on `scicore-fast`, use `--qos=fast` (up to 6 h). `sbatch --test-only` gave a start estimate for the incompatible `scicore-fast` and `6hours` combination on 2026-12-03, but the submitted job stayed pending. [sciCORE QoS documentation](https://docs.scicore.unibas.ch/HPC%20Cluster/batchcomputing/#quality-of-service-qos)
 
 | Script | What | Default resources |
 |---|---|---|
