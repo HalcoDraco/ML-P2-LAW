@@ -35,6 +35,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 - **Settled and wrong detection, stage 2, pilot, complete on sciCORE.** Job `35276605` verified 69 recordings of 8 problems by 8 passes, including 1,024 sampled problem-passes and 38 exact trajectory matches across repeated settings. It took 7 min 44 s on one A100 and wrote 3.58 GB. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
+- **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 
 - 🔧 **sciCORE set up for the learned-detection study** (Pablo's request, 2026-11-29; nothing of the study run yet). The clone has its lab submodules, a venv with uv's CPython 3.12 (uv itself extracted into the repo, every cache redirected into it by `scripts/scicore/env.sh`), the three checkpoints (sha256 OK, audited) and the Sudoku and Maze datasets. The datasets are identical to Pablo's machine's and the lab's (128/128 solutions; 1,000/1,000 mazes).
   - **Five jobs, all confirmed by Pablo:** two dataset jobs on CPUs and three smoke jobs on `a100-fast`. They used 0.92 GPU-h and 42 CPU-h: 0.27 CHF at the internal rate, 1.07 at the external academic one.
@@ -186,7 +187,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 7. Next steps
 
-- **Settled and wrong detection, stage 4, Route B's per-slot models.** Use the sample of block outputs from A to fit one model per fold and one on all of A for each task, after Pablo's approval. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
+- **Settled and wrong detection, stage 5, second recordings.** After Pablo's approval, replay the 69 recordings with the saved per-slot models to obtain Route B's pooled logits. Each replay must match the first recording exactly. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 
 1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).
@@ -299,6 +300,14 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | `steps256_T1_n16_bs16_check-recorder` (= the recording `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851`, identical grids) | 256 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 1 min 1 s (recording: 71 s) |
 | `raw_data/maze-hard/steps16_T1_n16_bs16_seed1_20261129-105036` (recording only) | 16 | 1 | 16 | 87.5% (14/16; exact 14/16) | – (90.9 at 4 NFE, 92.2 at 800) | 10 s |
 | `raw_data/maze-hard/steps64_T1_n16_bs16_seed1_20261129-105048` (recording only) | 64 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 20 s |
+
+**Settled and wrong detection, stage 4.** Slot-change log-loss in nats on the held-out folds of A, weighted equally across runs. The “ever” target covers changes through the final pass. [Training results](settled_wrong_detection/data/route_b_models/training.json)
+
+| Task | 1 pass | 4 passes | 16 passes | Ever | Overall |
+|---|---:|---:|---:|---:|---:|
+| Sudoku | 0.02451 | 0.02735 | 0.03112 | 0.03138 | 0.02859 |
+| Maze | 0.00188 | 0.00278 | 0.00425 | 0.00535 | 0.00356 |
+| GSM8K | 0.02006 | 0.03334 | 0.04287 | 0.04117 | 0.03436 |
 
 ## 9. Constraints and resources
 

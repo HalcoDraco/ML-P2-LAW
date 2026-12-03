@@ -54,7 +54,9 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `run_recordings.py` | Lists and queues the 69 recordings from the sketch |
 | `hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory |
 | `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
+| `train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
 | `test_stage1.py` | Small checks on the CPU with generated data |
+| `test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
 
 ## Stages
 
@@ -66,7 +68,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 1 | **Code.** Route A's four vectors, the sample of per-slot $h^{(k)}$, and a recorder mode that applies Route B's per-slot models while sampling. The queue covers 69 recordings. The labels $W$, $F$ and the signals are implemented. Small tests on the CPU passed | login node, no job | done 2026-12-03, none |
 | 2 | **Pilot**: every recording cut to 8 problems × 8 passes, to test the code end to end and measure sizes and times | GPU job `35276605` | done 2026-12-03, 0.13 GPU-h and 3.58 GB |
 | 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job `35313466`, CPU job `35354502` | done 2026-12-03, 1.87 GPU-h and 61.31 CPU-h, 50.63 GB of recordings |
-| 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | short job, GPU or CPU | < 0.5 GPU-h |
+| 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | A100 job `35359655` | done 2026-12-03, 0.065 GPU-h and 0.26 CPU-h |
 | 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run must match stage 3 exactly (checked) | GPU job | ≈ 1–1.5 GPU-h |
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job | ≈ 10–30 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job, or with stage 6 | small |
@@ -80,7 +82,8 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **The extra GSM8K test is settled.** The queue uses the three replacements Pablo approved in the Data section of `SKETCH.md`. They occupy positions 11, 13 and 35 of the 64-question group. The five settings use seed 204. The pilot uses questions in positions 1 through 8.
 - **Stage 2, pilot, complete (2026-12-03).** SciCORE job `35276605` on `a100` completed all 69 recordings of 8 problems by 8 passes in 7 min 44 s. Checked the labels, pooled features and hidden-state arrays, including 1,024 sampled problem-passes and 38 exact matches across repeated settings. The pilot recordings use 3.58 GB (3.48 GB sampled block outputs), at 0.034 CHF internal or 0.136 CHF external academic. Details are in the [research notebook](../RESEARCH_NOTEBOOK.md).
 - **Stage 3, first recordings, complete on sciCORE (2026-12-03).** A100 job `35313466` completed all 69 recordings (9,850 runs, 1,288,320 problem-passes) in 1 h 52 min 13 s. The files take 50.63 GB, including 38.22 GB of sampled block outputs. Job `35354502` on `scicore-fast` with QoS `fast` verified all recordings and rebuilt the dashboard with the 69 full and 69 pilot recordings. See `data/stage3_verification.json` for the checks and the [research notebook](../RESEARCH_NOTEBOOK.md) for resources and costs.
-- **Stage 4, Route B's per-slot models, awaits Pablo's approval.** The training inputs are the sampled block outputs and signals in the stage 3 recordings of A.
+- **Stage 4, Route B's per-slot models, complete on sciCORE (2026-12-03).** Job `35359655` on `a100` with QoS `a100-30min` fit all 18 models on 32 recordings of A with 4,328,340 sampled slots. All ten CPU tests passed. All three model bundles passed the recorder's load check, and the checks confirmed the fold assignments, early-stopping splits and held-out losses. The job took 3 min 54 s on one A100 and four CPUs (0.014 CHF internal or 0.054 CHF external academic). Outputs and fold assignments are in `data/route_b_models/`. [Commands](#fitting-route-bs-per-slot-models)
+- **Stage 5, second recordings, awaits Pablo's approval.** The queue takes `--route-b experiments_pablo/settled_wrong_detection/data/route_b_models` and reads all 69 first recordings as replay references.
 
 ## Recording and reading the data
 
@@ -134,6 +137,31 @@ First recordings live under `data/recordings/<model>/<recording>/`, with `data/p
 
 `features.read_rows(first_recording)` gives one row per problem and grid pass with pooled signals, $W$, the run's $F$, equal total weight per run, the clock and the setting. `features.slot_signals` gives the per-slot values in `SLOT_NAMES` order. Pass 1 uses step 0 for change signals. Route A and Route B use parameter-free LayerNorm in float32 with epsilon $10^{-5}$.
 
+## Fitting Route B's per-slot models
+
+Stage 4 reads the 32 first recordings of A. Its five folds stratify whole problems by $F$ at the base setting ($N = 512$, $T = 1$ for Sudoku and Maze, and $N = 256$, $T = 0.1$ for GSM8K). Reuse the problem IDs and fold assignments in `data/route_b_models/folds.json` at every setting in subsequent stages.
+
+The slot targets use changes between consecutive argmax tokens. A fixed horizon is masked if it extends past $N$. The “ever” target includes changes through pass $N$, as in the earlier token settling analysis. Pass $N$ has no future target. Each run has total weight one over its observed targets. For each fit, a stratified 20% of the eligible problems chooses the epoch count by masked log-loss. The model is then refit for that many epochs on all its eligible problems, with fresh standardization of the scalar inputs. The training script folds this standardization into the saved linear layer. `data/route_b_models/training.json` records training and early-stopping losses, held-out fold losses and model checksums.
+
+```bash
+source scripts/scicore/env.sh
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -m experiments_pablo.settled_wrong_detection.train_route_b --check-inputs
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_stage1 \
+  experiments_pablo.settled_wrong_detection.test_stage4
+```
+
+Job `35359655` was submitted with Pablo's approval using the following command. Its log is `.cache/slurm/law-sw-slot-35359655.out`.
+
+```bash
+sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-30min \
+  --job-name=law-sw-slot --gres=gpu:1 --cpus-per-task=4 --mem=48G --time=00:30:00 \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.train_route_b
+```
+
 The models directory for stage 5 contains `<model>.npz` for each task. `models` names the five fits `fold0` through `fold4` followed by `all`. `slot_names` gives `features.SLOT_NAMES`. Save `layer_logits` with shape `(6, K)`, `weight` with shape `(6, 4, d + 2 + len(slot_names))` and `bias` with shape `(6, 4)`. A row of `weight` reads the mixed hidden state, $\ln N$, $\ln T$ and the per-slot signals, in that order. Its output order is horizons 1, 4, 16 and ever.
+
+## Second recordings
 
 Second recordings live under `data/repeats/<model>/<recording>/`. `route_b.npz` contains `vectors`, indexed by problem, grid pass, model and pooled logit. `passes`, `models` and `names` give the respective axis labels. The recorder compares hashes of the prompt, time grid, step 0, both sets of decoded tokens and all recorded prediction metrics to the first recording before writing `route_b.npz`. The first recording supplies correctness for those same decodes.
