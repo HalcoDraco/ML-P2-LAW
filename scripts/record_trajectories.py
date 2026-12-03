@@ -75,6 +75,12 @@ probes.py, experiments_pablo/config_sweep/PLAN.md §3-4, NOTATION.md §5 "Probes
   recorder's hooks paused, read the sampler's state without writing it and draw no torch random
   numbers, so every other file is the one of the same run without probes.
 
+Settled and wrong detection (experiments_pablo/settled_wrong_detection/)
+  --route-a adds the untempered entropy and Route A's four vectors on the pass grid.
+  --sample-hidden with --route-a keeps the block outputs at four passes per run of A.
+  --route-b MODELS --repeat-from FIRST repeats that recording, checks its trajectory, and stores
+  the pooled features of each frozen per-slot model. See the experiment's AGENTS.md for the queue.
+
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
   (TASKS): which problems, the prompt of a batch, the Hydra overrides, and the scoring.
@@ -141,6 +147,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]  # the repo root
@@ -221,6 +228,14 @@ def parse_args():
   p.add_argument('--probe-time', action='store_true',
                  help="E2 of the same plan: fixed inputs given at every time t' of a grid "
                       '(probe_time.npz; Sudoku and Maze, no replicas; scripts/probes.py)')
+  routes = p.add_mutually_exclusive_group()
+  routes.add_argument('--route-a', action='store_true', help="record Route A's vectors on the pass grid")
+  routes.add_argument('--route-b', metavar='MODELS', type=Path,
+                      help="apply Route B's per-slot models from MODELS (.npz) while sampling")
+  p.add_argument('--sample-hidden', action='store_true',
+                 help='with --route-a, keep the generated slots of each block at four passes per run of A')
+  p.add_argument('--repeat-from', metavar='FIRST', type=Path,
+                 help='with --route-b, the first recording to repeat and match exactly')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--metrics', choices=('loop', 'batched'), default='loop',
@@ -623,15 +638,17 @@ class Gsm8kTask(Task):
   def default_batch_size(self):
     return 4
 
-  def prepare(self, n_examples, steps, temperature, batch_size, out):
+  def subset_cache(self, n_examples):
     # Same subset files as scripts/run_lab_sample.sh with NUM_EXAMPLES set (shared cache). A
     # --problems selection gets its own subset file and cache folder, named by its indices: the
     # lab caches the tokenized set by tokenizer only, not by data_path (AGENT_DOCUMENTATION.md §4.7).
     if self.ids is None:
-      cache_dir = ROOT / 'data_cache' / f'gsm8k_first{n_examples}'
-    else:
-      digest = hashlib.sha1(json.dumps(self.ids).encode()).hexdigest()[:12]
-      cache_dir = ROOT / 'data_cache' / f'gsm8k_ids{len(self.ids)}_{digest}'
+      return ROOT / 'data_cache' / f'gsm8k_first{n_examples}'
+    digest = hashlib.sha1(json.dumps(self.ids).encode()).hexdigest()[:12]
+    return ROOT / 'data_cache' / f'gsm8k_ids{len(self.ids)}_{digest}'
+
+  def prepare(self, n_examples, steps, temperature, batch_size, out):
+    cache_dir = self.subset_cache(n_examples)
     subset_json = cache_dir / 'gsm8k_test.json'
     if not subset_json.exists():
       cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1168,6 +1185,13 @@ CONVENTIONS = {
 
 
 # ============================================================================== main
+def write_meta(out, meta):
+  """Publish the queue's completion marker after the other files are written."""
+  pending = out / 'meta.json.tmp'
+  pending.write_text(json.dumps(meta, indent=1))
+  pending.replace(out / 'meta.json')
+
+
 def main():
   args = parse_args()
   if args.list or not args.model:
@@ -1190,6 +1214,15 @@ def main():
   temperature = args.temperature
   steps = args.steps or lab_default_steps(model.script)
   batch_size = args.batch_size or task.default_batch_size()
+  study_mode = args.route_a or args.route_b is not None
+  if args.sample_hidden and (not args.route_a or steps < 4):
+    raise SystemExit('--sample-hidden needs --route-a and at least four passes')
+  if args.route_b and (args.repeat_from is None or args.out_dir is None):
+    raise SystemExit('--route-b needs --repeat-from and --out-dir')
+  if args.repeat_from and not args.route_b:
+    raise SystemExit('--repeat-from needs --route-b')
+  if study_mode and (steps < 1 or not math.isfinite(temperature) or temperature <= 0 or args.topk < 2):
+    raise SystemExit('Route A and Route B need positive steps and temperature and --topk of at least 2')
   update_fn, update_formula = STATE_UPDATES[args.state_update]
   init_fn, init_formula = INITS[args.init]
   time_lab_passes, time_value, time_formula = time_schedule(args.time, steps)
@@ -1211,7 +1244,8 @@ def main():
              + ('' if args.state_update == 'law' else f'_{args.state_update}')
              + time_tag(args.time)
              + (f'_probetrain{args.probe_train}' if args.probe_train else '')
-             + ('_probetime' if args.probe_time else ''))
+             + ('_probetime' if args.probe_time else '')
+             + ('_route-a' if args.route_a else ''))
   subset = ('' if task.base_ids is None else
             '_ids' + hashlib.sha1(json.dumps(task.base_ids).encode()).hexdigest()[:8])
   n_tag = f'{n_examples}' if replicas == 1 else f'{n_examples // replicas}x{replicas}'
@@ -1223,7 +1257,13 @@ def main():
   sys.stdout = Tee(sys.__stdout__, log_file)
   sys.stderr = Tee(sys.__stderr__, log_file)
   print(f'[record] {start:%Y-%m-%d %H:%M:%S} {model.name} -> {out}')
-  task_overrides = task.prepare(n_examples, steps, temperature, batch_size, out)
+  cache_lock = nullcontext()
+  if study_mode and isinstance(task, Gsm8kTask):
+    from filelock import FileLock
+    # Several settings of one chunk can start together, including the first use of B4.
+    cache_lock = FileLock(str(task.subset_cache(n_examples) / '.record_trajectories.lock'))
+  with cache_lock:
+    task_overrides = task.prepare(n_examples, steps, temperature, batch_size, out)
 
   import numpy as np
   import torch
@@ -1256,6 +1296,21 @@ def main():
   tokenizer = dataloader.get_tokenizer(config)
   L.seed_everything(config.seed)  # _gsm8k_eval / _sudoku_eval: seed + global_rank (0)
   device = torch.device('cuda')
+  study = reference = None
+  if study_mode:
+    sys.path.append(str(ROOT))
+    from experiments_pablo.settled_wrong_detection import hidden_states
+    study_settings = {
+      'model': model.name, 'checkpoint': str(ckpt), 'checkpoint_source': ckpt_source,
+      'checkpoint_bytes': ckpt.stat().st_size, 'lab_git': git_head(LAB),
+      'problem_ids': task.ids, 'num_examples': n_examples, 'replicas': replicas,
+      'steps': steps, 'temperature': temperature, 'seed': int(config.seed), 'batch_size': batch_size,
+      'metrics': args.metrics, 'topk': args.topk, 'init': args.init, 'state_update': args.state_update,
+      'ema': not config.eval.disable_ema, 'decoder_final': config.sampler.noise_removal,
+      'gpu': torch.cuda.get_device_name(0), 'torch': str(torch.__version__), 'cuda': torch.version.cuda,
+    }
+    if args.route_b:
+      reference = hidden_states.replay_reference(args.repeat_from, study_settings)
   model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
                                          strict=config.eval.strict_loading, map_location='cpu')
   gc.collect()  # CPU loading + gc: see shims/law_local_main.py
@@ -1267,13 +1322,16 @@ def main():
     # A carry at the first pass also flips the adaLN loop-mode flag (dit.py forward).
     raise SystemExit(f'--init {args.init}: this model has model.mode_embedding, so a carry at '
                      'the first pass would also change its loop-mode conditioning')
-  dataset = task.view(dataloader.get_dataset(config, tokenizer, mode='valid'))
+  with cache_lock:
+    dataset = task.view(dataloader.get_dataset(config, tokenizer, mode='valid'))
 
   n, prompt_len = task.select(dataset, n_examples, tokenizer)
   ctx = model_.num_tokens
   vocab = model_.vocab_size
   topk = min(args.topk, vocab)
   gen_len = ctx - prompt_len
+  if study_mode and (not n or gen_len.min() < 1 or n != n_examples):
+    raise SystemExit('the study needs at least one generated slot and a row for every requested problem')
   slots = int(gen_len.max())
   batched = args.metrics == 'batched'
   if batched and len(set(prompt_len.tolist())) != 1:
@@ -1284,8 +1342,9 @@ def main():
         f'state update {args.state_update}, init {args.init}, time {args.time}, metrics {args.metrics}')
 
   # Arrays indexed (problem, step, slot): slot j is generated position prompt_len + j.
-  entropy = np.full((n, steps, slots), np.nan)
-  margin = np.full((n, steps, slots), np.nan)
+  metric_dtype = np.float32 if study_mode else np.float64
+  entropy = np.full((n, steps, slots), np.nan, dtype=metric_dtype)
+  margin = np.full((n, steps, slots), np.nan, dtype=metric_dtype)
   topk_logp = np.full((n, steps, slots, topk), np.nan, dtype=np.float32)
   topk_id = np.full((n, steps, slots, topk), -1, dtype=np.int32)
   sample_id = np.full((n, steps, slots), -1, dtype=np.int32)
@@ -1303,6 +1362,16 @@ def main():
   step_seconds = []
   metric_seconds = []
   nfe = []
+
+  if study_mode:
+    study = hidden_states.HiddenStates(out, model_.backbone, prompt_len, gen_len, steps,
+                                       temperature, args.seed, args.sample_hidden, args.route_b, device)
+    untempered = np.full_like(entropy, np.nan)
+    prompt_ids = np.zeros((n, int(prompt_len.max())), dtype=np.int32)
+    study_metrics = {'top1_id': topk_id[..., 0], 'top1_logp': topk_logp[..., 0],
+                     'top2_logp': topk_logp[..., 1], 'entropy': entropy, 'margin': margin,
+                     'js_prev': js_prev, 'tv_prev': tv_prev, 'entropy_untempered': untempered}
+    study_step0 = {'top1_id': topk_id0[..., 0], 'js_step1': js_step1, 'tv_step1': tv_step1}
 
   hooks_on = [True]   # the probes' passes pause the hooks below (they read their own outputs)
   captured = []
@@ -1360,6 +1429,9 @@ def main():
   for b0 in range(0, n, batch_size):
     batch = list(range(b0, min(n, b0 + batch_size)))
     padded, lengths = task.prefix(dataset, batch, device, tokenizer, lab_main)
+    if study is not None:
+      study.begin_batch(b0, b0 + len(batch), device)
+      prompt_ids[study.rows, :padded.shape[1]] = padded.int().cpu().numpy()
     prev_logp = [None] * len(batch)                                # log p_hat at step k-1
     # == model.generate_samples(...) == samplers.run_sampler(...), unrolled.
     state = model_.sampler.init_state(model_, len(batch), num_steps=config.sampler.steps,
@@ -1412,6 +1484,8 @@ def main():
     while not state.done:
       captured.clear()
       block_inputs.clear()
+      if study is not None:
+        study.begin_pass(k + 1)
       torch.cuda.synchronize()
       tick = time.perf_counter()
       state = model_.sampler.step(model_, state)
@@ -1450,6 +1524,10 @@ def main():
         logp = torch.log_softmax(scaled.double(), dim=-1)           # log p_hat, float64
         entropy[rows, k, :g] = (-(logp.exp() * logp).sum(-1)).cpu().numpy()
         top_lp, top_id = logp.topk(topk, dim=-1)
+        if study is not None:
+          top_id = hidden_states.argmax_first(scaled, top_id)
+          untempered[rows, k, :g] = (entropy[rows, k, :g] if temperature == 1 else
+                                     hidden_states.entropy_untempered(logits[:, p0:]).cpu().numpy())
         margin[rows, k, :g] = (top_lp[..., 0].exp() - top_lp[..., 1].exp()).cpu().numpy()
         topk_logp[rows, k, :g] = top_lp.float().cpu().numpy()
         topk_id[rows, k, :g] = top_id.int().cpu().numpy()
@@ -1478,6 +1556,10 @@ def main():
         logp = torch.log_softmax(scaled.double(), dim=-1)           # log p_hat, float64
         entropy[i, k, :g] = (-(logp.exp() * logp).sum(-1)).cpu().numpy()
         top_lp, top_id = logp.topk(topk, dim=-1)
+        if study is not None:
+          top_id = hidden_states.argmax_first(scaled, top_id)
+          untempered[i, k, :g] = (entropy[i, k, :g] if temperature == 1 else
+                                  hidden_states.entropy_untempered(lg).cpu().numpy())
         margin[i, k, :g] = (top_lp[:, 0].exp() - top_lp[:, 1].exp()).cpu().numpy()
         topk_logp[i, k, :g] = top_lp.float().cpu().numpy()
         topk_id[i, k, :g] = top_id.int().cpu().numpy()
@@ -1495,6 +1577,8 @@ def main():
           tokens = samplers.sample_categorical(probs, gumbel_noise=1e-10 - (u + 1e-10).log())
         sample_id[i, k, :g] = tokens.int().cpu().numpy()
         del lg, scaled, top_lp, top_id
+      if study is not None:
+        study.end_pass(study_metrics, study_step0)
       metric_seconds.append(time.perf_counter() - tick)             # synced by the last .cpu()
       # Probes of pass k + 1, after the recorder's own reading of it (scripts/probes.py). They
       # keep their own time (meta.json probe_train / probe_time 'seconds'), not in metric_seconds.
@@ -1522,6 +1606,41 @@ def main():
   print(f'[record] state check ({args.init} init, {args.state_update} update): every pass got '
         f'the intended state, max relative deviation {max(state_dev):.1e} over '
         f'{len(state_dev)} passes')
+
+  study_meta = None
+  if study is not None:
+    hashes = hidden_states.trajectory_hashes({
+      'prompt_ids': prompt_ids, 'prompt_len': prompt_len, 'gen_len': gen_len, 't': t_grid,
+      'topk_id': topk_id, 'topk_logp': topk_logp, 'sample_id': sample_id, 'margin': margin,
+      'entropy': entropy, 'entropy_untempered': untempered, 'js_prev': js_prev, 'tv_prev': tv_prev,
+      'topk_id0': topk_id0, 'topk_logp0': topk_logp0, 'sample_id0': sample0,
+      'entropy0': entropy0, 'margin0': margin0, 'js_step1': js_step1, 'tv_step1': tv_step1,
+    })
+    study_meta = {'version': hidden_states.VERSION, 'mode': 'second' if reference else 'first',
+                  'settings': study_settings, 'passes': study.passes.tolist(),
+                  'trajectory_hashes': hashes, 'sample_hidden': args.sample_hidden}
+    if reference is not None:
+      hidden_states.check_replay(reference, hashes)
+      study.finish()
+      end = datetime.datetime.now()
+      study_meta.update(repeat_from=str(args.repeat_from.resolve()),
+                        route_b_models=str(args.route_b.resolve()),
+                        route_b_models_sha256=study.route_b.sha256)
+      write_meta(out, {
+        'model': model.name, 'task': task.name, 'num_problems': n, 'problem_ids': task.ids,
+        'steps': steps, 'temperature': temperature, 'seed': args.seed, 'batch_size': batch_size,
+        'started': f'{start:%Y-%m-%d %H:%M:%S}', 'finished': f'{end:%Y-%m-%d %H:%M:%S}',
+        'duration_s': round((end - start).total_seconds(), 1),
+        'gpu_stage_s': round(gpu_seconds, 1), 'peak_gpu_gib': round(peak_gib, 2),
+        'accuracy_final': reference['accuracy_final'], 'versions': reference['versions'],
+        'machine': {'host': os.uname().nodename, 'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
+                    'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES')},
+        'command': ' '.join([sys.executable] + sys.argv), 'settled_wrong_detection': study_meta,
+      })
+      print(f'[record] trajectory matches {args.repeat_from}; wrote {out / "route_b.npz"}')
+      return
+    study.finish()
+
   init_stats = None
   if init_fn is not None:
     ent, top = torch.cat(init_entropy).numpy(), torch.cat(init_top).numpy()
@@ -1559,7 +1678,8 @@ def main():
     top1_id=topk_id[..., 0], top2_id=topk_id[..., 1],
     top1_logp=topk_logp[..., 0], top2_logp=topk_logp[..., 1],
     margin=margin.astype(np.float32), entropy=entropy.astype(np.float32),
-    js_prev=js_prev, tv_prev=tv_prev, sample_id=sample_id, **extra_arrays)
+    js_prev=js_prev, tv_prev=tv_prev, sample_id=sample_id, **extra_arrays,
+    **({} if study is None else {'entropy_untempered': untempered}))
   np.savez_compressed(out / 'topk.npz', topk_logp=topk_logp, topk_id=topk_id)
   np.savez_compressed(
     out / 'step0.npz',
@@ -1586,6 +1706,12 @@ def main():
   for probe, name in ((probe_train, 'probe_train.npz'), (probe_time, 'probe_time.npz')):
     if probe is not None:
       files_doc[name] = probes.FILES_DOC[name]
+  if study is not None:
+    files_doc['metrics.npz']['entropy_untempered'] = '(P, S, J) entropy in nats of softmax(g(h))'
+    files_doc['route_a.npz'] = 'four pooled hidden-state vectors per problem and grid pass'
+    if args.sample_hidden:
+      files_doc['hidden.npy'] = 'float16 block outputs of the generated slots at four passes per problem'
+      files_doc['hidden_index.npz'] = 'four sampled passes and offsets into the slot axis of hidden.npy'
   meta = {
     'description': f'Per-step LAW sampling trajectories of {model.name} ({task.name}'
                    + ('' if init_fn is None else f', {args.init} initial state')
@@ -1619,6 +1745,7 @@ def main():
     **({} if probe_settings is None else {'training_settings': probe_settings}),
     **({} if probe_train is None else {'probe_train': probe_train.meta()}),
     **({} if probe_time is None else {'probe_time': probe_time.meta()}),
+    **({} if study_meta is None else {'settled_wrong_detection': study_meta}),
     'steps': steps, 'temperature': temperature, 'batch_size': batch_size,
     'seed': int(config.seed), 'topk': topk, 'metrics': args.metrics,
     'context_length': ctx, 'vocab_size': vocab,
@@ -1668,7 +1795,7 @@ def main():
     'conventions': {**CONVENTIONS, **task.conventions},
     'files': files_doc,
   }
-  json.dump(meta, open(out / 'meta.json', 'w'), indent=1)
+  write_meta(out, meta)
   print(f'[record] step 0 (the input): {int(correct0["sample"].sum())}/{n} correct (eta_raw), '
         f'{int(correct0["argmax"].sum())}/{n} (argmax); mean entropy '
         f'{meta["step0"]["entropy_nats_mean"]:.3f} nats, mean TV to step 1 {meta["step0"]["tv_step1_mean"]:.3f}')

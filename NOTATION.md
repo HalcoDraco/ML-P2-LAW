@@ -264,6 +264,12 @@ which rises from $\varphi(x) \approx x/2$ to $\varphi(1) = \log 2$. JS is TV rew
 
 It computes two of the quantities above from the stored arrays: the log-gap and the settling step. The settling step, the token changes and the content/tail split are computed for the decoded tokens $y_s$ of the decoder chosen on the page ($\eta_{\mathrm{raw}}$ by default, or argmax), so they agree with that decoder's correctness. It also restricts statistics to a slot region: by default the **content** slots before the first EOS of the final decode, as recommended above; for Sudoku, the **blank cells** (regions: blank cells, clue cells, all); for Maze, the **open cells** (regions: open cells, the path cells of the chosen decoder's final decode, walls with start and goal, all).
 
+### Signals for settled and wrong detection
+
+The first recordings for settled and wrong detection add the entropy of $\mathrm{softmax}(g(h))$ in nats at every generated slot and pass, as `metrics.npz` `entropy_untempered`. It uses the full LM-head logits before division by $T$. At tied maxima of the scaled logits, the study's argmax is the lowest token ID. [Study](experiments_pablo/settled_wrong_detection/AGENTS.md)
+
+The study uses all generated slots $\ell \ge P_i$. A change of the answer at pass $s$ is any difference between the vectors of argmax tokens at $s$ and $s-1$, including the comparison with $z$ at pass 1. Its entropy over the last eight passes is the Shannon entropy in nats of the frequencies of those vectors within that window. $W$ is failure of the argmax decode at $s$ and $F$ is failure of the argmax decode at $N$.
+
 ### Stopping rules and settling
 
 Simulated offline on the recordings (since 2026-11-18): the dashboard's "Settle detection" group (AGENT_DOCUMENTATION.md §5.3; "Stopping rules" until 2026-11-24) and `scripts/stopping_rules.py` (§5.5). Stopping after pass $s$ leaves passes $1, \dots, s$ unchanged, so the simulation is exact: the answer is the decode $y_s$ of $p_s$ (the decoder of item 1), scored as recorded, at a cost of $s$ NFE.

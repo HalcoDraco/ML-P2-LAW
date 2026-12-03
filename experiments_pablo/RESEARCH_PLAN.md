@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-11-30.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-03.**
 
 ## Index
 
@@ -31,7 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-11-30 20:20.*
+*As of 2026-12-03.*
+
+- **Settled and wrong detection, stage 1, code, complete on sciCORE.** The recorder supports Route A, sampling block outputs on A and applying Route B's per-slot models on the second recording. Seven CPU tests passed. The queue uses Pablo's approved replacements for the three previously recorded questions in the extra GSM8K test. Pablo will open a new chat for stage 2, pilot. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 
 - 🔧 **sciCORE set up for the learned-detection study** (Pablo's request, 2026-11-29; nothing of the study run yet). The clone has its lab submodules, a venv with uv's CPython 3.12 (uv itself extracted into the repo, every cache redirected into it by `scripts/scicore/env.sh`), the three checkpoints (sha256 OK, audited) and the Sudoku and Maze datasets. The datasets are identical to Pablo's machine's and the lab's (128/128 solutions; 1,000/1,000 mazes).
   - **Five jobs, all confirmed by Pablo:** two dataset jobs on CPUs and three smoke jobs on `a100-fast`. They used 0.92 GPU-h and 42 CPU-h: 0.27 CHF at the internal rate, 1.07 at the external academic one.
@@ -182,6 +184,8 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - Sudoku: does the immediate settling of H7 hold at T=1, the paper's setting? Is a step-to-step TV that never collapses (puzzle #11) a usable failure signal, for example to restart or to keep sampling? *Partly answered 2026-11-20 (O12):* as a failure signal, yes from about pass 10 (the max blank-cell entropy flags all 34 wrong puzzles of B, with 9 false alarms among 966). Using it to restart is untested.
 
 ## 7. Next steps
+
+- **Settled and wrong detection, stage 2, pilot.** In the next chat, prepare the sciCORE job for Pablo's approval. Test the 69 recordings cut to 8 problems by 8 passes. Measure sizes and times. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 
 1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).

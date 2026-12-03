@@ -218,11 +218,11 @@ def slurm_end():
     return None
 
 
-def log(msg):
-  DATA.mkdir(parents=True, exist_ok=True)
+def log(msg, data=DATA):
+  data.mkdir(parents=True, exist_ok=True)
   line = f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {msg}'
   print(line, flush=True)
-  with open(DATA / 'queue.log', 'a') as f:
+  with open(data / 'queue.log', 'a') as f:
     f.write(line + '\n')
 
 
@@ -279,10 +279,15 @@ def simulate(runs, n_gpu, per_gpu, stagger, cpus_per_gpu=32):
   return t, n_gpu * t / 3600, n_gpu * cpus_per_gpu * t / 3600
 
 
-def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagger):
+def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagger, *, data=DATA):
+  here = data.parent
+
+  def record_log(message):
+    log(message, data)
+
   todo = sorted([r for r in runs if r.status() != 'done'], key=lambda r: -r.estimate_s())
   if not todo:
-    log('queue: nothing to record')
+    record_log('queue: nothing to record')
     return 0
   if not gpus:
     raise SystemExit('no GPU visible (CUDA_VISIBLE_DEVICES or nvidia-smi -L)')
@@ -290,13 +295,13 @@ def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagg
   if busy and not dry_run:
     raise SystemExit(f'the GPU is in use by another process ({busy})')
   end = slurm_end()
-  (print if dry_run else log)(
+  (print if dry_run else record_log)(
     f'queue: {len(todo)} recordings on GPUs {",".join(gpus)}, {per_gpu} per GPU, {workers} GSM8K '
     f'sandbox processes each; about {sum(r.estimate_s() for r in todo) / 3600:.2f} h of recording time'
     + (f'; Slurm job ends {datetime.datetime.fromtimestamp(end):%H:%M}' if end else ''))
   if dry_run:
     for r in todo:
-      print(f'  {r.out.relative_to(HERE)}: about {r.estimate_s() / 60:.1f} min, {r.mem_gib():.0f} GiB\n    '
+      print(f'  {r.out.relative_to(here)}: about {r.estimate_s() / 60:.1f} min, {r.mem_gib():.0f} GiB\n    '
             + ' '.join(r.command(workers)))
     return 0
   running = {}          # Popen -> (run, gpu, start)
@@ -309,27 +314,27 @@ def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagg
       load[g].remove(r)
       if proc.returncode == 0 and r.status() == 'done':
         m = json.loads((r.out / 'meta.json').read_text())
-        log(f"done {r.out.relative_to(HERE)} on GPU {g} in {(time.time() - t0) / 60:.1f} min (GPU stage "
+        record_log(f"done {r.out.relative_to(here)} on GPU {g} in {(time.time() - t0) / 60:.1f} min (GPU stage "
             f"{m['gpu_stage_s'] / 60:.1f} min, peak {m['peak_gpu_gib']} GiB): "
             f"{round(m['accuracy_final'] * m['num_problems'])}/{m['num_problems']} correct at the last step")
       else:
         failures += 1
-        log(f'FAILED {r.out.relative_to(HERE)} on GPU {g} (exit {proc.returncode}); see its run.log')
+        record_log(f'FAILED {r.out.relative_to(here)} on GPU {g} (exit {proc.returncode}); see its run.log')
     if stop_reason is None:
-      if (DATA / 'STOP').exists():
-        (DATA / 'STOP').unlink()
+      if (data / 'STOP').exists():
+        (data / 'STOP').unlink()
         stop_reason = 'the STOP file'
       elif failures >= max_failures:
         stop_reason = f'{failures} failure(s)'
       if stop_reason and todo:
-        log(f'queue: {stop_reason}: no new recordings; waiting for the {len(running)} running')
+        record_log(f'queue: {stop_reason}: no new recordings; waiting for the {len(running)} running')
     while todo and stop_reason is None:
       now = time.time()
       if end is not None:
         fits = [r for r in todo if now + r.estimate_s() * margin < end]
         if not fits:
           stop_reason = 'the Slurm time limit'
-          log(f'queue: none of the {len(todo)} left would end before the time limit; waiting for the running')
+          record_log(f'queue: none of the {len(todo)} left would end before the time limit; waiting for the running')
           break
       else:
         fits = todo
@@ -347,7 +352,7 @@ def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagg
       if r.status() == 'incomplete':
         aside = r.out.with_name(r.out.name + f'.failed-{datetime.datetime.now():%Y%m%d-%H%M%S}')
         shutil.move(str(r.out), str(aside))
-        log(f'moved an incomplete recording aside: {aside.relative_to(HERE)}')
+        record_log(f'moved an incomplete recording aside: {aside.relative_to(here)}')
       r.out.parent.mkdir(parents=True, exist_ok=True)
       env = dict(os.environ, CUDA_VISIBLE_DEVICES=g, OMP_NUM_THREADS='4', MKL_NUM_THREADS='4')
       proc = subprocess.Popen(r.command(workers), cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
@@ -355,10 +360,10 @@ def run_queue(runs, gpus, per_gpu, workers, max_failures, dry_run, margin, stagg
       running[proc] = (r, g, time.time())
       load[g].append(r)
       last_start[g] = time.time()
-      log(f'start {r.out.relative_to(HERE)} on GPU {g} ({len(r.ids)} problems x {r.N} passes, T = {r.T:g}; '
-          f'about {r.estimate_s() / 60:.1f} min)')
+      record_log(f'start {r.out.relative_to(here)} on GPU {g} ({len(r.ids)} problems x {r.N} passes, T = {r.T:g}; '
+                 f'about {r.estimate_s() / 60:.1f} min)')
     time.sleep(2)
-  log(f'queue: finished, {failures} failure(s)' + (f', stopped by {stop_reason}' if stop_reason else ''))
+  record_log(f'queue: finished, {failures} failure(s)' + (f', stopped by {stop_reason}' if stop_reason else ''))
   return 1 if failures else 0
 
 

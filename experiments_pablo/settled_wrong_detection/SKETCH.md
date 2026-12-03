@@ -61,7 +61,9 @@ New recordings, on sciCORE's A100s only. Problems are chunks of `learned_detecti
 |---|---|---|
 | Sudoku, `sudoku-hard` | A0 + B0: 250 + 250 | $N$ = 32, 64, 128, 256, 512 at $T = 1$; $T$ = 0.1, 0.5, 2 at $N$ = 32 and 128 |
 | Maze, `maze-hard` | A0 + B0: 125 + 125 | the same 11 |
-| GSM8K, `gsm8k-ft50k` | A0, A1 + B0, B1: 128 + 128. Extra test **C** = B4: 64 problems never recorded | $N$ = 64, 128, 256 at $T = 0.1$; $T$ = 0.3, 1 at $N = 64$ |
+| GSM8K, `gsm8k-ft50k` | A0, A1 + B0, B1: 128 + 128. Extra test **C** has 64 problems new to our recordings | $N$ = 64, 128, 256 at $T = 0.1$; $T$ = 0.3, 1 at $N = 64$ |
+
+**Extra GSM8K test C.** Start from the fifth group of 64 questions in half B (`B4` in the queue, with groups numbered from zero). Pablo approved replacing three questions from earlier sciCORE smoke tests with the next unused questions from B. The zero-based GSM8K test indices 6, 17 and 56 are replaced in place by 569, 370 and 258, respectively. C uses seed 204 at all five settings.
 
 - **Pass grid** (rows, stops, Route A's vectors, Route B's features): every pass up to 8, then 4 per doubling, plus the last.
 - **Recording:** one chunk of problems sampled at one setting; 69 in all (Sudoku 22, Maze 22, GSM8K 25). A run is one problem of it.

@@ -31,6 +31,7 @@ Pablo also has accounts on two Slurm clusters (SCITAS at EPFL, sciCORE in Basel)
 
 ## Rules for Pablo's notes
 
+- **Pablo makes all Git commits himself.** Leave changes for him to commit.
 - **Record every run** in RESEARCH_NOTEBOOK.md: what was started, then the result. Update the plan's status, results table and hypotheses when a result arrives.
 - **Notebook entries before 2026-11-19 use the old paths**, inside this folder: `experiments_pablo/scripts/...`, and `raw_data/...`, `runs/...`, `dashboard/...` meaning `experiments_pablo/raw_data/...` and so on. The same files are now at the repo root. Never edit those entries; the entry of 2026-11-19 gives the mapping.
 - **Entries before 2026-11-24 name the held-out study `experiments_pablo/heldout_stopping/`**, now `experiments_pablo/learned_detection/old/settle_detection/`: `heldout.py` is `settle.py`, and `heldout_stopping.ipynb` was replaced by `settle_detection.ipynb` (the old report is in git history). The recordings, the split and the signal cache moved unchanged; the recordings' own `meta.json` files and the three dashboard copies `raw_data/*/..._heldoutA0_...` keep the old path. Until that day the dashboard's stopping rules and `scripts/stopping_rules.py` chose thresholds by the accuracy they kept (the "no-loss" threshold); since then, by settling.

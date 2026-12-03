@@ -4,9 +4,9 @@ Pablo's study, started 2026-12-03. **It replaces [`../learned_detection/`](../le
 
 **Wording.**
 - In this repo a *pass* is one pass of $f_\theta$ during sampling. When Pablo asks to work "pass by pass", he means **stage by stage**, through the stages listed at the end of this file.
-- **Use only terms Pablo knows:** those of `SKETCH.md`, of [NOTATION.md](../../NOTATION.md) and of the stage list below.
+- **Use terms Pablo has already used or agreed on.** Use plain descriptions in messages and reports for labels that appear only in the sketch, notation or instructions for agents. If a label is needed, define it in plain words the first time it appears.
 - In messages, name a stage by its number and its name ("stage 3, first recordings"), and describe anything else by what it is.
-- Never invent a label. If a new term is needed, define it in plain words the first time.
+- Never invent a label for Pablo's reports.
 - Why: on 2026-12-03 Pablo did not know what "stage 1" meant, because the list had not been shown to him.
 
 ## What Pablo wants to know
@@ -30,6 +30,8 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 
 ## How to work
 
+- **Pablo opens a new chat for each stage.** Start by reading this file, `SKETCH.md`, the current research plan and the latest notebook entries for the study. Before ending a stage, record the relevant decisions, commands, checks, output locations and remaining work in the Markdown files. The next chat should be able to continue from those files alone.
+- **Pablo makes all Git commits himself.** Leave the work for him to commit.
 - **Stage by stage, under Pablo's control.** For each stage:
   1. Propose it: what is tested, how, on which data, and what it costs.
   2. Wait for his approval.
@@ -48,7 +50,11 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 |---|---|
 | `AGENTS.md` | This brief: Pablo's goals, his preferences, how to work, the stages. `CLAUDE.md` imports it |
 | `SKETCH.md` | The design: targets, decision rule, thresholds, models, data, protocol. Pablo's file, updated on 2026-12-03 with his decisions on the agent's review (notebook 2026-12-03 13:31) |
-| `data/` | Not created yet. Recordings and fits, on sciCORE: ≈ 40 GB of per-slot $h^{(k)}$, plus the recordings' metrics. Git-ignore it in stage 1 |
+| `data/` | Git-ignored recordings and fits on sciCORE, including ≈ 40 GB of per-slot $h^{(k)}$ and the recordings' metrics |
+| `run_recordings.py` | Lists and queues the 69 recordings from the sketch |
+| `hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory |
+| `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
+| `test_stage1.py` | Small checks on the CPU with generated data |
 
 ## Stages
 
@@ -57,7 +63,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | Stage | What | Where | Rough cost |
 |---|---|---|---|
 | 0 | Review of the sketch, Pablo's decisions, sketch updated | here | done 2026-12-03 |
-| 1 | **Code.** Pablo commits and pushes; on sciCORE, `git pull` and `source scripts/scicore/env.sh`. Then three pieces of code. The recorder gets Route A's four vectors on the pass grid, the sample of per-slot $h^{(k)}$, and a mode that applies Route B's per-slot models while sampling. The queue covers the 69 recordings. Last come the labels $W$, $F$ and the signals. Small tests on the CPU | login node, no job | none |
+| 1 | **Code.** Route A's four vectors, the sample of per-slot $h^{(k)}$, and a recorder mode that applies Route B's per-slot models while sampling. The queue covers 69 recordings. The labels $W$, $F$ and the signals are implemented. Small tests on the CPU passed | login node, no job | done 2026-12-03, none |
 | 2 | **Pilot**: every recording cut to 8 problems × 8 passes, to test the code end to end and measure sizes and times | GPU job | < 0.2 GPU-h |
 | 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job | ≈ 1.5–2 GPU-h; ≈ 40 GB |
 | 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | short job, GPU or CPU | < 0.5 GPU-h |
@@ -67,3 +73,36 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 8 | **Test, once**, on B and C: ROC curves of both heads; the done and doomed rules per setting; a short report | CPU job | small |
 
 In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal rate, 3–5 at the external academic one.
+
+## Status for the next chat
+
+- **Stage 1, code, is complete.** Seven CPU tests passed. A synthetic CPU test also verified exact replay through both recording modes. The queue lists 22 Sudoku, 22 Maze and 25 GSM8K recordings in both the full and pilot plans. GPU use and Slurm cost were zero.
+- **The extra GSM8K test is settled.** The queue uses the three replacements Pablo approved in the Data section of `SKETCH.md`. They occupy positions 11, 13 and 35 of the 64-question group. The five settings use seed 204. The pilot uses questions in positions 1 through 8.
+- **Stage 2, pilot, starts in Pablo's next chat.** Source `scripts/scicore/env.sh`, check the pilot plan below and prepare the job for Pablo's confirmation under the sciCORE rules. The pilot records 8 problems by 8 passes for each of the 69 entries. Verify completion, measure time and output sizes and log the actual cost and the findings in the notebook.
+
+## Recording and reading the data
+
+On the sciCORE login node, source `scripts/scicore/env.sh` from the repo root. These commands list the full and pilot queues and run the CPU checks.
+
+```bash
+.venv/bin/python experiments_pablo/settled_wrong_detection/run_recordings.py --commands
+.venv/bin/python experiments_pablo/settled_wrong_detection/run_recordings.py --pilot
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_stage1
+```
+
+With Pablo's approval for the respective job, pass the queue script and its `--run` argument to `scripts/scicore/queue.sbatch`. Keep `--pilot` for stage 2, pilot. All 69 pilot entries keep their chunk and seed, with the original $N$ in the directory name. Each uses the first eight problems of the chunk and eight passes. The full batch sizes are 250, 125 and 32 for Sudoku, Maze and GSM8K. For stage 5, second recordings, add `--route-b <models directory>` to the queue args.
+
+First recordings live under `data/recordings/<model>/<recording>/`, with `data/pilot/` as the parent for the pilot. They add these arrays to the ordinary trajectory data.
+
+| File | Arrays |
+|---|---|
+| `route_a.npz` | `passes` is the one-based pass grid. `vectors` is float32, indexed by problem, grid pass, pooling operation and hidden dimension. `names` gives the four pooling operations in order. |
+| `hidden.npy` | Only recordings of A. Memory-mapped float16 block outputs, indexed by block, packed generated slot and hidden dimension. |
+| `hidden_index.npz` | `passes[i, j]` is sampled pass $j$ of problem $i$. Its generated slots are `hidden[:, offsets[4*i+j]:offsets[4*i+j+1], :]`. The four passes are sampled uniformly without replacement with the chunk seed. |
+| `metrics.npz` | Adds `entropy_untempered` for every pass and generated slot, in nats. The regular argmax correctness provides the labels. |
+
+`features.read_rows(first_recording)` gives one row per problem and grid pass with pooled signals, $W$, the run's $F$, equal total weight per run, the clock and the setting. `features.slot_signals` gives the per-slot values in `SLOT_NAMES` order. Pass 1 uses step 0 for change signals. Route A and Route B use parameter-free LayerNorm in float32 with epsilon $10^{-5}$.
+
+The models directory for stage 5 contains `<model>.npz` for each task. `models` names the five fits `fold0` through `fold4` followed by `all`. `slot_names` gives `features.SLOT_NAMES`. Save `layer_logits` with shape `(6, K)`, `weight` with shape `(6, 4, d + 2 + len(slot_names))` and `bias` with shape `(6, 4)`. A row of `weight` reads the mixed hidden state, $\ln N$, $\ln T$ and the per-slot signals, in that order. Its output order is horizons 1, 4, 16 and ever.
+
+Second recordings live under `data/repeats/<model>/<recording>/`. `route_b.npz` contains `vectors`, indexed by problem, grid pass, model and pooled logit. `passes`, `models` and `names` give the respective axis labels. The recorder compares hashes of the prompt, time grid, step 0, both sets of decoded tokens and all recorded prediction metrics to the first recording before writing `route_b.npz`. The first recording supplies correctness for those same decodes.
