@@ -35,15 +35,15 @@ $h^{(k)}$: the output of block $k = 1, \dots, K$ ($K$ = 8, 8, 12 for Sudoku, Maz
 1. Mean and max over the generated slots $\ell \ge P$ of $\mathrm{LN}\big(h^{(k)\ell}\big)$ ($\mathrm{LN}$ as in Route B, so the deep layers do not dominate): two vectors of length $d$ per layer and pass.
 2. Mean and max of each over the layers $k$: four vectors of length $d$ per pass.
 3. A separate PCA for each of the four (standardized, fitted on the training folds), keeping 5 components; concatenated, one vector of length 20 per pass. Pooling before the PCAs and concatenating after them needs no alignment between PCAs.
-4. Logistic regression on the 20 components, $\ln s$, $t_s$, $\ln N$ and $\ln T$, to predict $W$ and $F$, with a fixed L2 (C = 1, a proposal). Nothing is searched.
-5. Variant: logistic regression on the four standardized vectors directly ($4d$ inputs), with the same clock inputs, its L2 chosen by cross-validation.
+4. Logistic regression on the 20 components, $\ln s$, $t_s$, $\ln N$ and $\ln T$, to predict $W$ and $F$, with fixed L2 regularization ($C = 1$ for both heads).
+5. The variant fits logistic regression directly on the four standardized vectors ($4d$ inputs) with the same clock inputs. For each head, choose the strongest L2 penalty within one standard error of the best mean run-weighted log-loss on the held-out problem folds of A.
 
 **Route B**
 1. A per-slot model, shared by all slots, trained with backpropagation:
    1. Mix over layers: $\tilde h^{\ell} = \sum_k \alpha_k\, \mathrm{LN}\big(h^{(k)\ell}\big)$, with $\alpha = \mathrm{softmax}(w)$ and $\mathrm{LN}$ a LayerNorm without parameters. One vector of length $d$ per generated slot and pass.
    2. Linear layer on $\tilde h^{\ell}$, $\ln N$ and $\ln T$ (and the per-slot signals) $\to 4$: the logits that slot $\ell$'s top-1 token changes again within 1, 4 and 16 passes, and before $N$ ("ever", depends on $N$). Horizons past $N$ are masked. With the signals here, Combined is optional (test it).
 2. Freeze it. Mean and max over slots of the 4 logits: 8 features per pass, computed during the second recording (Data).
-3. Logistic regression on the 8 features, $\ln s$, $t_s$, $\ln N$ and $\ln T$, to predict $W$ and $F$.
+3. Logistic regression on the 8 features, $\ln s$, $t_s$, $\ln N$ and $\ln T$, to predict $W$ and $F$, with fixed L2 regularization ($C = 1$ for both heads).
 
 ### Signals
 - Task-agnostic: the same signals for every task, computed only from the model itself. Confidence, change, history, clock, untempered entropy, in nats.
@@ -78,7 +78,7 @@ New recordings, on sciCORE's A100s only. Problems are chunks of `learned_detecti
 - **Test, used once at the end:** half B, and C for GSM8K. Everything else uses half A.
 - **Folds:** 5 folds of whole problems, stratified on $F$ at the base setting. A problem keeps its fold in every setting $(N, T)$ and every stage.
 - **Rows:** the pass grid, weighted so that every run counts the same.
-- **Fit on the training folds only:** standardization, the PCAs, Route B's per-slot model and its early stopping, the trees.
+- **Fit on the training folds only.** Standardize every logistic-regression input, including the PCA scores and clock inputs, using the fitting problems. Fit the PCAs, Route B's per-slot model and its early stopping, and the trees within the training folds.
 - **Chosen by cross-validation on A (log-loss), for each head:** tree hyperparameters, the L2 of Route A's variant, and the route. Then $\tau_W$ and $\tau_D$ (Thresholds).
 - **Stacking:** features made by a model (Route B step 2, the logits in Combined) are out-of-fold on A. On B they come from the model refit on all of A.
 - **Overfitting:** cross-validation scores every config on problems it did not see, so an overfit config loses there.

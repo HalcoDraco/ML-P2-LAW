@@ -74,6 +74,8 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job, or with stage 6 | small |
 | 8 | **Test, once**, on B and C: ROC curves of both heads; the done and doomed rules per setting; a short report | CPU job | small |
 
+For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
+
 In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal rate, 3–5 at the external academic one.
 
 ## Status for the next chat
