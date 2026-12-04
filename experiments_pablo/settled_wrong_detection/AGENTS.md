@@ -55,6 +55,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory |
 | `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
 | `train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
+| `train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `test_stage1.py` | Small checks on the CPU with generated data |
 | `test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
 
@@ -70,7 +71,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job `35313466`, CPU job `35354502` | done 2026-12-03, 1.87 GPU-h and 61.31 CPU-h, 50.63 GB of recordings |
 | 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | A100 job `35359655` | done 2026-12-03, 0.065 GPU-h and 0.26 CPU-h |
 | 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run matched stage 3 exactly | GPU job `35496225`, CPU job `35496226` | done 2026-12-04, 1.445 GPU-h and 23.13 CPU-h |
-| 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job | ≈ 10–30 CPU-h |
+| 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job, or with stage 6 | small |
 | 8 | **Test, once**, on B and C: ROC curves of both heads; the done and doomed rules per setting; a short report | CPU job | small |
 
@@ -86,7 +87,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **Stage 3, first recordings, complete on sciCORE (2026-12-03).** A100 job `35313466` completed all 69 recordings (9,850 runs, 1,288,320 problem-passes) in 1 h 52 min 13 s. The files take 50.63 GB, including 38.22 GB of sampled block outputs. Job `35354502` on `scicore-fast` with QoS `fast` verified all recordings and rebuilt the dashboard with the 69 full and 69 pilot recordings. See `data/stage3_verification.json` for the checks and the [research notebook](../RESEARCH_NOTEBOOK.md) for resources and costs.
 - **Stage 4, Route B's per-slot models, complete on sciCORE (2026-12-03).** Job `35359655` on `a100` with QoS `a100-30min` fit all 18 models on 32 recordings of A with 4,328,340 sampled slots. All ten CPU tests passed. All three model bundles passed the recorder's load check, and the checks confirmed the fold assignments, early-stopping splits and held-out losses. The job took 3 min 54 s on one A100 and four CPUs (0.014 CHF internal or 0.054 CHF external academic). Outputs and fold assignments are in `data/route_b_models/`. [Commands](#fitting-route-bs-per-slot-models)
 - **Stage 5, second recordings, complete on sciCORE (2026-12-04).** Job `35496225` replayed all 69 recordings exactly on `sga03`. Job `35496226` verified the eight features from each of the six models per task over 215,840 problem-passes on the grid, and refreshed the dashboard. The outputs take 42.5 MB. Stage 5 cost 0.335 CHF at the internal rate. [Commands and outputs](#second-recordings)
-- **Stage 6, fits on A, awaits Pablo's approval.** Use the first recordings, the matching repeats and the saved problem folds to compare the models for $W$ and $F$. [Model design](SKETCH.md#models)
+- **Stage 6, fits on A, complete on sciCORE (2026-12-04).** CPU job `35507616` fit both heads for all three tasks. The selected routes for $W$ and $F$ are Combined with Route A and Combined with Route B on Sudoku, signals for both on Maze, and Combined with Route A and full-vector Route A on GSM8K. The saved predictions and refits passed verification. Stage 7, thresholds, awaits Pablo's approval. [Command and outputs](#fitting-the-heads-on-a)
 
 ## Recording and reading the data
 
@@ -186,3 +187,26 @@ sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
 ```
 
 Logs are in `.cache/slurm/law-sw-second-35496225.out` and `.cache/slurm/law-sw-second-check-35496226.out`. Both jobs exited `0:0`. The verifier found 22 Sudoku, 22 Maze and 25 GSM8K recordings, covering 9,850 runs and 215,840 problem-passes on the grid. The dashboard indexes the 69 full and 69 pilot trajectories. [Job accounting](../RESEARCH_NOTEBOOK.md)
+
+## Fitting the heads on A
+
+Stage 6 uses the 32 matching pairs of recordings from A, with 4,765 runs and 104,336 problem-passes on the grid. Each run has total weight one. Route A with PCA and Route B use fixed $C = 1$. The full-vector Route A uses $C \in \{0.001, 0.01, 0.1, 1, 10\}$, chosen separately for each head. Its choice is the strongest penalty within one standard error of the best run-weighted cross-validation log-loss. The four PCAs and all standardizers for the logistic inputs are fitted on the training rows with run weights. The boosted trees use the earlier M5 grid for leaves, minimum leaf size and L2, with 50, 100, 200 or 400 trees. The simplest tree within one standard error is chosen for each head. The route with the lowest held-out log-loss after tuning is selected for each task and head.
+
+Pablo approved using a single per-slot model for each Route B evaluation fold on 2026-12-04. It was fitted on the other four folds, and makes features for both the training rows and the held-out rows of that evaluation. It has seen the training rows in its per-slot fit. Using each training row's own fold model here would include fits that had seen the scored fold. The final Route B heads use each row's own out-of-fold features to train on all of A. The later test uses features from the per-slot model fitted on all of A.
+
+Combined reads the logits of both heads from Route A with PCA or Route B, along with the pooled signals and clock. In each outer fold, the logits for fitting the tree come from head fits that also hold out the problem's inner fold. Combined with Route B uses the outer fold's per-slot model throughout. The final Combined trees train on the out-of-fold head logits of all of A.
+
+Job `35507616` ran on `scd03` for 42 min 31 s on eight CPUs. It exited `0:0` and used 5.67 allocated CPU-h (0.01134 CHF internal) and zero GPU-hours. Its log is `.cache/slurm/law-sw-fits-35507616.out`.
+
+```bash
+source scripts/scicore/env.sh
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -m experiments_pablo.settled_wrong_detection.train_heads --check-inputs
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
+  --job-name=law-sw-fits --cpus-per-task=8 --mem=32G --time=03:00:00 \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.train_heads
+```
+
+Outputs go under `data/stage6/<task>/`. `cv.json` holds per-fold training and held-out log-loss, the tuning choices and the selected route per head. `oof.npz` holds the logits by row, route and head, with problem IDs, settings, passes, folds, labels and weights for stage 7. `models.joblib` holds the models refitted on all of A, ordered as $W$, $F$, and their preprocessors. For the final test, `linear_design` applies the saved PCA projection and combines it with the clock before the saved scaler. Combined appends both logits from its saved source route to the signals in their saved order.
+
+The checks matched the row IDs, settings, pass grids, folds, weights and labels to all 32 recording pairs from A. They reproduced every selected candidate's held-out fold losses from its saved logits, checked the tuning and route choices, and reloaded and scored a sample from A with every refit. The nine files total 9.27 MB. [Cross-validation results](../RESEARCH_PLAN.md#8-reference-numbers-paper-vs-ours)

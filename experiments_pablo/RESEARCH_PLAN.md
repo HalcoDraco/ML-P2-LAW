@@ -37,6 +37,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
 - **Stage 5, second recordings, complete on sciCORE.** Job `35496225` replayed all 69 recordings with exact agreement on `sga03`. Job `35496226` verified Route B's features for all six models per task and refreshed the dashboard. Stage 5 used 1.445 GPU-h and 23.13 CPU-h, costing 0.335 CHF internal. [Commands and outputs](settled_wrong_detection/AGENTS.md#second-recordings)
+- **Stage 6, fits on A, complete on sciCORE.** Job `35507616` fit and compared both heads for all three tasks. The saved fold scores and refit models passed verification. The job used 5.67 allocated CPU-h and cost 0.01134 CHF internal. [Results](#8-reference-numbers-paper-vs-ours) · [Command and outputs](settled_wrong_detection/AGENTS.md#fitting-the-heads-on-a)
 
 - 🔧 **sciCORE set up for the learned-detection study** (Pablo's request, 2026-11-29; nothing of the study run yet). The clone has its lab submodules, a venv with uv's CPython 3.12 (uv itself extracted into the repo, every cache redirected into it by `scripts/scicore/env.sh`), the three checkpoints (sha256 OK, audited) and the Sudoku and Maze datasets. The datasets are identical to Pablo's machine's and the lab's (128/128 solutions; 1,000/1,000 mazes).
   - **Five jobs, all confirmed by Pablo:** two dataset jobs on CPUs and three smoke jobs on `a100-fast`. They used 0.92 GPU-h and 42 CPU-h: 0.27 CHF at the internal rate, 1.07 at the external academic one.
@@ -188,7 +189,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 7. Next steps
 
-- **Settled and wrong detection, stage 6, fits on A.** After Pablo approves the stage, compare the signals model, Route A with PCA, the full-vector variant, Route B and Combined by whole-problem cross-validation on A. Choose the best route for each task and head. [Model design](settled_wrong_detection/SKETCH.md#models)
+- **Settled and wrong detection, stage 7, thresholds.** After Pablo approves, replay the runs of A using the chosen heads' saved out-of-fold predictions. Choose $\tau_W$ and $\tau_D$ under the per-setting false-positive constraints in the sketch. [Threshold design](settled_wrong_detection/SKETCH.md) · [Stage 6 outputs](settled_wrong_detection/AGENTS.md#fitting-the-heads-on-a)
 
 1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).
@@ -313,6 +314,19 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 Across the four horizons, pooled AUROC on those folds ranges from 0.9905 to 0.9919 for Sudoku, 0.9377 to 0.9677 for Maze, and 0.9883 to 0.9918 for GSM8K. The report also shows accuracy at a probability threshold of 0.5 and AUROC by generated slot. [Stage 4 figures](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
 
 **Settled and wrong detection, stage 5.** All 69 second recordings match the first exactly. They contain eight pooled Route B features from each of six per-slot models per task, across 215,840 problem-passes on the grid in 9,850 runs. [Verification summary](settled_wrong_detection/data/stage5_verification.json)
+
+**Settled and wrong detection, stage 6.** Run-weighted log-loss in nats on the held-out folds of A, after tuning within each route. The selected route is bold. Combined with Route A uses its PCA version. [Sudoku](settled_wrong_detection/data/stage6/sudoku/cv.json) · [Maze](settled_wrong_detection/data/stage6/maze/cv.json) · [GSM8K](settled_wrong_detection/data/stage6/gsm8k/cv.json)
+
+| Task | Head | Signals | Route A with PCA | Route A full vectors | Route B | Combined with Route A | Combined with Route B |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Sudoku | $W$ | 0.01673 | 0.03955 | 0.03924 | 0.02274 | **0.01652** | 0.01676 |
+| Sudoku | $F$ | 0.05015 | 0.06223 | 0.07118 | 0.06241 | 0.05170 | **0.04997** |
+| Maze | $W$ | **0.30719** | 0.50654 | 0.38584 | 0.34666 | 0.31119 | 0.31260 |
+| Maze | $F$ | **0.31472** | 0.46677 | 0.34112 | 0.33523 | 0.31873 | 0.31725 |
+| GSM8K | $W$ | 0.39966 | 0.40442 | 0.38587 | 0.40261 | **0.38501** | 0.38736 |
+| GSM8K | $F$ | 0.64501 | 0.66698 | **0.61191** | 0.66269 | 0.63482 | 0.62883 |
+
+Both Sudoku heads gain about 0.0002 nats over signals. GSM8K's full-vector $F$ head selected $C = 0.001$ and had the largest training-to-held-out gap among the selected heads, 0.32649 to 0.61191 nats.
 
 ## 9. Constraints and resources
 
