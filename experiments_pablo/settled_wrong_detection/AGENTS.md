@@ -55,6 +55,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory |
 | `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
 | `train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
+| `route_b_stage_4_models_report.ipynb` | Stage 4 report on the held-out folds of A: positive class share, accuracy and F1 at 0.5, ROC and precision–recall curves, AUROC and AUPRC by generated slot. It streams the sampled block outputs; executing it takes about 4.5 min on one login CPU |
 | `train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
 | `evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
