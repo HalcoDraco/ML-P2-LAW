@@ -38,6 +38,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
 - **Stage 5, second recordings, complete on sciCORE.** Job `35496225` replayed all 69 recordings with exact agreement on `sga03`. Job `35496226` verified Route B's features for all six models per task and refreshed the dashboard. Stage 5 used 1.445 GPU-h and 23.13 CPU-h, costing 0.335 CHF internal. [Commands and outputs](settled_wrong_detection/AGENTS.md#second-recordings)
 - **Stage 6, fits on A, complete on sciCORE.** Job `35507616` fit and compared both heads for all three tasks. The saved fold scores and refit models passed verification. The job used 5.67 allocated CPU-h and cost 0.01134 CHF internal. [Results](#8-reference-numbers-paper-vs-ours) · [Command and outputs](settled_wrong_detection/AGENTS.md#fitting-the-heads-on-a)
+- **Stage 7, thresholds, and stage 8, test once, complete on sciCORE.** Job `35513626` froze one pair of cutoffs per task on A and tested 37 held-out recordings. On B the rules saved 97% of Sudoku's passes, 40% of Maze's and 14% of GSM8K's. Done exceeded the 1% per-setting limit in 2 of 11, 11 of 11 and 5 of 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report and ROC curves](settled_wrong_detection/REPORT.md)
 
 - 🔧 **sciCORE set up for the learned-detection study** (Pablo's request, 2026-11-29; nothing of the study run yet). The clone has its lab submodules, a venv with uv's CPython 3.12 (uv itself extracted into the repo, every cache redirected into it by `scripts/scicore/env.sh`), the three checkpoints (sha256 OK, audited) and the Sudoku and Maze datasets. The datasets are identical to Pablo's machine's and the lab's (128/128 solutions; 1,000/1,000 mazes).
   - **Five jobs, all confirmed by Pablo:** two dataset jobs on CPUs and three smoke jobs on `a100-fast`. They used 0.92 GPU-h and 42 CPU-h: 0.27 CHF at the internal rate, 1.07 at the external academic one.
@@ -189,7 +190,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 7. Next steps
 
-- **Settled and wrong detection, stage 7, thresholds.** After Pablo approves, replay the runs of A using the chosen heads' saved out-of-fold predictions. Choose $\tau_W$ and $\tau_D$ under the per-setting false-positive constraints in the sketch. [Threshold design](settled_wrong_detection/SKETCH.md) · [Stage 6 outputs](settled_wrong_detection/AGENTS.md#fitting-the-heads-on-a)
+- **Settled and wrong detection.** The offline test is complete. Measuring what a restart or a temperature change gains after a doomed flag requires new recordings. [Design](settled_wrong_detection/SKETCH.md) · [Report](settled_wrong_detection/REPORT.md)
 
 1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).
@@ -327,6 +328,8 @@ Across the four horizons, pooled AUROC on those folds ranges from 0.9905 to 0.99
 | GSM8K | $F$ | 0.64501 | 0.66698 | **0.61191** | 0.66269 | 0.63482 | 0.62883 |
 
 Both Sudoku heads gain about 0.0002 nats over signals. GSM8K's full-vector $F$ head selected $C = 0.001$ and had the largest training-to-held-out gap among the selected heads, 0.32649 to 0.61191 nats.
+
+**Settled and wrong detection, stages 7 and 8.** Every setting of A met the 1% false-positive limit for each rule. On B, AUROC for $W$ and $F$ was 0.999/0.994 on Sudoku, 0.835/0.636 on Maze and 0.893/0.743 on GSM8K. On GSM8K C it was 0.916/0.796. The replay lost 28 correct argmax answers on Sudoku B, none on Maze B, 12 on GSM8K B and one on GSM8K C. [Thresholds, per-setting counts and finalist log-loss](settled_wrong_detection/REPORT.md)
 
 ## 9. Constraints and resources
 

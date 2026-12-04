@@ -56,8 +56,12 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
 | `train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
 | `train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
+| `replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
+| `evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
+| `REPORT.md`, `head_rocs.png` | Held-out ROC curves, first-stop results by setting and finalist log-loss on B |
 | `test_stage1.py` | Small checks on the CPU with generated data |
 | `test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
+| `test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
 
 ## Stages
 
@@ -72,8 +76,8 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | A100 job `35359655` | done 2026-12-03, 0.065 GPU-h and 0.26 CPU-h |
 | 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run matched stage 3 exactly | GPU job `35496225`, CPU job `35496226` | done 2026-12-04, 1.445 GPU-h and 23.13 CPU-h |
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
-| 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job, or with stage 6 | small |
-| 8 | **Test, once**, on B and C: ROC curves of both heads; the done and doomed rules per setting; a short report | CPU job | small |
+| 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
+| 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -87,7 +91,9 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **Stage 3, first recordings, complete on sciCORE (2026-12-03).** A100 job `35313466` completed all 69 recordings (9,850 runs, 1,288,320 problem-passes) in 1 h 52 min 13 s. The files take 50.63 GB, including 38.22 GB of sampled block outputs. Job `35354502` on `scicore-fast` with QoS `fast` verified all recordings and rebuilt the dashboard with the 69 full and 69 pilot recordings. See `data/stage3_verification.json` for the checks and the [research notebook](../RESEARCH_NOTEBOOK.md) for resources and costs.
 - **Stage 4, Route B's per-slot models, complete on sciCORE (2026-12-03).** Job `35359655` on `a100` with QoS `a100-30min` fit all 18 models on 32 recordings of A with 4,328,340 sampled slots. All ten CPU tests passed. All three model bundles passed the recorder's load check, and the checks confirmed the fold assignments, early-stopping splits and held-out losses. The job took 3 min 54 s on one A100 and four CPUs (0.014 CHF internal or 0.054 CHF external academic). Outputs and fold assignments are in `data/route_b_models/`. [Commands](#fitting-route-bs-per-slot-models)
 - **Stage 5, second recordings, complete on sciCORE (2026-12-04).** Job `35496225` replayed all 69 recordings exactly on `sga03`. Job `35496226` verified the eight features from each of the six models per task over 215,840 problem-passes on the grid, and refreshed the dashboard. The outputs take 42.5 MB. Stage 5 cost 0.335 CHF at the internal rate. [Commands and outputs](#second-recordings)
-- **Stage 6, fits on A, complete on sciCORE (2026-12-04).** CPU job `35507616` fit both heads for all three tasks. The selected routes for $W$ and $F$ are Combined with Route A and Combined with Route B on Sudoku, signals for both on Maze, and Combined with Route A and full-vector Route A on GSM8K. The saved predictions and refits passed verification. Stage 7, thresholds, awaits Pablo's approval. [Command and outputs](#fitting-the-heads-on-a)
+- **Stage 6, fits on A, complete on sciCORE (2026-12-04).** CPU job `35507616` fit both heads for all three tasks. The selected routes for $W$ and $F$ are Combined with Route A and Combined with Route B on Sudoku, signals for both on Maze, and Combined with Route A and full-vector Route A on GSM8K. The saved predictions and refits passed verification. [Command and outputs](#fitting-the-heads-on-a)
+- **Stage 7, thresholds, complete on sciCORE (2026-12-04).** Job `35513626` froze one pair per task from 4,765 out-of-fold runs on A. Both rules met the 1% false-positive limit in every setting. [Exact thresholds](data/stage7/thresholds.json)
+- **Stage 8, test once, complete on sciCORE (2026-12-04).** The same job evaluated 5,085 runs from 37 held-out recordings. On B the rules saved 97% of Sudoku passes, 40% of Maze passes and 14% of GSM8K passes. The done rule exceeded 1% in 2, 11 and 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report](REPORT.md)
 
 ## Recording and reading the data
 
@@ -210,3 +216,20 @@ sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
 Outputs go under `data/stage6/<task>/`. `cv.json` holds per-fold training and held-out log-loss, the tuning choices and the selected route per head. `oof.npz` holds the logits by row, route and head, with problem IDs, settings, passes, folds, labels and weights for stage 7. `models.joblib` holds the models refitted on all of A, ordered as $W$, $F$, and their preprocessors. For the final test, `linear_design` applies the saved PCA projection and combines it with the clock before the saved scaler. Combined appends both logits from its saved source route to the signals in their saved order.
 
 The checks matched the row IDs, settings, pass grids, folds, weights and labels to all 32 recording pairs from A. They reproduced every selected candidate's held-out fold losses from its saved logits, checked the tuning and route choices, and reloaded and scored a sample from A with every refit. The nine files total 9.27 MB. [Cross-validation results](../RESEARCH_PLAN.md#8-reference-numbers-paper-vs-ours)
+
+## Thresholds and held-out test
+
+Stages 7 and 8 ran as CPU job `35513626` on `scicore-fast` with QoS `fast`. It exited `0:0` on `scd02` after 1 min 34 s with two CPUs, using 0.052 CPU-h (0.000104 CHF internal) and zero GPU-hours. Its log is `.cache/slurm/law-sw-test-35513626.out`.
+
+```bash
+source scripts/scicore/env.sh
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
+  --job-name=law-sw-test --cpus-per-task=2 --mem=8G --time=00:30:00 \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.evaluate_stopping
+```
+
+Stage 7 sweeps both strict cutoffs at all distinct first hits of the selected heads' out-of-fold predictions on A. It maximizes total passes saved with at most $\lfloor 0.01\,P\rfloor$ false positives per rule in a setting of $P$ runs. Ties prefer fewer false positives and then stricter cutoffs, starting with done. The first firing pass wins, with done taking precedence when both fire together. Flags at pass $N$ count toward the error budget and save zero passes.
+
+`data/stage7/thresholds.json` stores the chosen routes, $\tau_W$, $\tau_D$, exact score cutoffs and the A replay for all settings. For head logits $u_W$ and $u_F$, compare $-u_W$ to the first cutoff and $\min(u_W,u_F)$ to the second, using `>` for each. The file is written before stage 8 scores B or C and records the digests of the stage 6 inputs.
+
+`data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](REPORT.md)
