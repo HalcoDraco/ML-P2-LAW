@@ -59,10 +59,12 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
 | `evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
-| `REPORT.md`, `head_rocs.png` | Held-out ROC curves, first-stop results by setting and finalist log-loss on B |
+| `report.ipynb` | The report of stages 7 and 8: first-stop results on B and C, the ROC curves of both heads, the comparison with the single-threshold baseline, all six models of stage 6 ranked by AUROC on B with each one's log-loss, the class balance and AUROC at each pass, the thresholds frozen on A and the counts by setting. Every table and figure is recomputed from `data/stage6/`, `data/stage7/`, `data/stage8/` and `data/baseline/`, and checked against their `results.json`; executing it takes under a minute on one login CPU. It replaced `REPORT.md` and `head_rocs.png` on 2026-12-04 (Pablo's request). [Ranking and per-pass method](#model-ranking-and-auroc-at-each-pass) |
 | `test_stage1.py` | Small checks on the CPU with generated data |
 | `test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
 | `test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
+| `baseline_rules.py` | The single-threshold baseline (2026-12-04, Pablo's request): the old rules' form refitted on this study's runs, chosen on A for each setting and tested once on B and C, in `data/baseline/`. [Details](#single-threshold-baseline) |
+| `test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
 
 ## Stages
 
@@ -94,7 +96,10 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **Stage 5, second recordings, complete on sciCORE (2026-12-04).** Job `35496225` replayed all 69 recordings exactly on `sga03`. Job `35496226` verified the eight features from each of the six models per task over 215,840 problem-passes on the grid, and refreshed the dashboard. The outputs take 42.5 MB. Stage 5 cost 0.335 CHF at the internal rate. [Commands and outputs](#second-recordings)
 - **Stage 6, fits on A, complete on sciCORE (2026-12-04).** CPU job `35507616` fit both heads for all three tasks. The selected routes for $W$ and $F$ are Combined with Route A and Combined with Route B on Sudoku, signals for both on Maze, and Combined with Route A and full-vector Route A on GSM8K. The saved predictions and refits passed verification. [Command and outputs](#fitting-the-heads-on-a)
 - **Stage 7, thresholds, complete on sciCORE (2026-12-04).** Job `35513626` froze one pair per task from 4,765 out-of-fold runs on A. Both rules met the 1% false-positive limit in every setting. [Exact thresholds](data/stage7/thresholds.json)
-- **Stage 8, test once, complete on sciCORE (2026-12-04).** The same job evaluated 5,085 runs from 37 held-out recordings. On B the rules saved 97% of Sudoku passes, 40% of Maze passes and 14% of GSM8K passes. The done rule exceeded 1% in 2, 11 and 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report](REPORT.md)
+- **Stage 8, test once, complete on sciCORE (2026-12-04).** The same job evaluated 5,085 runs from 37 held-out recordings. On B the rules saved 97% of Sudoku passes, 40% of Maze passes and 14% of GSM8K passes. The done rule exceeded 1% in 2, 11 and 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report](report.ipynb)
+- **The report is a notebook (2026-12-04, Pablo's request).** `report.ipynb` holds `REPORT.md`'s content, with every table and the ROC figure computed from the saved scores; `REPORT.md` and `head_rocs.png` were deleted. Its table rows equal the old report's, except the finalists' log-loss table, whose numbers moved into the model ranking on 2026-12-05. [Re-executing it](#thresholds-and-held-out-test)
+- **Single-threshold baseline, complete on the login node (2026-12-04, Pablo's request).** The old rules' own numbers are not comparable with this study's, so Pablo approved refitting their form on this study's runs, one pair of thresholds per setting. On every test set the heads save more passes and lose fewer correct answers. Sudoku B: 97.0% of passes against 93.7%, with 28 answers lost against 75. Maze B: 40.3% against 4.5%, 0 against 33. GSM8K B: 13.8% against 6.8%, 12 against 17. GSM8K C: 13.4% against 8.4%, 1 against 14. The comparison is in the report. [Details](#single-threshold-baseline)
+- **All models ranked, with the class balance and AUROC at each pass, in the report (2026-12-05, Pablo's request).** The metric is AUROC, because the share of wrong runs changes with the pass and the rules' cutoffs are far from 0.5. On B, no model beats the chosen one by a margin that a bootstrap over problems resolves. Tree models take the top three places on Sudoku, for both heads, and on GSM8K $W$. The three logistic models are resolved worse on Sudoku, and Route A with PCA also on GSM8K. Maze is not resolved, because only 12 of its 125 problems in B end wrong. At each pass, $W$'s AUROC on Maze and GSM8K falls from 0.95–0.97 at the first passes to 0.72–0.80 from pass 64; $F$ stays at 0.61–0.78. [Method](#model-ranking-and-auroc-at-each-pass)
 
 ## Recording and reading the data
 
@@ -233,4 +238,64 @@ Stage 7 sweeps both strict cutoffs at all distinct first hits of the selected he
 
 `data/stage7/thresholds.json` stores the chosen routes, $\tau_W$, $\tau_D$, exact score cutoffs and the A replay for all settings. For head logits $u_W$ and $u_F$, compare $-u_W$ to the first cutoff and $\min(u_W,u_F)$ to the second, using `>` for each. The file is written before stage 8 scores B or C and records the digests of the stage 6 inputs.
 
-`data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](REPORT.md)
+`data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](report.ipynb)
+
+The report recomputes each test set's summary and ROC curves with `evaluate_stopping.summarize_split`, stops if any differs from `results.json`, and draws the figure itself. Re-execute it on the login node after a change:
+
+```bash
+source scripts/scicore/env.sh
+cd experiments_pablo/settled_wrong_detection
+OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace report.ipynb
+```
+
+## Single-threshold baseline
+
+Pablo's request of 2026-12-04: compare the rules with the single-threshold rules of `../learned_detection/old/`, settle detection (O14) and wrong detection (O12).
+
+**Their own numbers are not comparable with this study's:**
+- **Other targets.** O14 asks whether the correctness of the decode will still change before pass $N$; O12 whether the sampled decode ($\eta_{\mathrm{raw}}$) is wrong at pass $N$. This study predicts $W$ and $F$ of the argmax decode.
+- **Other inputs.** Their search includes task regions (Sudoku's blank and clue cells; Maze's open, path and fixed cells; GSM8K's program before the first EOS and the tail after it) and the sampled decode. All six of O14's chosen rules read a task region, and so did O12's Sudoku detectors (blank cells). On Sudoku and Maze the same signal over all generated slots does as well or nearly; GSM8K's chosen O14 rules depend on the first EOS.
+- **Other criteria.** O14 stops 100% or 95% of A settled; O12 maximizes mean per-pass accuracy. Here: at most 1% false positives per rule and setting.
+- **Other machine and data.** They used the RTX 2060 halves (recorded on Pablo's machine on 2026-11-19 and 20) at one setting per task, at every pass. Rerun on the A100 halves (learned detection's M0, 2026-11-30), the same procedure moved B's numbers, e.g. Maze's 95% rule from 10.7 to 8.0 NFE and GSM8K's 100% rule from 112.5 to 125.5. Pablo's rules forbid comparing across machines.
+- **Their measures are task-agnostic,** like this study's (answer-key correctness, NFE). The grid checks in their reports are only references.
+
+**The baseline** (`baseline_rules.py`) refits their form on this study's runs, so that only the predictor differs:
+- The old studies' 15 signals over all generated slots of the argmax decode, from `scripts/stopping_rules.py` (`load(run, 'argmax')`, `signal(d, 'all', spec)`), at the pass grid.
+- Done stops when its signal is on the settled side of a constant threshold. Doomed fires when its signal is on the unsettled side of another. Done wins a simultaneous hit (`replay_rules.replay`).
+- One pair per setting, on A. Each rule takes the signal whose rule alone saves the most passes within 1% false positives (ties: fewer false positives, then the order of `SPECS`). `replay_rules.choose_thresholds` then sets both thresholds together.
+- Scores are $q = \pm\log_{10} x$ as in `settle.py`, high when unsettled, with a NaN counted as unsettled, clipped to $\pm 10^{300}$ to stay finite. A disabled rule scores $-\infty$. Thresholds are shown as inclusive bounds in the signal's units.
+- `data/baseline/choices.json` is written before B and C are read. The labels are checked against stage 6's `oof.npz` (A) and stage 8's archives (B, C).
+- For the ROC curves, each head gets the signal with the highest run-weighted AUROC on A, pooled over settings.
+
+```bash
+source scripts/scicore/env.sh
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_baseline_rules
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.baseline_rules
+```
+
+It ran on the login node, with no Slurm job: 2 min 27 s on one CPU and 1.2 GB peak, computing the signals of all 69 first recordings; 64 s from the cached signals. Deleting `choices.json` and `results.json` refits; deleting only `results.json` retests the frozen choices.
+
+Outputs in `data/baseline/`: `signals/<model>/<recording>.npz` (`X` with shape (signal, problem, grid pass) in float32, the settled directions, `W`, `passes`, `ids`, `specs` and the hash of the recording's `meta.json`), `choices.json` (per task: each setting's signals, score cutoffs, thresholds in the signals' units and replay of A; each head's ROC signal and its AUROC on A; the hashes of A's signal files), `results.json` (the replay of B and C by setting, with the hash of `choices.json`) and `run.log`.
+
+| Test | Passes saved, heads / one signal | Correct answers lost | Settings meeting both 1% targets | Doomed flags (false) |
+|---|---:|---:|---:|---:|
+| Sudoku B | 97.0% / 93.7% | 28 / 75 | 9/11 / 0/11 | 157 (4) / 29 (25) |
+| Maze B | 40.3% / 4.5% | 0 / 33 | 0/11 / 1/11 | 0 (0) / 43 (34) |
+| GSM8K B | 13.8% / 6.8% | 12 / 17 | 0/5 / 1/5 | 30 (6) / 35 (17) |
+| GSM8K C | 13.4% / 8.4% | 1 / 14 | 4/5 / 0/5 | 30 (1) / 20 (14) |
+
+As predictors on B, the heads' AUROC beats the best single signal's for $W$ (0.999/0.990, 0.835/0.801, 0.893/0.843) and for $F$ on Sudoku and GSM8K (0.994/0.927, 0.743/0.602). Maze's $F$ is a tie (0.636/0.647).
+
+## Model ranking and AUROC at each pass
+
+Pablo's request of 2026-12-05: list all the models tested, ranked by performance; show the class imbalance; plot performance at each pass with the right metric, and say why it is right. All of it is computed in `report.ipynb` from saved scores (stage 6's `oof.npz`, stage 8's archives, the baseline's cached signals), on the login CPU in seconds.
+
+- **Metric: AUROC.** The share of wrong runs changes with the pass ($W$: 50–100% at pass 1, 4–52% at the last), so accuracy, precision, F1, AUPRC and log-loss move with it even for a fixed model; AUROC's chance level is 0.5 at every pass. It needs no cutoff, while the rules fire at $p(W) <$ 0.04–0.14 (done) and both heads above 0.87–0.92 (doomed). It is the area under the ROC curves Pablo reads. Log-loss remains stage 6's selection criterion and is shown beside it.
+- **Ranking:** for each task and head, the six models of stage 6 at their tuned settings (refitted on all of A and scored on B in stage 8), and the baseline's reference signal, by AUROC on B pooled over passes and settings with run weights, as in the ROC curves. AUROC on A is out of fold (`oof.npz`), except the reference signal's, by which it was chosen. All tree models chose the simplest shape (4 leaves, at least 400 rows per leaf, L2 = 1); the notebook stops if that changes.
+- **Intervals:** 2,000 resamples of B's problems (seed 20261205), because each problem appears in every setting. `pair_matrix` reduces the AUROC to a problem-by-problem matrix of ordered pairs, a tie counting half, so a resample costs one matrix product; its AUROC equals sklearn's. Against the chosen model, *worse* or *better* means the 95% interval of the paired difference excludes 0; otherwise *not resolved*.
+- **At each pass:** one row per run with equal weights, pooling the settings still going. A pass is left out when either class has runs from fewer than 5 problems: Sudoku $W$ at pass 1 (22 right runs from 2 problems) and GSM8K $W$ at passes 1 and 2. The chosen model's band is the same bootstrap at that pass, skipping resamples without both classes.
+- **Class balance:** the share of wrong runs at each pass on A, B and C, and overall with run weights, as the fits see it.
+- **Colors:** the six models take slots 3–8 of the dataviz reference palette, so blue and orange keep meaning B and C. The palette validator needs node, which sciCORE's login node lacks; the slots are used in their documented order.
+- The old report's finalists' log-loss table is now the ranking's log-loss column, with 4 decimals instead of 5.
