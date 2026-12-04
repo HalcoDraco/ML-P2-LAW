@@ -69,7 +69,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 2 | **Pilot**: every recording cut to 8 problems × 8 passes, to test the code end to end and measure sizes and times | GPU job `35276605` | done 2026-12-03, 0.13 GPU-h and 3.58 GB |
 | 3 | **First recordings**, all 69: the signals, the correctness at every pass, Route A's four vectors and the sample of $h^{(k)}$ | GPU job `35313466`, CPU job `35354502` | done 2026-12-03, 1.87 GPU-h and 61.31 CPU-h, 50.63 GB of recordings |
 | 4 | **Route B's per-slot models**: one per fold of A and one on all of A, for each task (18) | A100 job `35359655` | done 2026-12-03, 0.065 GPU-h and 0.26 CPU-h |
-| 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run must match stage 3 exactly (checked) | GPU job | ≈ 1–1.5 GPU-h |
+| 5 | **Second recordings**: the 69 again, with the per-slot models applied, giving Route B's 8 features. Every run matched stage 3 exactly | GPU job `35496225`, CPU job `35496226` | done 2026-12-04, 1.445 GPU-h and 23.13 CPU-h |
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job | ≈ 10–30 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job, or with stage 6 | small |
 | 8 | **Test, once**, on B and C: ROC curves of both heads; the done and doomed rules per setting; a short report | CPU job | small |
@@ -85,7 +85,8 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **Stage 2, pilot, complete (2026-12-03).** SciCORE job `35276605` on `a100` completed all 69 recordings of 8 problems by 8 passes in 7 min 44 s. Checked the labels, pooled features and hidden-state arrays, including 1,024 sampled problem-passes and 38 exact matches across repeated settings. The pilot recordings use 3.58 GB (3.48 GB sampled block outputs), at 0.034 CHF internal or 0.136 CHF external academic. Details are in the [research notebook](../RESEARCH_NOTEBOOK.md).
 - **Stage 3, first recordings, complete on sciCORE (2026-12-03).** A100 job `35313466` completed all 69 recordings (9,850 runs, 1,288,320 problem-passes) in 1 h 52 min 13 s. The files take 50.63 GB, including 38.22 GB of sampled block outputs. Job `35354502` on `scicore-fast` with QoS `fast` verified all recordings and rebuilt the dashboard with the 69 full and 69 pilot recordings. See `data/stage3_verification.json` for the checks and the [research notebook](../RESEARCH_NOTEBOOK.md) for resources and costs.
 - **Stage 4, Route B's per-slot models, complete on sciCORE (2026-12-03).** Job `35359655` on `a100` with QoS `a100-30min` fit all 18 models on 32 recordings of A with 4,328,340 sampled slots. All ten CPU tests passed. All three model bundles passed the recorder's load check, and the checks confirmed the fold assignments, early-stopping splits and held-out losses. The job took 3 min 54 s on one A100 and four CPUs (0.014 CHF internal or 0.054 CHF external academic). Outputs and fold assignments are in `data/route_b_models/`. [Commands](#fitting-route-bs-per-slot-models)
-- **Stage 5, second recordings, awaits Pablo's approval.** The queue takes `--route-b experiments_pablo/settled_wrong_detection/data/route_b_models` and reads all 69 first recordings as replay references.
+- **Stage 5, second recordings, complete on sciCORE (2026-12-04).** Job `35496225` replayed all 69 recordings exactly on `sga03`. Job `35496226` verified the eight features from each of the six models per task over 215,840 problem-passes on the grid, and refreshed the dashboard. The outputs take 42.5 MB. Stage 5 cost 0.335 CHF at the internal rate. [Commands and outputs](#second-recordings)
+- **Stage 6, fits on A, awaits Pablo's approval.** Use the first recordings, the matching repeats and the saved problem folds to compare the models for $W$ and $F$. [Model design](SKETCH.md#models)
 
 ## Recording and reading the data
 
@@ -167,3 +168,21 @@ The models directory for stage 5 contains `<model>.npz` for each task. `models` 
 ## Second recordings
 
 Second recordings live under `data/repeats/<model>/<recording>/`. `route_b.npz` contains `vectors`, indexed by problem, grid pass, model and pooled logit. `passes`, `models` and `names` give the respective axis labels. The recorder compares hashes of the prompt, time grid, step 0, both sets of decoded tokens and all recorded prediction metrics to the first recording before writing `route_b.npz`. The first recording supplies correctness for those same decodes.
+
+Job `35496225` uses the Stage 4 bundles and the Stage 3 node `sga03`. It allows up to three recordings at a time with 16 CPUs, since the replays reuse Stage 3's scoring. Job `35496226` checks the matching trajectory and bundle hashes, the pass grid, and all six models' eight pooled logits per problem and grid pass. Its script `data/stage5_postflight.py` refreshes `dashboard/data/` from the full and pilot trajectories and writes `data/stage5_verification.json`.
+
+```bash
+source scripts/scicore/env.sh
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
+gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours --nodelist=sga03 \
+  --job-name=law-sw-second --gres=gpu:1 --cpus-per-task=16 --mem=96G --time=02:00:00 \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  --run --per-gpu 3 --workers 4 --route-b experiments_pablo/settled_wrong_detection/data/route_b_models)
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
+  --job-name=law-sw-second-check --cpus-per-task=1 --mem=8G --time=01:00:00 \
+  --dependency="afterok:${gpu_job%%;*}" --kill-on-invalid-dep=yes \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u \
+  experiments_pablo/settled_wrong_detection/data/stage5_postflight.py
+```
+
+Logs are in `.cache/slurm/law-sw-second-35496225.out` and `.cache/slurm/law-sw-second-check-35496226.out`. Both jobs exited `0:0`. The verifier found 22 Sudoku, 22 Maze and 25 GSM8K recordings, covering 9,850 runs and 215,840 problem-passes on the grid. The dashboard indexes the 69 full and 69 pilot trajectories. [Job accounting](../RESEARCH_NOTEBOOK.md)

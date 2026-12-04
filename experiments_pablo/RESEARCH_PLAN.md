@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-03.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-04.**
 
 ## Index
 
@@ -31,11 +31,12 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-03.*
+*As of 2026-12-04.*
 
 - **Settled and wrong detection, stage 2, pilot, complete on sciCORE.** Job `35276605` verified 69 recordings of 8 problems by 8 passes, including 1,024 sampled problem-passes and 38 exact trajectory matches across repeated settings. It took 7 min 44 s on one A100 and wrote 3.58 GB. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
+- **Stage 5, second recordings, complete on sciCORE.** Job `35496225` replayed all 69 recordings with exact agreement on `sga03`. Job `35496226` verified Route B's features for all six models per task and refreshed the dashboard. Stage 5 used 1.445 GPU-h and 23.13 CPU-h, costing 0.335 CHF internal. [Commands and outputs](settled_wrong_detection/AGENTS.md#second-recordings)
 
 - 🔧 **sciCORE set up for the learned-detection study** (Pablo's request, 2026-11-29; nothing of the study run yet). The clone has its lab submodules, a venv with uv's CPython 3.12 (uv itself extracted into the repo, every cache redirected into it by `scripts/scicore/env.sh`), the three checkpoints (sha256 OK, audited) and the Sudoku and Maze datasets. The datasets are identical to Pablo's machine's and the lab's (128/128 solutions; 1,000/1,000 mazes).
   - **Five jobs, all confirmed by Pablo:** two dataset jobs on CPUs and three smoke jobs on `a100-fast`. They used 0.92 GPU-h and 42 CPU-h: 0.27 CHF at the internal rate, 1.07 at the external academic one.
@@ -187,7 +188,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 7. Next steps
 
-- **Settled and wrong detection, stage 5, second recordings.** After Pablo's approval, replay the 69 recordings with the saved per-slot models to obtain Route B's pooled logits. Each replay must match the first recording exactly. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
+- **Settled and wrong detection, stage 6, fits on A.** After Pablo approves the stage, compare the signals model, Route A with PCA, the full-vector variant, Route B and Combined by whole-problem cross-validation on A. Choose the best route for each task and head. [Model design](settled_wrong_detection/SKETCH.md#models)
 
 1. **O6 (Pablo): read the pilot's plots in the dashboard**, `dashboard/index.html` (build and use: AGENT_DOCUMENTATION.md §5.3).
 2. *(proposed)* A larger recording to firm up H4–H6: 100–200 problems at 32 NFE, for both T=0.1 and T=1. Each takes about 5–10 min (AGENT_DOCUMENTATION.md §4.6).
@@ -310,6 +311,8 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | GSM8K | 0.02006 | 0.03334 | 0.04287 | 0.04117 | 0.03436 |
 
 Across the four horizons, pooled AUROC on those folds ranges from 0.9905 to 0.9919 for Sudoku, 0.9377 to 0.9677 for Maze, and 0.9883 to 0.9918 for GSM8K. The report also shows accuracy at a probability threshold of 0.5 and AUROC by generated slot. [Stage 4 figures](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
+
+**Settled and wrong detection, stage 5.** All 69 second recordings match the first exactly. They contain eight pooled Route B features from each of six per-slot models per task, across 215,840 problem-passes on the grid in 9,850 runs. [Verification summary](settled_wrong_detection/data/stage5_verification.json)
 
 ## 9. Constraints and resources
 
