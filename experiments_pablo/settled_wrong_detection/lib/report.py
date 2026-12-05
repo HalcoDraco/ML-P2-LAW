@@ -10,11 +10,15 @@ Every number is recomputed from saved outputs and checked against the files writ
 - model_scores(): the six models of stage 6 (out of fold on A, data/stage6/*/oof.npz; on B, stage 8's
   archives) and the baseline's reference signal: AUPRC with bootstrap intervals over B's problems, AUROC,
   log-loss and the overfitting on A, the class balance by pass and by the clock t, and both areas at each pass.
+- product_rule_tests(): the product rule's cutoffs, chosen on A, and its replay of B and C (lib/product_rule.py),
+  recomputed and checked against data/product_rule/. three_cases() then puts every row and every first stop of
+  the test sets in one of the three cases (right now; wrong now and ends wrong; wrong now and ends right) for both
+  combinations of the heads, and checks the first stops against both replays.
 
 AUPRC is the area under the precision-recall curve with wrong as the positive class, the average precision of
 sklearn's average_precision_score (no interpolation); a random ranking scores the share of wrong rows.
 A function stops with an error when a check fails. The loaders above, the precision-recall curves, the
-reference signal's rows and the recorded clocks are cached: each is computed once per kernel.
+reference signal's rows, the recorded clocks and the three cases are cached: each is computed once per kernel.
 """
 
 import json
@@ -23,11 +27,15 @@ from functools import cache
 import matplotlib.pyplot as plt
 import numpy as np
 from IPython.display import Markdown, display
+from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch, Rectangle
 from sklearn.metrics import auc, average_precision_score, precision_recall_curve, roc_auc_score, roc_curve
 
 from . import baseline_rules as BR
 from . import evaluate_stopping as ES
+from . import product_rule as PR
+from .replay_rules import first_hit, group_runs, record_highs
 from .run_recordings import recordings
 
 
@@ -61,6 +69,22 @@ STYLE = {
 # Intervals of the model ranking: 2,000 resamples of B's problems (a problem appears in every setting, so
 # problems are resampled, not runs). At each pass, the areas need both classes from at least 5 problems.
 REPLICATES, MIN_PROBLEMS, SEED = 2000, 5, 20261205
+
+# The three cases of a run at a pass, and the decisions that fit them: right now (W = 0) -> done; wrong now and ends
+# wrong (W = 1, F = 1) -> doomed; wrong now and ends right (W = 1, F = 0) -> continue. Two combinations of the heads
+# decide doomed: the current rule, both above 1 - tau_D, and the product p(W) p(F) above theta.
+TESTS = tuple((task, split) for task in TASKS for split in SPLITS[task])
+CASES = ('Right now', 'Wrong now,\nends wrong', 'Wrong now,\nends right')
+DECISIONS = ('Done', 'Doomed', 'Continue')
+COMBINATIONS = {'and': 'Current rule (AND)', 'product': 'Product'}
+COMBINATION_RULES = {'and': r'doomed when $p(W) > 1-\tau_D$ and $p(F) > 1-\tau_D$',
+                     'product': r'doomed when $p(W)\,p(F) > \theta$'}
+COMBINATION_STYLES = {'and': dict(color=INK, linewidth=2.4), 'product': dict(color=MUTED, linewidth=1.4)}
+FALSE_POSITIVES = ((1, 0), (2, 0), (0, 1), (2, 1))  # (case, decision): done or doomed on a run in another case
+CRITICAL, ZERO = '#d03b3b', '#f0efec'  # the critical status color, and the palette's neutral gray for empty cells
+SEQUENTIAL = LinearSegmentedColormap.from_list(  # the reference blue ramp, steps 100 to 700
+    'blue', ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b']).with_extremes(bad=ZERO)
+SWEEP_CHUNK = 512  # doomed cutoffs evaluated at once in doomed_sweep
 
 
 # Saved outputs, recomputed and checked.
@@ -410,6 +434,114 @@ def model_scores():
     return models
 
 
+@cache
+def product_rule_tests():
+    """The product rule's cutoffs chosen on A, and its replay of B and C, both recomputed. Stops if they differ from
+    data/product_rule/, or if that was made from other heads or thresholds than stages 6, 7 and 8's."""
+    choice, saved = json.loads(PR.THRESHOLD.read_text()), json.loads(PR.RESULTS.read_text())
+    if choice['stage7_sha256'] != ES.sha256(ES.THRESHOLDS) or saved['threshold_sha256'] != ES.sha256(PR.THRESHOLD):
+        raise ValueError('data/product_rule/ was not made from the frozen heads and thresholds')
+    if json.loads(json.dumps(PR.choice_on_A())) != choice:
+        raise ValueError('the product threshold recomputed on A differs from data/product_rule/threshold.json')
+    if json.loads(json.dumps(PR.test_on_held_out(choice))) != saved:
+        raise ValueError('the replay of B and C differs from data/product_rule/results.json')
+    return choice, saved
+
+
+def case_of(wrong, ends_wrong):
+    """The case of a run at a pass: 0 right now, 1 wrong now and ends wrong, 2 wrong now and ends right."""
+    return np.where(~wrong, 0, np.where(ends_wrong, 1, 2))
+
+
+def first_stops(grids, done_cut, doomed_cut):
+    """Runs by case at their first stop (rows) and first decision (columns: done, doomed, and never stopped, whose
+    case is read at N, where W = F). The first stop follows replay_rules.replay: done wins a simultaneous hit."""
+    matrix = np.zeros((3, 3), dtype=int)
+    for grid in grids:
+        done, doomed = first_hit(grid.done_scores, done_cut), first_hit(grid.doomed_scores, doomed_cut)
+        last = len(grid.passes) - 1
+        stop = np.minimum(np.minimum(done, doomed), last)
+        decision = np.where((done <= doomed) & (done <= last), 0, np.where(doomed < done, 1, 2))
+        np.add.at(matrix, (case_of(grid.wrong[np.arange(grid.runs), stop], grid.ends_wrong), decision), 1)
+    return matrix
+
+
+def doomed_sweep(grids, done_cut):
+    """Correct and false doomed flags at the first stop, summed over the settings, for every doomed cutoff at which a
+    run's first doomed hit can move, from the strictest (none fires) down; the done cutoff is held fixed."""
+    cuts = np.unique(np.concatenate([grid.doomed_scores[record_highs(grid.doomed_scores)] for grid in grids]))
+    cuts = np.r_[np.inf, np.nextafter(cuts[::-1], -np.inf)]
+    correct, false = np.zeros(len(cuts), dtype=int), np.zeros(len(cuts), dtype=int)
+    for grid in grids:
+        done = first_hit(grid.done_scores, done_cut)[:, None]
+        peak = np.maximum.accumulate(grid.doomed_scores, axis=1)[:, :, None]  # the first hit of peak is the first hit
+        doomed_case = grid.wrong & grid.ends_wrong[:, None]
+        runs = np.arange(grid.runs)[:, None]
+        for chunk in range(0, len(cuts), SWEEP_CHUNK):
+            hits = peak > cuts[chunk:chunk + SWEEP_CHUNK]
+            flag = np.where(hits.any(axis=1), hits.argmax(axis=1), len(grid.passes))  # (run, cutoff)
+            fires, right = flag < done, doomed_case[runs, np.minimum(flag, len(grid.passes) - 1)]
+            correct[chunk:chunk + SWEEP_CHUNK] += (fires & right).sum(axis=0)
+            false[chunk:chunk + SWEEP_CHUNK] += (fires & ~right).sum(axis=0)
+    return cuts, correct, false
+
+
+@cache
+def three_cases():
+    """For each test set and combination of the heads: the decision at each grid pass by case (run-weighted, in
+    runs), the first decision by case (runs), the doomed flags at the first stop as the doomed cutoff varies, and how
+    each combination's score ranks the rows that are wrong now and end wrong (AUPRC with a bootstrap over problems,
+    AUROC). Stops if the first stops differ from stage 8's replay (current rule) or data/product_rule/ (product)."""
+    frozen = stage7_thresholds()
+    results, _ = held_out_tests()
+    choice, product_saved = product_rule_tests()
+    rng = np.random.default_rng(SEED)
+    cases = {}
+    for task, split in TESTS:
+        index, y, z, weight = PR.load(ES.TEST / f'{task}_{split}.npz', frozen[task]['selected'])
+        done_cut, and_cut = PR.cutoffs(frozen[task])
+        product_cut = PR.cutoffs(choice['tasks'][task])[1]
+        combinations = {'and': (z.min(axis=1), and_cut, list(group_runs(index, y, z, weight)),
+                                results[task, split]['settings']),
+                        'product': (PR.log_product(z), product_cut, list(PR.product_grids(index, y, z, weight)),
+                                    product_saved['tasks'][task][split]['settings'])}
+        case = case_of(y[:, 0], y[:, 1])
+        doomed_rows = case == 1
+        ids, group = np.unique(index['problem_id'], return_inverse=True)
+        draws = rng.multinomial(len(ids), np.full(len(ids), 1 / len(ids)), size=REPLICATES).astype(float)
+        c = dict(runs=sum(s['runs'] for s in results[task, split]['settings']), per_pass={}, first_stop={}, sweep={},
+                 point={}, auprc={}, auroc={}, resampled={}, chance=np.average(doomed_rows, weights=weight),
+                 shares=np.bincount(case, weights=weight, minlength=3) / weight.sum(),
+                 cutoffs={'done': done_cut, 'and': and_cut, 'product': product_cut})
+        for key, (score, doomed_cut, grids, settings) in combinations.items():
+            decision = np.where(-z[:, 0] > done_cut, 0, np.where(score > doomed_cut, 1, 2))
+            c['per_pass'][key] = np.zeros((3, 3))
+            np.add.at(c['per_pass'][key], (case, decision), weight)
+            first = c['first_stop'][key] = first_stops(grids, done_cut, doomed_cut)
+            replayed = {rule: (sum(s[rule]['flags'] for s in settings), sum(s[rule]['false_positives'] for s in settings))
+                        for rule in RULES}
+            if (replayed != {'done': (first[:, 0].sum(), first[1:, 0].sum()),
+                             'doomed': (first[:, 1].sum(), first[0, 1] + first[2, 1])} or first.sum() != c['runs']
+                    or first[2, 2] != 0):
+                raise ValueError(f'{task} {split} {key}: the first stops differ from the saved replay')
+            cuts, correct, false = doomed_sweep(grids, done_cut)
+            at = np.flatnonzero(cuts >= doomed_cut)[-1]  # the sweep's cutoff that fires exactly where the frozen one does
+            if (correct[at], false[at]) != (first[1, 1], first[0, 1] + first[2, 1]):
+                raise ValueError(f'{task} {split} {key}: the sweep differs from the replay at the frozen cutoff')
+            c['sweep'][key], c['point'][key] = (false, correct), (false[at], correct[at])
+            sums = precision_sums(doomed_rows, score, weight, group, len(ids))
+            c['auprc'][key], c['resampled'][key] = auprc(*sums), auprc(*sums, draws)
+            c['auroc'][key] = roc_auc_score(doomed_rows, score, sample_weight=weight)
+            if not np.isclose(c['auprc'][key], average_precision_score(doomed_rows, score, sample_weight=weight)):
+                raise ValueError(f"{task} {split} {key}: the AUPRC differs from sklearn's")
+        if not np.allclose(c['per_pass']['and'][:, 0], c['per_pass']['product'][:, 0]):
+            raise ValueError(f'{task} {split}: the two combinations should share the done decision at each pass')
+        c['ends_wrong'] = sum(grid.ends_wrong.sum() for grid in combinations['and'][2])
+        c['difference'] = np.percentile(c['resampled']['product'] - c['resampled']['and'], [2.5, 97.5])
+        cases[task, split] = c
+    return cases
+
+
 # Helpers of the tables and figures.
 
 def table(header, rows, align=None):
@@ -488,6 +620,62 @@ def cutoff_handles():
             Line2D([], [], label='Chance: a random ranking', **CHANCE)]
 
 
+def percent(value):
+    """A share in percent: one decimal from 1%, two significant digits below it; 0 and 100% only when exact."""
+    if value in (0, 100):
+        return '0' if value == 0 else '100%'
+    return '>99.9%' if value >= 99.95 else f'{value:.1f}%' if value >= 1 else f'{value:.2g}%'
+
+
+def confusion_panel(ax, color, text, norm, case_labels, margin=None):
+    """One matrix, cases (rows) by decisions (columns): cells colored by `color` on `norm`, empty cells in gray, the
+    labels `text` in the cells, the cells of false positives framed in the critical red, and optionally a muted
+    label right of each row (`margin`: a header and three labels)."""
+    ax.pcolormesh(np.ma.masked_equal(color, 0), cmap=SEQUENTIAL, norm=norm, edgecolors=SURF, linewidth=3)
+    for (i, j), label in np.ndenumerate(np.asarray(text, dtype=object)):
+        dark = color[i, j] > 0 and norm(color[i, j]) > 0.5
+        ax.text(j + 0.5, i + 0.5, label, ha='center', va='center', fontsize=10, color='white' if dark else INK)
+    for i, j in FALSE_POSITIVES:
+        ax.add_patch(Rectangle((j + 0.08, i + 0.08), 0.84, 0.84, fill=False, edgecolor=CRITICAL, linewidth=1.5))
+    if margin:
+        header, labels = margin
+        ax.text(3.1, -0.06, header, ha='left', va='bottom', fontsize=8, color=MUTED)
+        for i, label in enumerate(labels):
+            ax.text(3.1, i + 0.5, label, ha='left', va='center', fontsize=8.5, color=INK2)
+    ax.set(xlim=(0, 3), ylim=(3, 0), aspect='equal')
+    ax.set_xticks([0.5, 1.5, 2.5], DECISIONS)
+    ax.set_yticks([0.5, 1.5, 2.5], CASES if case_labels else [])
+    ax.tick_params(length=0, labelsize=9.5)
+    ax.grid(False)
+    ax.spines[:].set_visible(False)
+
+
+def confusion_figure(cells, norm, colorbar, title, last_decision=None, margins=None):
+    """Both combinations (rows of panels) on every test set (columns) as matrices of confusion_panel, with one
+    colorbar. cells(test, combination) gives a matrix's colors and labels, margins(test) its row margin; colorbar is
+    (label, ticks, tick labels)."""
+    fig = plt.figure(figsize=(14.5, 8.8), layout='constrained')
+    left, right = fig.subfigures(1, 2, width_ratios=[1, 0.065], wspace=0)
+    for sub, key in zip(left.subfigures(len(COMBINATIONS), 1, hspace=0.03), COMBINATIONS):
+        sub.suptitle(f'{COMBINATIONS[key]}: {COMBINATION_RULES[key]}', x=0.01, ha='left', **GROUP_FONT)
+        for k, (ax, (task, split)) in enumerate(zip(sub.subplots(1, len(TESTS)), TESTS)):
+            confusion_panel(ax, *cells((task, split), key), norm, case_labels=k == 0,
+                            margin=margins((task, split)) if margins else None)
+            ax.set_title(f'{TASKS[task]} {split}', loc='left')
+            if last_decision:
+                ax.set_xticks([0.5, 1.5, 2.5], [*DECISIONS[:2], last_decision])
+    label, ticks, tick_labels = colorbar
+    bar = right.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=SEQUENTIAL), cax=right.add_axes((0.08, 0.3, 0.2, 0.4)))
+    bar.set_label(label, color=INK2)
+    bar.set_ticks(ticks, labels=tick_labels)
+    bar.outline.set_visible(False)
+    fig.legend(handles=[Patch(facecolor='none', edgecolor=CRITICAL, linewidth=1.5,
+                              label='False positive: done or doomed on a run in another case'),
+                        Patch(facecolor=ZERO, edgecolor='none', label='Empty cell')],
+               loc='outside upper center', ncols=2, title=title, title_fontproperties=TITLE_FONT)
+    plt.show()
+
+
 # The report's tables and figures, in its order.
 
 def test_results():
@@ -507,6 +695,103 @@ def test_results():
                      f'{meeting}/{len(settings)}'])
     display(Markdown(table(['Test', 'Runs', 'Mean passes, full → replay', 'Passes saved',
                             'Argmax accuracy, full → replay', 'Settings meeting both 1% targets'], rows)))
+
+
+def product_threshold():
+    """The cutoffs of both combinations, chosen on A, with what each saves and flags on A."""
+    frozen = stage7_thresholds()
+    choice, _ = product_rule_tests()
+    rows = []
+    for task, current in frozen.items():
+        both = {'and': current['settings'], 'product': choice['tasks'][task]['settings']}
+        saved = {key: 100 * sum(s['passes_saved'] for s in settings) / sum(s['budgeted_passes'] for s in settings)
+                 for key, settings in both.items()}
+        doomed = {key: (sum(s['doomed']['flags'] for s in settings), sum(s['doomed']['false_positives'] for s in settings))
+                  for key, settings in both.items()}
+        rows.append([TASKS[task], f"{current['tau_W']:.4f}", f"{1 - current['tau_D']:.4f}",
+                     f"{choice['tasks'][task]['theta']:.4f}", f"{saved['and']:.2f}% / {saved['product']:.2f}%",
+                     ' / '.join(f'{flags} ({false})' for flags, false in doomed.values())])
+    display(Markdown(table(['Task', r'$\tau_W$, both', r'Current rule: $1-\tau_D$', r'Product: $\theta$',
+                            'Passes saved on A, current / product', 'Doomed flags on A (false), current / product'],
+                           rows, align='lrrrrr')))
+
+
+def confusion_at_each_pass():
+    """The decision at every grid pass of the test sets by case, for both combinations, as a share of the case's
+    rows; each run's grid passes weigh one run, as in the curves."""
+    cases = three_cases()
+
+    def cells(test, key):
+        matrix = cases[test]['per_pass'][key]
+        share = 100 * matrix / matrix.sum(axis=1, keepdims=True)
+        return share, [[percent(value) for value in row] for row in share]
+
+    confusion_figure(cells, Normalize(0, 100), ("Share of the case's rows", [0, 25, 50, 75, 100],
+                                                ['0', '25%', '50%', '75%', '100%']),
+                     'Decision at each pass (columns) by the case at that pass (rows), on the test sets',
+                     margins=lambda test: ('Of all\nrows', [percent(100 * s) for s in cases[test]['shares']]))
+
+
+def confusion_at_the_first_stop():
+    """Each run of the test sets once, by its first decision and its case at that pass (at N if it never stops), for
+    both combinations."""
+    cases = three_cases()
+
+    def cells(test, key):
+        matrix = cases[test]['first_stop'][key]
+        text = [[f'{value:,}' for value in row] for row in matrix]
+        text[2][2] = '–'  # at N, W = F: a run never stopped cannot be wrong at N and end right
+        return 100 * matrix / matrix.sum(), text
+
+    confusion_figure(cells, LogNorm(0.03, 100), ("Share of the test set's runs (log scale)", [0.1, 1, 10, 100],
+                                                 ['0.1%', '1%', '10%', '100%']),
+                     'Runs by first decision (columns) and by their case at that pass (rows; at $N$ if never '
+                     'stopped), on the test sets', last_decision='Never\nstopped')
+
+
+def doomed_flags_as_the_cutoff_varies():
+    """Correct against false doomed flags at the first stop on the test sets as the doomed cutoff varies, the done
+    cutoff held, for both combinations, with the cutoffs frozen on A marked; then how each combination's score ranks
+    the rows that are wrong now and end wrong, at every grid pass."""
+    cases = three_cases()
+    fig, axes = plt.subplots(1, len(TESTS), figsize=(14.5, 4.9), layout='constrained', sharex=True, sharey=True)
+    for ax, (task, split) in zip(axes, TESTS):
+        c = cases[task, split]
+        ax.axvline(1, color=AXIS, linewidth=1.2)
+        ax.text(1.08, 50, '1% of runs', color=INK2, fontsize=8.5, rotation=90, va='center')
+        for key in COMBINATIONS:
+            false, correct = c['sweep'][key]
+            ax.plot(100 * false / c['runs'], 100 * correct / c['ends_wrong'], **COMBINATION_STYLES[key])
+            false, correct = c['point'][key]
+            ax.scatter(100 * false / c['runs'], 100 * correct / c['ends_wrong'], marker='^', s=64, facecolor='white',
+                       edgecolor=COMBINATION_STYLES[key]['color'], linewidth=1.6, zorder=3)
+        ax.set_title(f'{TASKS[task]} {split}', loc='left')
+        ax.text(0.98, 0.04, f"{c['ends_wrong']:,} of {c['runs']:,} runs end wrong", transform=ax.transAxes, ha='right',
+                fontsize=8.5, color=INK2)
+        ax.set(xlim=(-0.15, 5.15), ylim=(-3, 103))
+    fig.supxlabel('False doomed flags: runs flagged while right now, or while wrong now and ending right; % of all runs',
+                  color=INK2)
+    fig.supylabel('Correct doomed flags, % of the runs\nthat end wrong', color=INK2)
+    fig.legend(handles=[*(Line2D([], [], label=f'{COMBINATIONS[key]}: {COMBINATION_RULES[key]}',
+                                 **COMBINATION_STYLES[key]) for key in COMBINATIONS),
+                        Line2D([], [], marker='^', ls='', mfc='white', color=INK2, markersize=8,
+                               label='Cutoff frozen on A')],
+               loc='outside upper center', ncols=3, title='Doomed flags at the first stop as the doomed cutoff varies',
+               title_fontproperties=TITLE_FONT)
+    plt.show()
+
+    rows = []
+    for (task, split), c in cases.items():
+        digits = 4 if task == 'sudoku' else 3  # as in the ranking: Sudoku's areas differ in the fourth decimal
+        low, high = c['difference']
+        rows.append([f'{TASKS[task]} {split}', f"{c['chance']:.3f}", f"{c['auprc']['and']:.{digits}f}",
+                     f"{c['auprc']['product']:.{digits}f}",
+                     f"{c['auprc']['product'] - c['auprc']['and']:+.4f} ({low:+.4f} to {high:+.4f})",
+                     'worse' if high < 0 else 'better' if low > 0 else 'not resolved',
+                     f"{c['auroc']['and']:.{digits}f}", f"{c['auroc']['product']:.{digits}f}"])
+    display(Markdown(table(['Test', 'AUPRC by chance (share of rows wrong now and ending wrong)', 'AUPRC, current rule',
+                            'AUPRC, product', 'Product − current (95% interval)', 'Product against the current rule',
+                            'AUROC, current rule', 'AUROC, product'], rows, align='lrrrrlrr')))
 
 
 def pr_and_roc_curves():
