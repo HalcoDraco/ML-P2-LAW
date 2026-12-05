@@ -43,6 +43,10 @@ matplotlib
 scipy
 requests
 
+# Settled and wrong detection, part 2 (experiments_pablo/settled_wrong_detection/PLAN_P2.md): every
+# boosted tree, with the focal loss as a custom objective. Approved by Pablo on 2026-12-05.
+lightgbm==4.6.0
+
 # Running the analysis notebooks (experiments_pablo/heldout_stopping/), headless:
 # jupyter nbconvert --to notebook --execute
 nbformat==5.11.1

@@ -2,14 +2,14 @@
 
 Pablo's request of 2026-12-05: retrain the study with new models and combinations. [SKETCH_P2.md](SKETCH_P2.md) is his short design. This file holds the details behind it: each decision with its reason and evidence, the design stage by stage, the counts, the cost, the risks and what is still pending. Read [AGENTS.md](AGENTS.md) first. Its rules apply unchanged: stage by stage under Pablo's control, no Slurm job without his confirmation, no commits, his wording. Part 1 is [SKETCH.md](SKETCH.md) and AGENTS.md's stages 0–8.
 
-**Status (2026-12-05 21:30): stage 9, review, is done.** Stage 10, code, waits for Pablo's go.
+**Status (2026-12-05 22:40): stages 9, review, and 10, code, are done.** Stage 11, per-slot models, waits for Pablo's go.
 - **Decided by Pablo on 2026-12-05:**
   - The 3-case decision rule: cutoffs from the search, with argmax shown beside it.
   - More Sudoku and Maze problems, within 2 A100-hours.
   - Top-2 surprisal removed after the check.
   - He chooses the per-slot loss himself at stage 11.
   - Point 7: the imbalance-aware option is focal loss, mapped back to probabilities, and log-loss stays the criterion (§3, point 7).
-- **Nothing is coded or run for part 2.**
+- **Stage 10, code, done on 2026-12-05 (Pablo's go):** all of part 2's code is in `lib/p2_*.py`, with 26 CPU tests, and the recorder has a version-2 mode. LightGBM 4.6.0 is installed. Nothing has run on a GPU. [Code, decisions while coding and commands](AGENTS.md#part-2-code-and-commands)
 
 ## Index
 
@@ -429,7 +429,7 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 
 ## 9. Pending decisions
 
-- **Pablo, before stage 10:** his go for stage 10, code.
+- **Pablo, before stage 10:** his go for stage 10, code. Given on 2026-12-05.
   - The agent's decisions were listed to him on 2026-12-05, and he raised no objection:
     - the clock and the log transform in the per-slot model;
     - Recurrent on the routes' logits, not on Combined;
@@ -438,7 +438,7 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
     - the new problems' folds, recorded without a sample of $h^{(k)}$;
     - focal loss without $\alpha$ on the heads;
     - LightGBM for all trees.
-- **At stage 10:** add LightGBM to `env/requirements.txt`, pinned to a release at least two weeks old (approved by Pablo on 2026-12-05), and install it into the venv on sciCORE. Run the check of §5.6 against part 1's sklearn trees.
+- **At stage 10, done:** LightGBM 4.6.0 (released 2025-02-15) pinned in `env/requirements.txt` and installed in the venv on sciCORE. The check of §5.6: at part 1's grid point (4 leaves, ≥ 400 rows, L2 = 1; Signals, both heads, part 1's folds of A), LightGBM's log-loss option gives a CV log-loss within 0.13–0.74% of part 1's sklearn trees on Sudoku and 0.01–1.65% on Maze, every difference inside part 1's standard error, with the same trend over 50–400 trees.
 - **At stage 11:** Pablo chooses the per-slot loss, focal or log-loss, from the held-out results of both.
 - **At stage 16:** the form of the reports.
 - **Every job:** his confirmation, with GPU-hours and cost (AGENTS.md).
@@ -535,7 +535,7 @@ The wall time summed over the recordings was 16.5 and 13.9 min for Sudoku A0 and
 
 ## 11. Code and outputs
 
-A suggestion for stage 10. Part 1's modules keep their behavior, and new code goes into new modules or behind version-2 switches.
+Done at stage 10, mostly as suggested here: part 1's modules keep their behavior, and the new code is in new modules or new functions. The modules as written, the decisions made while coding and the commands are in [AGENTS.md](AGENTS.md#part-2-code-and-commands). Differences from the suggestion: stage 12's queue is the new `p2_recordings.py` (part 1's `run_recordings.py` unchanged), with its check `p2_postflight.py`; the rows are in `p2_rows.py` and the model families in `p2_models.py`; the baselines are in `p2_baselines.py`, which reuses `baseline_rules.py` unchanged.
 
 | Module in `lib/` | Part 2 role |
 |---|---|

@@ -118,3 +118,71 @@ def read_rows(recording):
     ids = meta['problem_ids']
     return dict(names=names, X=X, W=W, F=F, passes=passes, ids=np.arange(len(F)) if ids is None else np.array(ids),
                 weights=np.full(X.shape[:2], 1 / len(passes)), N=meta['steps'], T=meta['temperature'])
+
+
+# Part 2 (PLAN_P2.md §3 point 4, §5.4). Part 1's functions above are unchanged.
+
+# The best slot of each per-slot signal, which part 1 did not pool. With part 1's mean and worst slot, every
+# signal is pooled by its mean, max and min. token_changed_max equals the history's answer_changed and several of
+# these are nearly constant: kept on purpose (Pablo's uniform rule; trees ignore constant columns).
+NEW_POOLS_V2 = (('entropy', 'min'), ('log_gap', 'max'), ('surprisal', 'min'), ('margin', 'max'), ('js', 'min'),
+                ('tv', 'min'), ('token_changed', 'max'), ('token_changed', 'min'), ('entropy_untempered', 'min'))
+NEW_SIGNAL_NAMES_V2 = tuple(f'{name}_{how}' for name, how in NEW_POOLS_V2)
+# The per-slot model's input transform (PLAN_P2.md §3 point 1): ln(max(x, 0) + 1e-12), or ln(max(1 - x, 0) + 1e-12)
+# for the margin, so that the tails (entropy from 1e-9 to 1.7 nats, JS from 1e-13) are not one value after a z-score.
+SLOT_TRANSFORMS = {'entropy': 'log', 'log_gap': 'log', 'surprisal': 'log', 'margin': 'log_one_minus', 'js': 'log',
+                   'tv': 'log', 'token_changed': 'identity', 'entropy_untempered': 'log'}
+LOG_FLOOR = 1e-12
+
+
+def transform_slot_signals(x):
+    """Part 2's transform of per-slot signals (..., SLOT_NAMES), in float32. The recorder and the per-slot fits both
+    call this function, so the per-slot model reads the same values in both."""
+    x = np.asarray(x, dtype=np.float32)
+    out = np.empty_like(x)
+    floor = np.float32(LOG_FLOOR)
+    with np.errstate(invalid='ignore'):  # padded slots are NaN and stay NaN
+        for k, name in enumerate(SLOT_NAMES):
+            kind = SLOT_TRANSFORMS[name]
+            v = x[..., k]
+            if kind == 'log':
+                out[..., k] = np.log(np.maximum(v, np.float32(0)) + floor)
+            elif kind == 'log_one_minus':
+                out[..., k] = np.log(np.maximum(np.float32(1) - v, np.float32(0)) + floor)
+            else:
+                out[..., k] = v
+    return out
+
+
+def pooled_signals_v2(metrics, step0, T, passes):
+    """Part 2's 42 columns: part 1's 29 pooled and history columns unchanged, the 9 new best-slot pools, then the clock."""
+    names, X = pooled_signals(metrics, step0, T, passes)
+    gen = metrics['gen_mask']
+    extra = np.empty((*X.shape[:2], len(NEW_POOLS_V2)), dtype=np.float32)
+    for j, s in enumerate(passes):
+        x = slot_signals(metrics, step0, slice(None), s)
+        for c, (name, how) in enumerate(NEW_POOLS_V2):
+            v = x[..., SLOT_NAMES.index(name)]
+            extra[:, j, c] = (v.min(axis=1, where=gen, initial=np.inf) if how == 'min'
+                              else v.max(axis=1, where=gen, initial=-np.inf))
+    k = len(CLOCK_NAMES)
+    names = np.array([*names[:-k], *NEW_SIGNAL_NAMES_V2, *names[-k:]])
+    return names, np.concatenate((X[..., :-k], extra, X[..., -k:]), axis=-1)
+
+
+def read_rows_v2(recording):
+    """read_rows with part 2's 42 signals."""
+    recording = Path(recording)
+    meta = json.loads((recording / 'meta.json').read_text())
+    passes = pass_grid(meta['steps'])
+    metric_names = ('top1_id', 'top1_logp', 'top2_logp', 'entropy', 'margin', 'js_prev', 'tv_prev',
+                    'entropy_untempered', 'gen_mask', 't')
+    with np.load(recording / 'metrics.npz') as metrics_file, np.load(recording / 'step0.npz') as step0_file:
+        metrics = {key: metrics_file[key] for key in metric_names}
+        step0 = {key: step0_file[key] for key in ('top1_id', 'js_step1', 'tv_step1')}
+        W, F = labels(metrics_file['correct_argmax'], passes)
+    names, X = pooled_signals_v2(metrics, step0, meta['temperature'], passes)
+    ids = meta['problem_ids']
+    return dict(names=names, X=X, W=W, F=F, passes=passes, ids=np.arange(len(F)) if ids is None else np.array(ids),
+                weights=np.full(X.shape[:2], 1 / len(passes)), N=meta['steps'], T=meta['temperature'],
+                t=metrics['t'])

@@ -80,6 +80,12 @@ Settled and wrong detection (experiments_pablo/settled_wrong_detection/)
   --sample-hidden with --route-a keeps the block outputs at four passes per run of A.
   --route-b MODELS --repeat-from FIRST repeats that recording, checks its trajectory, and stores
   the pooled features of each frozen per-slot model. See the experiment's AGENTS.md for the queue.
+  Part 2 (PLAN_P2.md §5.3; study block version 2): --p2-route-b VERSION=MODELS [...] records Route
+  A's nine vectors and the features of each part-2 per-slot bundle, named VERSION in route_b.npz.
+  With --repeat-from FIRST it repeats a version-1 first recording and checks its trajectory (mode
+  third: only route_a.npz and route_b.npz); without, it is a new recording with every first-recording
+  file except the sample of block outputs (mode first_v2), and --p2-part1-route-b MODELS adds part 1's
+  features (route_b_part1.npz). The queue is the study's lib/p2_recordings.py.
 
 Tasks
   The task is the lab script's mode=. Everything that differs between tasks is a class below
@@ -232,10 +238,15 @@ def parse_args():
   routes.add_argument('--route-a', action='store_true', help="record Route A's vectors on the pass grid")
   routes.add_argument('--route-b', metavar='MODELS', type=Path,
                       help="apply Route B's per-slot models from MODELS (.npz) while sampling")
+  routes.add_argument('--p2-route-b', metavar='VERSION=MODELS', nargs='+',
+                      help="settled and wrong detection, part 2: Route A's nine vectors and the features of each "
+                           'part-2 per-slot bundle MODELS, stored as VERSION in route_b.npz')
+  p.add_argument('--p2-part1-route-b', metavar='MODELS', type=Path,
+                 help="with --p2-route-b on a new recording: also apply part 1's per-slot models (route_b_part1.npz)")
   p.add_argument('--sample-hidden', action='store_true',
                  help='with --route-a, keep the generated slots of each block at four passes per run of A')
   p.add_argument('--repeat-from', metavar='FIRST', type=Path,
-                 help='with --route-b, the first recording to repeat and match exactly')
+                 help='with --route-b or --p2-route-b, the first recording to repeat and match exactly')
   p.add_argument('--topk', type=int, default=16,
                  help='tokens kept per step and slot (at most |V|: 12 for Sudoku, 6 for Maze)')
   p.add_argument('--metrics', choices=('loop', 'batched'), default='loop',
@@ -1214,13 +1225,26 @@ def main():
   temperature = args.temperature
   steps = args.steps or lab_default_steps(model.script)
   batch_size = args.batch_size or task.default_batch_size()
-  study_mode = args.route_a or args.route_b is not None
+  p2_bundles = None   # settled and wrong detection, part 2: {version: per-slot bundle}
+  if args.p2_route_b is not None:
+    p2_bundles = {}
+    for item in args.p2_route_b:
+      version, sep, bundle = item.partition('=')
+      if not sep or not version or version in p2_bundles or not Path(bundle).is_file():
+        raise SystemExit(f'--p2-route-b: expected VERSION=MODELS with distinct versions and existing files, got {item}')
+      p2_bundles[version] = Path(bundle)
+  study_mode = args.route_a or args.route_b is not None or p2_bundles is not None
   if args.sample_hidden and (not args.route_a or steps < 4):
     raise SystemExit('--sample-hidden needs --route-a and at least four passes')
   if args.route_b and (args.repeat_from is None or args.out_dir is None):
     raise SystemExit('--route-b needs --repeat-from and --out-dir')
-  if args.repeat_from and not args.route_b:
-    raise SystemExit('--repeat-from needs --route-b')
+  if args.repeat_from and not (args.route_b or p2_bundles):
+    raise SystemExit('--repeat-from needs --route-b or --p2-route-b')
+  if p2_bundles is not None and args.out_dir is None:
+    raise SystemExit('--p2-route-b needs --out-dir')
+  if args.p2_part1_route_b is not None and (p2_bundles is None or args.repeat_from is not None
+                                            or not args.p2_part1_route_b.is_file()):
+    raise SystemExit('--p2-part1-route-b needs --p2-route-b on a new recording (no --repeat-from) and an existing file')
   if study_mode and (steps < 1 or not math.isfinite(temperature) or temperature <= 0 or args.topk < 2):
     raise SystemExit('Route A and Route B need positive steps and temperature and --topk of at least 2')
   update_fn, update_formula = STATE_UPDATES[args.state_update]
@@ -1245,7 +1269,8 @@ def main():
              + time_tag(args.time)
              + (f'_probetrain{args.probe_train}' if args.probe_train else '')
              + ('_probetime' if args.probe_time else '')
-             + ('_route-a' if args.route_a else ''))
+             + ('_route-a' if args.route_a else '')
+             + ('_p2' if p2_bundles is not None else ''))
   subset = ('' if task.base_ids is None else
             '_ids' + hashlib.sha1(json.dumps(task.base_ids).encode()).hexdigest()[:8])
   n_tag = f'{n_examples}' if replicas == 1 else f'{n_examples // replicas}x{replicas}'
@@ -1309,7 +1334,8 @@ def main():
       'ema': not config.eval.disable_ema, 'decoder_final': config.sampler.noise_removal,
       'gpu': torch.cuda.get_device_name(0), 'torch': str(torch.__version__), 'cuda': torch.version.cuda,
     }
-    if args.route_b:
+    if args.route_b or (p2_bundles is not None and args.repeat_from is not None):
+      # Part 2's replays (mode third) also repeat the version-1 first recordings of part 1.
       reference = hidden_states.replay_reference(args.repeat_from, study_settings)
   model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
                                          strict=config.eval.strict_loading, map_location='cpu')
@@ -1363,9 +1389,13 @@ def main():
   metric_seconds = []
   nfe = []
 
-  if study_mode:
+  if study_mode and p2_bundles is not None:
+    study = hidden_states.HiddenStatesV2(out, model_.backbone, prompt_len, gen_len, steps, temperature,
+                                         p2_bundles, args.p2_part1_route_b, device)
+  elif study_mode:
     study = hidden_states.HiddenStates(out, model_.backbone, prompt_len, gen_len, steps,
                                        temperature, args.seed, args.sample_hidden, args.route_b, device)
+  if study_mode:
     untempered = np.full_like(entropy, np.nan)
     prompt_ids = np.zeros((n, int(prompt_len.max())), dtype=np.int32)
     study_metrics = {'top1_id': topk_id[..., 0], 'top1_logp': topk_logp[..., 0],
@@ -1440,6 +1470,8 @@ def main():
       raise SystemExit('unexpected number of sampling steps')
     state.timesteps = time_grid(state.timesteps, time_lab_passes, time_value, eps=1e-5)  # --time
     t_grid = state.timesteps[:steps].double().cpu().numpy()
+    if p2_bundles is not None:
+      study.set_times(t_grid)                                       # part 2's per-slot models read t_s
     times = state.timesteps.double().cpu().tolist()                # t of pass k = times[k]
     valid = state.trajectory.valid_tokens                           # (B, ctx), 1 = generated
     if init_fn is None:
@@ -1616,16 +1648,22 @@ def main():
       'topk_id0': topk_id0, 'topk_logp0': topk_logp0, 'sample_id0': sample0,
       'entropy0': entropy0, 'margin0': margin0, 'js_step1': js_step1, 'tv_step1': tv_step1,
     })
-    study_meta = {'version': hidden_states.VERSION, 'mode': 'second' if reference else 'first',
-                  'settings': study_settings, 'passes': study.passes.tolist(),
-                  'trajectory_hashes': hashes, 'sample_hidden': args.sample_hidden}
+    if p2_bundles is not None:
+      study_meta = {'version': hidden_states.VERSION_2, 'mode': 'third' if reference else 'first_v2',
+                    'settings': study_settings, 'passes': study.passes.tolist(),
+                    'trajectory_hashes': hashes, 'sample_hidden': False, **study.bundles_meta()}
+    else:
+      study_meta = {'version': hidden_states.VERSION, 'mode': 'second' if reference else 'first',
+                    'settings': study_settings, 'passes': study.passes.tolist(),
+                    'trajectory_hashes': hashes, 'sample_hidden': args.sample_hidden}
     if reference is not None:
       hidden_states.check_replay(reference, hashes)
       study.finish()
       end = datetime.datetime.now()
-      study_meta.update(repeat_from=str(args.repeat_from.resolve()),
-                        route_b_models=str(args.route_b.resolve()),
-                        route_b_models_sha256=study.route_b.sha256)
+      study_meta.update(repeat_from=str(args.repeat_from.resolve()))
+      if p2_bundles is None:
+        study_meta.update(route_b_models=str(args.route_b.resolve()),
+                          route_b_models_sha256=study.route_b.sha256)
       write_meta(out, {
         'model': model.name, 'task': task.name, 'num_problems': n, 'problem_ids': task.ids,
         'steps': steps, 'temperature': temperature, 'seed': args.seed, 'batch_size': batch_size,
@@ -1637,7 +1675,8 @@ def main():
                     'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES')},
         'command': ' '.join([sys.executable] + sys.argv), 'settled_wrong_detection': study_meta,
       })
-      print(f'[record] trajectory matches {args.repeat_from}; wrote {out / "route_b.npz"}')
+      written = 'route_a.npz and route_b.npz' if p2_bundles is not None else 'route_b.npz'
+      print(f'[record] trajectory matches {args.repeat_from}; wrote {written} in {out}')
       return
     study.finish()
 
@@ -1709,6 +1748,13 @@ def main():
   if study is not None:
     files_doc['metrics.npz']['entropy_untempered'] = '(P, S, J) entropy in nats of softmax(g(h))'
     files_doc['route_a.npz'] = 'four pooled hidden-state vectors per problem and grid pass'
+    if p2_bundles is not None:
+      files_doc['route_a.npz'] = ('nine pooled hidden-state vectors per problem and grid pass: mean, max and min '
+                                  'over the generated slots, then over the layers')
+      files_doc['route_b.npz'] = ("part 2's per-slot logits pooled by mean, max and min over the generated slots, "
+                                  'per problem, grid pass, version (bundle), per-slot model and horizon')
+      if args.p2_part1_route_b is not None:
+        files_doc['route_b_part1.npz'] = "part 1's Route B features (mean and max per horizon) of part 1's bundle"
     if args.sample_hidden:
       files_doc['hidden.npy'] = 'float16 block outputs of the generated slots at four passes per problem'
       files_doc['hidden_index.npz'] = 'four sampled passes and offsets into the slot axis of hidden.npy'

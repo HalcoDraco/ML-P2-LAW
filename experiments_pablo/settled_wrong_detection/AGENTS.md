@@ -77,6 +77,16 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
 | `lib/baseline_rules.py` | The single-threshold baseline (2026-12-04, Pablo's request): the old rules' form refitted on this study's runs, chosen on A for each setting and tested once on B and C, in `data/baseline/`. [Details](#single-threshold-baseline) |
 | `lib/test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
+| `lib/p2_route_b.py` | Part 2, stage 11: the per-slot models B+s and B−s, each with focal loss and log-loss (72 fits), their held-out AUPRC and AUROC for Pablo's choice, and `--choose` to record it. [Part 2's code](#part-2-code-and-commands) |
+| `lib/p2_recordings.py` | Part 2, stage 12: the queue of the 69 replays (mode `third`) and the 132 new recordings (mode `first_v2`), with `--pilot` |
+| `lib/p2_postflight.py` | Part 2, stage 12's CPU check of both kinds of recording, and the dashboard refresh |
+| `lib/p2_rows.py` | Part 2's rows of A, B or C: the 42 signals, Route A's nine vectors, Route B's features, the four heads' labels, run weights, and the folds of `data/p2/folds.json` |
+| `lib/p2_models.py` | Part 2's model families: focal loss and its map back, LightGBM (its own objective off, focal on), logistic regression on L-BFGS with implicit standardization, PCA, the GRU |
+| `lib/p2_heads.py` | Part 2, stages 13 and 14: every configuration's complexity and CV on A, the pair fits for stacking, the choice per head, the refits on all of A, and the scoring of new rows |
+| `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A, and argmax beside the 3 cases |
+| `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A, tested on B and C |
+| `lib/p2_evaluate.py` | Part 2, stage 16: B and C scored once with every refit, the ways and argmax replayed, part 1's reference on all of B, the heads' metrics |
+| `lib/test_p2_*.py` | Part 2's 26 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (and the baseline) |
 
 ## Stages
 
@@ -93,7 +103,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
 | 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
-| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) | sciCORE | stage 9 done 2026-12-05; stage 10 waits for Pablo's go; about 3.5 GPU-h and 260–360 CPU-h |
+| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 waits for Pablo's go; about 3.5 GPU-h and 260–360 CPU-h |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -119,7 +129,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **The report split in two (2026-12-05, Pablo's request).** `report.ipynb` keeps the decisions, done, doomed or continue: the first-stop results, the three cases with the product rule, the rules against one signal with a threshold, the thresholds frozen on A and the counts by setting. `W_F_report.ipynb` has the heads $W$ and $F$: their precision–recall and ROC curves, the curves against the reference signal, all models ranked, the class balance and both areas at each pass. Their functions moved verbatim from `lib/report.py` to the new `lib/W_F_report.py`, which imports the shared loaders, style, AUPRC and `table()` from `report.py`. The text changed only in each report's title and lead findings (the heads' three are taken from their sections), in the cross-references between the two, and in a sentence defining the reference signal, which opens the heads' section "Against one signal". Both notebooks, re-executed on the login CPU (20 s and 25 s, no Slurm job), reproduce every output of the old report byte for byte. [Files](#files)
 - **Macro F1 and macro AUPRC of the three cases, by pass and along the clock, in `report.ipynb` (2026-12-05, Pablo's request, for the class imbalance).** Two figures after the matrices at each pass, each with pass on the left and $t$ on the right, both rules on each test set, the current rule's 95% band. Results: macro F1 at the frozen cutoffs falls with the pass on Maze and GSM8K (0.49 → 0.21; 0.40 → 0.10 on B; 0.35 → 0.06 on C), as continue keeps nearly every row while fewer runs are wrong now and end right, and doomed never fires on Maze B; on Sudoku 0.45–0.74. Macro AUPRC stays above chance (1/3): 0.69–0.84, 0.64 → 0.41, 0.68 → 0.53, 0.64–0.77. The product's is higher at 44 of the 53 passes on Maze and GSM8K (paired interval), never lower, mostly through the case wrong now and ending right, which no rule acts on (on Maze also through wrong now and ending wrong, where neither rule flags a row of B); macro F1 is resolved apart only on Sudoku (product lower at 3 of 13 passes). The clock helpers, axes and `two_groups()` moved from `lib/W_F_report.py` to `lib/report.py` (`two_groups()` takes the panel grid). Both notebooks re-executed on the login CPU, no Slurm job; every earlier output is byte-identical, and the 18 CPU tests pass. [Method](#done-doomed-or-continue-and-the-product-rule)
 - **Performance by $N$ and $T$ in both reports (2026-12-05, Pablo's request).** Four figures, each with $N$ on the left and $T$ on the right ($N$ at $T$ = 1, or 0.1 on GSM8K; $T$ at $N$ = 32 and 128 pooled, or 64 on GSM8K), each point over all grid passes of its settings with run weights. `report.ipynb`: macro F1 and macro AUPRC of the three cases, both rules, every test set. Macro F1 rises with $N$ on Sudoku (0.79 → 0.87) and with $T$ on GSM8K (0.20 → 0.27 on B, 0.32 on C), and stays at 0.25–0.27 on Maze; macro AUPRC barely moves; the product's macro AUPRC is higher at all 21 points of Maze and GSM8K. `W_F_report.ipynb`: AUPRC and AUROC of all models on B. Sudoku $F$ rises with $N$ (0.89 → 0.97); GSM8K $W$ rises with $T$ (0.93 → 0.98) as more runs are wrong, and GSM8K $F$ falls at $T = 1$ (0.64); the chosen heads' AUROC is at least 0.83 ($W$) and 0.62 ($F$) at every setting. `case_rows()` now prepares the rows for both of `report.py`'s loaders over time and by setting; `macro_by_snapshot` and `areas_by_snapshot` take optional run weights. Both notebooks re-executed on the login CPU (77 s together), no Slurm job; every earlier output is byte-identical, and the 18 CPU tests pass. [Method, heads](#model-ranking-auprc-and-auroc-at-each-pass) · [Method, three cases](#done-doomed-or-continue-and-the-product-rule)
-- **Part 2; stage 9, review, done (2026-12-05, Pablo's request).** Stage 10, code, waits for his go.
+- **Part 2; stage 9, review, done (2026-12-05, Pablo's request).** Stage 10, code, done the same evening (next bullet).
   - **What:** a retraining with his nine points: Route B with and without per-slot signals, a per-slot loss he chooses at stage 11 (focal or log-loss), an all-settings one-signal baseline, mean/max/min pooling, a Recurrent option, an imbalance-aware option (focal loss on the heads, off or on), a complexity stage, the chain rule and a 3-case head.
   - **Data:** 4× the Sudoku and Maze problems (chunks A1–A3 and B1–B3, 132 new recordings, within his 2 A100-h).
   - **Size and cost:** 312 configurations, about 3.5 GPU-h and 260–360 CPU-h, about 1.3 CHF internal.
@@ -131,7 +141,21 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
     - Focal loss ($\gamma = 2$, no class weights). Its outputs are mapped back to probabilities in closed form (Charoenphakdee et al., CVPR 2021), so log-loss stays the criterion; the agent checked the map numerically.
     - Choosing by AUPRC instead would ignore calibration, which the combined rules use. It would also watch only the top of the ranking, and it is noisier.
     - All trees move to LightGBM, which Pablo approved installing.
-  - Nothing coded or run. [Sketch](SKETCH_P2.md) · [Plan](PLAN_P2.md)
+  - [Sketch](SKETCH_P2.md) · [Plan](PLAN_P2.md)
+- **Part 2; stage 10, code, done (2026-12-05, Pablo's go).** Stage 11, per-slot models, waits for his go.
+  - **Code** for stages 11–16 in `lib/p2_*.py`, and a version-2 mode of the recorder (`--p2-route-b`). Part 1's code paths are unchanged: `features.py` and `hidden_states.py` only gained part 2's functions and classes. LightGBM 4.6.0 (February 2025) is pinned in `env/requirements.txt` and installed in the venv. [Code and commands](#part-2-code-and-commands)
+  - **Tests:** the 26 new CPU tests and part 1's 18 pass (`lib/test_p2_*.py`; 30 s on the login CPU). Both of part 1's reports, re-executed to a scratch copy, reproduce every code-cell output byte for byte.
+  - **Checks on real data (login CPU, no job):**
+    - LightGBM's log-loss option against part 1's sklearn trees, at part 1's grid point of 4 leaves, ≥ 400 rows and L2 = 1 (Signals, both heads, part 1's folds of A): Sudoku CV log-loss within 0.13–0.74%, Maze within 0.01–1.65%, every difference inside part 1's standard error, with the same trend over the tree count.
+    - Stage 11's inputs check: the folds recomputed from the sample equal part 1's, 4,328,340 sampled slots.
+    - Part 2's 42 signals keep part 1's 33 columns bit for bit on real recordings of all three tasks.
+  - **Checks on generated data (in the tests):**
+    - The focal map recovers the population minimizer to 1.5 × 10⁻⁸ (binary).
+    - The custom focal objective at γ = 0 reproduces LightGBM's own objective to 2 × 10⁻¹⁵.
+    - The logistic fits equal sklearn's to 10⁻⁹.
+    - The version-2 recorder reproduces part 1's four Route A vectors and part 1's Route B features bit for bit.
+    - Forked workers give outputs identical to one process.
+  - Nothing run on a GPU, no Slurm job, no cost.
 
 ## Recording and reading the data
 
@@ -374,3 +398,83 @@ It ran on the login node in 6 s, with no Slurm job. Deleting `threshold.json` ch
 | GSM8K | 0.1443 | 0.8722 | 0.8618 | 43 (5) / 44 (5) | 2 of 640 on B, 0 of 320 on C (3 doomed flags moved earlier) | 6 / 6 on B, 1 / 1 on C |
 
 On Maze A both doomed cutoffs flag one run at pass 2 in six settings, all false: stage 7's search maximizes the passes saved within the 1% budget, and each of those stops saves $N - 2$ passes. Neither flags a Maze run on B.
+
+## Part 2: code and commands
+
+Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_P2.md) and [PLAN_P2.md](PLAN_P2.md); this section says how the code carries it out, what was decided while coding, and how to run stages 11–16. Every output goes under `data/p2/` (git-ignored); part 1's outputs and code paths are untouched. Each job needs Pablo's confirmation, with its GPU-hours and cost (the commands below are templates; each stage's proposal gives its own resources).
+
+**Decisions made while coding** (none changes the sketch):
+- **Route B's versions** in `route_b.npz` are named `<plus|minus>_<loss>` (`plus_focal`, ...), so a recording says which bundles it applied. Pablo's choice of the loss at stage 11 is recorded in `data/p2/route_b_models/loss.json` (`p2_route_b --choose`), which the queue and the later stages read; `p2_recordings --both-losses` also applies the other loss's bundles (PLAN_P2.md §5.3).
+- **Stage 11** uses part 1's seeds and early-stopping problems for every version and loss, so B+s and B−s, focal and log-loss differ only in inputs and loss.
+- **Logistic regression** is our own L-BFGS-B fit of sklearn's objective and tolerances (`p2_models.fit_logistic`, equal to sklearn to 10⁻⁹ in the tests). Why: the focal loss needs a custom objective (PLAN_P2.md §5.7), and folding the standardization into the coefficients keeps full-vector Route A on Sudoku (240,000 × 4,612) at a few hundred MB per worker. Fits start from zero, as sklearn's; a focal fit starts from the log-loss fit of the same configuration.
+- **3-case focal objective for LightGBM:** its diagonal hessian carries LightGBM's factor K/(K−1) of the softmax objective, so that at γ = 0 the custom objective is LightGBM's own (checked to 2 × 10⁻¹⁵); off and on then differ only by the loss.
+- **Standardization** of a logistic route or a GRU uses the rows its head is fitted on (W = 1 for $F \mid W$); Route A's PCAs use all training rows, as in part 1, since they do not depend on the head.
+- **Combined A** reads Route A with PCA, as part 1's Combined A did.
+- **GRU:** Adam with L2 weight decay (the complexity option), learning rate 0.01, batches of 512 whole runs, at most 300 epochs, early stopping with patience 20 and part 1's minimum improvement of 10⁻⁴. Seeds 1–5 for the folds and 6 for the refit on all of A, as part 1's per-slot fits; the early-stopping problems are a stratified 20% (by $F$ at the base setting) drawn with that seed.
+- **Pair fits:** Route B fits twice per pair of folds, once with each outer fold's per-slot features, as part 1's `combined_designs`; the other routes fit once per pair.
+- **Argmax** ties go to the earlier class: right now, then wrong now and ends wrong.
+- **Stages 13 and 14** run one job per task, with forked worker processes of one thread each (`p2_heads` refuses several workers otherwise). Each unit of work is saved in `parts/` as it finishes, so a stopped job resumes where it was.
+- **Stage 12 has an optional pilot** (`p2_recordings --pilot`, 8 problems × 8 passes, as part 1's stage 2), into `data/p2/pilot/`.
+
+**Outputs, all under `data/p2/`:** `route_b_models/` (stage 11: bundles, `training.json`, `choice.md`, then `loss.json`), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
+
+**Where the plan's pieces are:**
+
+| Plan | Code |
+|---|---|
+| §5.2 per-slot models, both losses, AUPRC for the choice | `p2_route_b.fit_task`, `ranking_metrics`, `table` |
+| §5.3 replays and new recordings in one pass | `hidden_states.HiddenStatesV2`, `RouteBV2`; `scripts/record_trajectories.py --p2-route-b`; `p2_recordings`; `p2_postflight` |
+| §5.4 42 signals, §3 point 1 per-slot transform | `features.pooled_signals_v2`, `read_rows_v2`, `transform_slot_signals` |
+| §5.1 folds, §5.5 heads and rows | `p2_rows.fold_manifest`, `load_rows`, `Rows2.labels`, `Rows2.mask` |
+| §5.6–5.8 routes, focal option, Recurrent | `p2_models`; `p2_heads.tree_cv`, `logistic_cv`, `gru_cv` |
+| §5.9 stacking | `p2_heads.pair_unit`, `stacked_designs`, `stacked_cv_unit` |
+| §5.10 complexity, §5.11 choice and refits | `p2_heads.choose` (one SE), `stage13`; `select`, `refit_unit`, `stage14` |
+| §5.12 cutoffs, argmax, baselines | `p2_decisions`; `p2_baselines` |
+| §5.13 test once | `p2_heads.score_configs`, `p2_evaluate` |
+
+**Commands,** from the repo root after `source scripts/scicore/env.sh`.
+
+```bash
+# Tests (login node, 30 s), and stage 11's inputs check (folds against part 1's, 1 min)
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m unittest \
+  experiments_pablo.settled_wrong_detection.lib.test_p2_recorder experiments_pablo.settled_wrong_detection.lib.test_p2_route_b \
+  experiments_pablo.settled_wrong_detection.lib.test_p2_queue experiments_pablo.settled_wrong_detection.lib.test_p2_models \
+  experiments_pablo.settled_wrong_detection.lib.test_p2_heads experiments_pablo.settled_wrong_detection.lib.test_p2_decisions
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_route_b --check-inputs
+
+# Stage 11: one A100 (part 1's stage 4 took 4 min for 18 fits; 72 fits about 15 min)
+sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours \
+  --job-name=law-sw-p2-slot --gres=gpu:1 --cpus-per-task=4 --mem=48G --time=01:00:00 \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_route_b
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_route_b --choose focal   # Pablo's choice
+
+# Stage 12: the queue on sga03 (stages 3 and 5's node), then the CPU check and dashboard
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
+.venv/bin/python experiments_pablo/settled_wrong_detection/lib/p2_recordings.py          # list, with status
+gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours --nodelist=sga03 \
+  --job-name=law-sw-p2-rec --gres=gpu:1 --cpus-per-task=16 --mem=96G --time=05:00:00 \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/p2_recordings.py \
+  --run --per-gpu 3 --workers 4)
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
+  --job-name=law-sw-p2-check --cpus-per-task=2 --mem=32G --time=02:00:00 \
+  --dependency="afterok:${gpu_job%%;*}" --kill-on-invalid-dep=yes \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_postflight
+
+# Stages 13 and 14: one CPU job per task (Sudoku: at least 128 GB), one thread per worker
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_heads --check-inputs   # after stage 12
+sbatch --parsable --account=boguno0000 --partition=scicore --qos=1day --job-name=law-sw-p2-cv-sudoku \
+  --cpus-per-task=32 --mem=160G --time=12:00:00 scripts/scicore/cpu.sbatch \
+  env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_heads --task sudoku --workers 32
+# ... the same with --refit for stage 14
+
+# Stage 15 (login node): the ways' cutoffs and both baselines, before B and C are read
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_decisions
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines
+
+# Stage 16: test once (CPU job)
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines --test
+.venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_evaluate
+```
+
+`p2_heads --check-inputs` and everything after it need stage 12's recordings; until then only the tests and stage 11's inputs check run on real data.
