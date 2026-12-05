@@ -2,19 +2,22 @@
 
 The notebook calls setup() once, then one public function per table or figure, in the order below.
 Every number is recomputed from saved outputs and checked against the files written when they were made.
-The held-out tests, the baseline's replay, the frozen thresholds, the chart style, the AUPRC (precision_sums, auprc)
-and table() come from report.py, the code of report.ipynb (the decisions: done, doomed or continue). This module adds:
+The held-out tests, the baseline's replay, the frozen thresholds, the chart style, the AUPRC (precision_sums, auprc),
+the recorded clocks (clock_of_rows, rows_by_clock), the axes of pass and clock, two_groups and table() come from
+report.py, the code of report.ipynb (the decisions: done, doomed or continue). This module adds:
 
 - pr_curves_on_tests(): the selected heads' precision-recall curves on B and C, with the frozen cutoffs' operating
   points, checked against stage 8's ROC curves.
 - model_scores(): the six models of stage 6 (out of fold on A, data/stage6/*/oof.npz; on B, stage 8's
   archives) and the baseline's reference signal: AUPRC with bootstrap intervals over B's problems, AUROC,
   log-loss and the overfitting on A, and the class balance and both areas by pass and by the clock t.
+- scores_by_setting(): both areas of the same models on B at each N and each T (report.setting_axes), over all
+  grid passes with run weights, with the chosen model's band over model_scores()'s resamples.
 
 AUPRC is the area under the precision-recall curve with wrong as the positive class, the average precision of
 sklearn's average_precision_score (no interpolation); a random ranking scores the share of wrong rows.
 A function stops with an error when a check fails. The precision-recall curves, the reference signal's rows and
-curves, the recorded clocks and the model scores are cached: each is computed once per kernel.
+curves and the model scores are cached: each is computed once per kernel.
 """
 
 import json
@@ -29,12 +32,14 @@ from sklearn.metrics import auc, average_precision_score, precision_recall_curve
 from . import baseline_rules as BR
 from . import evaluate_stopping as ES
 from . import report
-from .report import (AXIS, GROUP_FONT, INK2, MUTED, REPLICATES, ROUTES, SEED, SPLITS, TASKS, TITLE_FONT, auprc,
-                     baseline_replay, held_out_tests, precision_sums, stage7_thresholds, table)
+from .report import (CHANCE, INK2, MIN_PROBLEMS, REPLICATES, ROUTES, SEED, SPLITS, TASKS, TITLE_FONT, auprc,
+                     baseline_replay, clock_axis, clock_of_rows, held_out_tests, pass_axis, precision_sums,
+                     rows_by_clock, setting_axes, setting_axis, setting_label, stage7_thresholds, table, two_groups)
 from .run_recordings import recordings
 
 
 HEAD_TITLES = {'W': 'Wrong now', 'F': 'Ends wrong'}
+PANELS = (len(TASKS), len(ES.HEADS))  # each group of panels in two_groups: tasks (rows) by heads (columns)
 
 # Colors, on report.py's chart style: slots 1-2 of the dataviz reference palette for the two test sets, slots 3-8 for
 # the six models.
@@ -43,12 +48,9 @@ ROUTE_COLORS = dict(zip(ROUTES, ('#1baf7a', '#eda100', '#e87ba4', '#008300', '#6
 SPLIT_STYLES = {'A': dict(color=INK2, label='A (training)'), 'B': dict(color=SPLIT_COLORS['B'], label='B (test)'),
                 'C': dict(color=SPLIT_COLORS['C'], linestyle='--', label='C (extra GSM8K test)')}
 MARKERS = {'Done': 'o', 'Doomed': '^'}
-CHANCE = dict(color=MUTED, linestyle=':', linewidth=1)  # the score of a random ranking
-PASS_TICKS = 2 ** np.arange(10)
 
-# At each point, the areas need runs from at least 5 problems per class. The intervals use report.py's 2,000 resamples
-# of B's problems (REPLICATES, SEED).
-MIN_PROBLEMS = 5
+# At each point, the areas need runs from at least MIN_PROBLEMS (report.py: 5) problems per class. The intervals use
+# report.py's 2,000 resamples of B's problems (REPLICATES, SEED).
 
 
 # Saved outputs, recomputed and checked.
@@ -142,26 +144,9 @@ def saved_rows(path):
     """Labels (row, head), run weights, logits (row, route, head) and the index of stage 6's or stage 8's rows."""
     with np.load(path, allow_pickle=False) as data:
         y = data['y'] if 'y' in data.files else np.column_stack([data[head] for head in ES.HEADS])
-        return dict(y=y.astype(bool), weight=data['weight'], z=data['logits'], s=data['pass_s'],
-                    problem=data['problem_id'], recording=data['recording'], names=data['recordings'].tolist(),
+        return dict(y=y.astype(bool), weight=data['weight'], z=data['logits'], s=data['pass_s'], N=data['N'],
+                    T=data['T'], problem=data['problem_id'], recording=data['recording'], names=data['recordings'].tolist(),
                     routes=data['routes'].tolist(), fold=data['fold'] if 'fold' in data.files else None)
-
-
-@cache
-def recorded_clock(task, name):
-    """The clock t of every pass of a first recording, as recorded with it and read by the models (t_s)."""
-    run = next(r for r in recordings() if r.task == task and r.name == name)
-    with np.load(run.first / 'metrics.npz', allow_pickle=False) as data:
-        return data['t']
-
-
-def clock_of_rows(task, rows):
-    """The clock t of each row of saved_rows."""
-    t = np.full(len(rows['s']), np.nan)
-    for k, name in enumerate(rows['names']):
-        at = rows['recording'] == k
-        t[at] = recorded_clock(task, name)[rows['s'][at] - 1]
-    return t
 
 
 def share_by_clock(y, t, recording, problem, s):
@@ -175,21 +160,6 @@ def share_by_clock(y, t, recording, problem, s):
     change = np.where(first, y, y - np.r_[0.0, y[:-1]])  # a run's label at its first pass, then each change
     clock, at = np.unique(-t, return_inverse=True)
     return -clock, np.cumsum(np.bincount(at, weights=change)) / first.sum()
-
-
-def rows_by_clock(t, recording, problem):
-    """At each recorded t, take each run's latest grid row as the clock falls from 1."""
-    clock, counts = np.unique(-t, return_counts=True)
-    runs, run_index = np.unique(np.column_stack((recording, problem)), axis=0, return_inverse=True)
-    updates = np.split(np.argsort(-t), counts.cumsum()[:-1])
-    latest = np.full(len(runs), -1, dtype=np.intp)
-    snapshots = np.empty((len(clock), len(runs)), dtype=np.intp)
-    for i, rows in enumerate(updates):
-        latest[run_index[rows]] = rows
-        snapshots[i] = latest
-    if clock[0] != -1 or np.any(snapshots[0] < 0):
-        raise ValueError('every run must start at t = 1')
-    return -clock, snapshots
 
 
 def losses(selected, fold_weights, saved):
@@ -230,21 +200,24 @@ def auroc(C, pos, neg, draws=None):
         return ((draws @ C) * draws).sum(axis=1) / ((draws @ pos) * (draws @ neg))
 
 
-def areas_by_snapshot(y, scores, snapshots, group, draws, chosen):
-    """Both areas over one row per run in each snapshot, with a bootstrap band for the chosen model."""
+def areas_by_snapshot(y, scores, snapshots, group, draws, chosen, weight=None):
+    """Both areas in each snapshot (an array of rows), one unweighted row per run or, given weight, with the rows' run
+    weights, with a bootstrap band for the chosen model."""
     areas = {area: {key: np.full(len(snapshots), np.nan) for key in scores} for area in ('auprc', 'auroc')}
     band = {area: np.full((len(snapshots), 2), np.nan) for area in areas}
     for i, rows in enumerate(snapshots):
-        ys, gs, ones = y[rows], group[rows], np.ones(len(rows))
+        ys, gs = y[rows], group[rows]
+        ws = np.ones(len(rows)) if weight is None else weight[rows]
+        sample_weight = None if weight is None else ws
         if min(len(np.unique(gs[ys])), len(np.unique(gs[~ys]))) < MIN_PROBLEMS:
             continue
         for key, z in scores.items():
-            areas['auprc'][key][i] = average_precision_score(ys, z[rows])
-            areas['auroc'][key][i] = roc_auc_score(ys, z[rows])
+            areas['auprc'][key][i] = average_precision_score(ys, z[rows], sample_weight=sample_weight)
+            areas['auroc'][key][i] = roc_auc_score(ys, z[rows], sample_weight=sample_weight)
         z = scores[chosen][rows]
         problems = draws.shape[1]
-        band['auprc'][i] = np.nanpercentile(auprc(*precision_sums(ys, z, ones, gs, problems), draws), [2.5, 97.5])
-        band['auroc'][i] = np.nanpercentile(auroc(*pair_matrix(ys, z, ones, gs, problems), draws), [2.5, 97.5])
+        band['auprc'][i] = np.nanpercentile(auprc(*precision_sums(ys, z, ws, gs, problems), draws), [2.5, 97.5])
+        band['auroc'][i] = np.nanpercentile(auroc(*pair_matrix(ys, z, ws, gs, problems), draws), [2.5, 97.5])
     return areas, band
 
 
@@ -348,6 +321,36 @@ def model_scores():
     return models
 
 
+@cache
+def scores_by_setting():
+    """For each (task, head): both areas on B of the six models and the reference signal at each N (at the base T)
+    and at each T (the swept N pooled), over all grid passes of those settings' runs with run weights; the chosen
+    model's 95% interval over the resamples of B's problems of model_scores() (same seed and order); and the share of
+    wrong rows. Stops if the reference signal's rows differ from the heads' rows."""
+    frozen = stage7_thresholds()
+    rng = np.random.default_rng(SEED)
+    by_setting = {}
+    for task in TASKS:
+        B = saved_rows(ES.TEST / f'{task}_B.npz')
+        ids, group = np.unique(B['problem'], return_inverse=True)
+        draws = rng.multinomial(len(ids), np.full(len(ids), 1 / len(ids)), size=REPLICATES).astype(float)
+        axes = setting_axes(B['N'], B['T'])
+        for h, head in enumerate(ES.HEADS):
+            y, chosen = B['y'][:, h], frozen[task]['selected'][head]
+            q, y_signal, weight_signal, problem_signal, s_signal = signal_rows(task, 'B', head)
+            if not (np.array_equal(y_signal, y) and np.array_equal(problem_signal, B['problem'])
+                    and np.array_equal(s_signal, B['s']) and np.allclose(weight_signal, B['weight'])):
+                raise ValueError(f"{task} {head}: the reference signal's rows differ from the heads' rows")
+            scores = {route: B['z'][:, r, h] for r, route in enumerate(ROUTES)} | {'signal': q}
+            m = dict(chosen=chosen)
+            for axis, (values, snapshots, fixed) in axes.items():
+                areas, band = areas_by_snapshot(y, scores, snapshots, group, draws, chosen, B['weight'])
+                m[axis] = dict(values=values, fixed=fixed, areas=areas, band=band,
+                               chance=np.array([np.average(y[rows], weights=B['weight'][rows]) for rows in snapshots]))
+            by_setting[task, head] = m
+    return by_setting
+
+
 # Helpers of the tables and figures.
 
 def tuned(route, params):
@@ -355,32 +358,6 @@ def tuned(route, params):
     if 'C' in params:
         return f"C = {params['C']:g}" + (' (fixed)' if route in ('route_a_pca', 'route_b') else '')
     return f"{params['max_iter']} trees"
-
-
-def pass_axis(ax):
-    """A log2 axis of passes, ticked at powers of 2."""
-    ax.set_xscale('log', base=2)
-    ax.set_xticks(PASS_TICKS, labels=[str(t) for t in PASS_TICKS])
-    ax.minorticks_off()
-
-
-def clock_axis(ax):
-    """A linear axis of the clock, running like the passes: from t = 1 on the left to t = 0 on the right."""
-    ax.set_xlim(1.03, -0.03)
-    ax.set_xticks([1, 0.75, 0.5, 0.25, 0], labels=['1', '0.75', '0.5', '0.25', '0'])
-
-
-def two_groups(titles, figsize):
-    """A figure of two groups of panels side by side, each with one panel per task (rows) and head (columns),
-    titled and separated by a vertical rule. Returns the figure, the two groups and their axes."""
-    fig = plt.figure(figsize=figsize, layout='constrained')
-    groups = fig.subfigures(1, 2, wspace=0.03)
-    axes = []
-    for group, title in zip(groups, titles, strict=True):
-        group.suptitle(title, **GROUP_FONT)
-        axes.append(group.subplots(len(TASKS), len(ES.HEADS), sharex=True, sharey=True))
-    groups[1].add_artist(Line2D([0, 0], [0.01, 0.99], transform=groups[1].transSubfigure, color=AXIS, linewidth=1.2))
-    return fig, groups, axes
 
 
 def panel_title(ax, task, head, split=''):
@@ -405,7 +382,7 @@ def pr_and_roc_curves():
     for GSM8K and the rules' cutoffs marked."""
     _, roc = held_out_tests()
     pr = pr_curves_on_tests()
-    fig, groups, (left, right) = two_groups(('Precision–recall curves', 'ROC curves'), (14, 11.4))
+    fig, groups, (left, right) = two_groups(('Precision–recall curves', 'ROC curves'), (14, 11.4), PANELS)
     for task, pr_row, roc_row in zip(TASKS, left, right, strict=True):
         for head, ax_pr, ax_roc in zip(ES.HEADS, pr_row, roc_row, strict=True):
             ax_roc.plot([0, 1], [0, 1], **CHANCE)
@@ -444,7 +421,7 @@ def pr_and_roc_curves_against_one_signal():
     results, curves = held_out_tests()
     base_choices, _ = baseline_replay()
     prs, signal_prs, signal_rocs = pr_curves_on_tests(), signal_prs_on_tests(), signal_rocs_on_tests()
-    fig, groups, (left, right) = two_groups(('Precision–recall curves', 'ROC curves'), (14, 11.4))
+    fig, groups, (left, right) = two_groups(('Precision–recall curves', 'ROC curves'), (14, 11.4), PANELS)
     for task, pr_row, roc_row in zip(TASKS, left, right, strict=True):
         for head, ax_pr, ax_roc in zip(ES.HEADS, pr_row, roc_row, strict=True):
             route, signal = ROUTES[frozen[task]['selected'][head]], BR.signal_label(base_choices[task]['roc'][head]['signal'])
@@ -543,7 +520,7 @@ def model_ranking():
 def class_balance():
     """The share of wrong runs on A (training), B and C (tests): at each pass (left), and along the clock (right)."""
     models = model_scores()
-    fig, groups, (left, right) = two_groups(('By pass', 'By the clock $t$'), (14.5, 8.4))
+    fig, groups, (left, right) = two_groups(('By pass', 'By the clock $t$'), (14.5, 8.4), PANELS)
     for task, pass_row, clock_row in zip(TASKS, left, right, strict=True):
         for head, ax_pass, ax_clock in zip(ES.HEADS, pass_row, clock_row, strict=True):
             m = models[task, head]
@@ -574,7 +551,7 @@ def area_by_pass_and_clock(area):
     models = model_scores()
     is_auprc = area == 'auprc'
     metric = area.upper()
-    fig, groups, (left, right) = two_groups(('By pass', 'By the clock $t$'), (14.5, 10.4))
+    fig, groups, (left, right) = two_groups(('By pass', 'By the clock $t$'), (14.5, 10.4), PANELS)
     for task, pass_row, clock_row in zip(TASKS, left, right, strict=True):
         for head, ax_pass, ax_clock in zip(ES.HEADS, pass_row, clock_row, strict=True):
             m = models[task, head]
@@ -612,5 +589,51 @@ def area_by_pass_and_clock(area):
                         Line2D([], [], color=INK2, linewidth=1.3, linestyle='--', label='One signal (best on A)'),
                         Line2D([], [], label=chance_label, **CHANCE)],
                loc='outside upper center', ncols=4, fontsize=8.5, title=f'{metric} by pass and by the clock on B',
+               title_fontproperties=TITLE_FONT)
+    plt.show()
+
+
+def area_by_n_and_t(area):
+    """One metric on B for the six models and the reference signal, by setting: at each N (left) and each T (right),
+    all grid passes of the setting's runs with run weights."""
+    by_setting = scores_by_setting()
+    is_auprc = area == 'auprc'
+    metric = area.upper()
+    fig, groups, axes = two_groups(('By $N$', 'By $T$'), (14.5, 10.4), PANELS)
+    fixed = {'N': {}, 'T': {}}
+    for t_row, task in enumerate(TASKS):
+        for h_column, head in enumerate(ES.HEADS):
+            m = by_setting[task, head]
+            for axis, group_axes in zip(fixed, axes, strict=True):
+                ax, s = group_axes[t_row, h_column], m[axis]
+                fixed[axis][task] = s['fixed']
+                if is_auprc:
+                    ax.plot(s['values'], s['chance'], **CHANCE)
+                else:
+                    ax.axhline(0.5, **CHANCE)
+                ax.fill_between(s['values'], *s['band'][area].T, color=ROUTE_COLORS[m['chosen']], alpha=0.18, linewidth=0)
+                ax.plot(s['values'], s['areas'][area]['signal'], color=INK2, linestyle='--', linewidth=1.3, marker='o',
+                        markersize=3)
+                for route, color in ROUTE_COLORS.items():
+                    chosen = route == m['chosen']
+                    ax.plot(s['values'], s['areas'][area][route], color=color, linewidth=2.4 if chosen else 1.1,
+                            marker='o', markersize=5 if chosen else 3, zorder=3 if chosen else 2)
+                ax.legend(handles=[Line2D([], [], color=ROUTE_COLORS[m['chosen']], linewidth=2.4, marker='o',
+                                          markersize=5, label=f"Chosen on A:\n{ROUTES[m['chosen']]}")],
+                          loc='best', fontsize=8.5)
+                panel_title(ax, task, head)
+                ax.set(ylim=(-0.02, 1.02) if is_auprc else (0.35, 1.01))
+    for axis, group, group_axes in zip(fixed, groups, axes, strict=True):
+        values = np.unique(np.concatenate([m[axis]['values'] for m in by_setting.values()]))
+        setting_axis(group_axes[0, 0], axis, values)
+        group.supxlabel(setting_label(axis, fixed[axis]), color=INK2)
+        group.supylabel(f'{metric} on B', color=INK2)
+    chance_label = 'Share of wrong runs (chance)' if is_auprc else 'Random ranking (0.5)'
+    fig.legend(handles=[*(Line2D([], [], color=color, linewidth=1.8, marker='o', markersize=3, label=ROUTES[route])
+                          for route, color in ROUTE_COLORS.items()),
+                        Line2D([], [], color=INK2, linewidth=1.3, linestyle='--', marker='o', markersize=3,
+                               label='One signal (best on A)'),
+                        Line2D([], [], label=chance_label, **CHANCE)],
+               loc='outside upper center', ncols=4, fontsize=8.5, title=f'{metric} by setting on B',
                title_fontproperties=TITLE_FONT)
     plt.show()
