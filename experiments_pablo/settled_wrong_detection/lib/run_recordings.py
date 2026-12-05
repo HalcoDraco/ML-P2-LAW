@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-DATA = HERE / 'data'
+STUDY = Path(__file__).resolve().parents[1]  # settled_wrong_detection/; this file is in its lib/
+ROOT = STUDY.parents[1]
+DATA = STUDY / 'data'
 sys.path.insert(0, str(ROOT))
 
 from experiments_pablo.learned_detection import run_recordings as queue
@@ -173,7 +173,7 @@ def main():
     cpus = int(os.environ.get('SLURM_CPUS_PER_TASK', 32))
     workers = args.workers or max(1, cpus // max(2, 2 * len(gpu_ids)))
     for r in runs:
-        print(f'{r.status():10} {r.out.relative_to(HERE)}')
+        print(f'{r.status():10} {r.out.relative_to(STUDY)}')
         if args.commands:
             print('  ' + shlex.join(r.command(workers)))
     counts = Counter(r.task for r in runs)

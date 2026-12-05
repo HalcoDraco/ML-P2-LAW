@@ -1299,7 +1299,7 @@ def main():
   study = reference = None
   if study_mode:
     sys.path.append(str(ROOT))
-    from experiments_pablo.settled_wrong_detection import hidden_states
+    from experiments_pablo.settled_wrong_detection.lib import hidden_states
     study_settings = {
       'model': model.name, 'checkpoint': str(ckpt), 'checkpoint_source': ckpt_source,
       'checkpoint_bytes': ckpt.stat().st_size, 'lab_git': git_head(LAB),

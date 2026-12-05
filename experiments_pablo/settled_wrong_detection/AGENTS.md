@@ -46,25 +46,29 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 
 ## Files
 
+**Only the Markdown files and the two notebooks stay at this folder's root; all the code is in `lib/`** (2026-12-05, Pablo's request). Each notebook keeps its text in Markdown cells and its code in the module of the same name in `lib/`: one setup cell imports the module and calls its `setup()`, then each code cell is one line that calls one function, which draws one table or figure. Change a table or figure in the module, never in the notebook, then restart the kernel or re-execute the notebook. The modules import each other relatively, as the package `experiments_pablo.settled_wrong_detection.lib`. Commands, jobs and notebook entries before 2026-12-05 13:45 ran them from this folder's root, as `experiments_pablo.settled_wrong_detection.<module>` and `experiments_pablo/settled_wrong_detection/run_recordings.py`.
+
 | File | What |
 |---|---|
 | `AGENTS.md` | This brief: Pablo's goals, his preferences, how to work, the stages. `CLAUDE.md` imports it |
 | `SKETCH.md` | The design: targets, decision rule, thresholds, models, data, protocol. Pablo's file, updated on 2026-12-03 with his decisions on the agent's review (notebook 2026-12-03 13:31) |
 | `data/` | Git-ignored recordings and fits on sciCORE, including ≈ 40 GB of per-slot $h^{(k)}$ and the recordings' metrics |
-| `run_recordings.py` | Lists and queues the 69 recordings from the sketch |
-| `hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory |
-| `features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
-| `train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
+| `lib/run_recordings.py` | Lists and queues the 69 recordings from the sketch. Its `STUDY`, `ROOT` and `DATA` are this folder, the repo's root and `data/` |
+| `lib/hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory. `scripts/record_trajectories.py` imports it |
+| `lib/features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
+| `lib/train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
 | `route_b_stage_4_models_report.ipynb` | Stage 4 report on the held-out folds of A: one 2×2 figure of F1, positive class rate, AUPRC and AUROC over all generated slots, with F1 at the best threshold (the probability threshold with the highest F1 for each task and horizon, chosen on the same scores and printed under each F1); ROC and precision–recall curves with the 0.5 and best thresholds marked; and "Metrics by generated slot", the positive class rate (log colors), AUPRC, F1 at the best threshold and AUROC per slot, gray where no change is observed (the notebook stops if those slots ever differ from the ones lacking both classes). It streams the sampled block outputs; executing it takes about 4.5 min on one login CPU |
-| `train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
-| `replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
-| `evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
+| `lib/route_b_stage_4_models_report.py` | The stage 4 report's code. `setup()` applies the style and scores the held-out folds of A on one thread (`scores()`, cached), checked against `training.json`; then one function per figure, in the notebook's order |
+| `lib/train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
+| `lib/replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
+| `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
 | `report.ipynb` | The report of stages 7 and 8: first-stop results on B and C, the ROC curves of both heads, the comparison with the single-threshold baseline, all six models of stage 6 ranked by AUROC on B with each one's log-loss, the class balance and AUROC at each pass, the thresholds frozen on A and the counts by setting. Every table and figure is recomputed from `data/stage6/`, `data/stage7/`, `data/stage8/` and `data/baseline/`, and checked against their `results.json`; executing it takes under a minute on one login CPU. It replaced `REPORT.md` and `head_rocs.png` on 2026-12-04 (Pablo's request). [Ranking and per-pass method](#model-ranking-and-auroc-at-each-pass) |
-| `test_stage1.py` | Small checks on the CPU with generated data |
-| `test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
-| `test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
-| `baseline_rules.py` | The single-threshold baseline (2026-12-04, Pablo's request): the old rules' form refitted on this study's runs, chosen on A for each setting and tested once on B and C, in `data/baseline/`. [Details](#single-threshold-baseline) |
-| `test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
+| `lib/report.py` | The stage 7 and 8 report's code. `setup()` applies the style and checks the held-out tests; then one function per table or figure, in the notebook's order. Its cached loaders recompute the saved results and stop on any difference: `held_out_tests()` (stage 8), `baseline_replay()` (the baseline), `model_scores()` (the ranking, with its bootstrap) |
+| `lib/test_stage1.py` | Small checks on the CPU with generated data |
+| `lib/test_stage4.py` | Checks the per-slot targets, problem splits and saved models with generated data |
+| `lib/test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
+| `lib/baseline_rules.py` | The single-threshold baseline (2026-12-04, Pablo's request): the old rules' form refitted on this study's runs, chosen on A for each setting and tested once on B and C, in `data/baseline/`. [Details](#single-threshold-baseline) |
+| `lib/test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
 
 ## Stages
 
@@ -100,15 +104,16 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **The report is a notebook (2026-12-04, Pablo's request).** `report.ipynb` holds `REPORT.md`'s content, with every table and the ROC figure computed from the saved scores; `REPORT.md` and `head_rocs.png` were deleted. Its table rows equal the old report's, except the finalists' log-loss table, whose numbers moved into the model ranking on 2026-12-05. [Re-executing it](#thresholds-and-held-out-test)
 - **Single-threshold baseline, complete on the login node (2026-12-04, Pablo's request).** The old rules' own numbers are not comparable with this study's, so Pablo approved refitting their form on this study's runs, one pair of thresholds per setting. On every test set the heads save more passes and lose fewer correct answers. Sudoku B: 97.0% of passes against 93.7%, with 28 answers lost against 75. Maze B: 40.3% against 4.5%, 0 against 33. GSM8K B: 13.8% against 6.8%, 12 against 17. GSM8K C: 13.4% against 8.4%, 1 against 14. The comparison is in the report. [Details](#single-threshold-baseline)
 - **All models ranked, with the class balance and AUROC at each pass, in the report (2026-12-05, Pablo's request).** The metric is AUROC, because the share of wrong runs changes with the pass and the rules' cutoffs are far from 0.5. On B, no model beats the chosen one by a margin that a bootstrap over problems resolves. Tree models take the top three places on Sudoku, for both heads, and on GSM8K $W$. The three logistic models are resolved worse on Sudoku, and Route A with PCA also on GSM8K. Maze is not resolved, because only 12 of its 125 problems in B end wrong. At each pass, $W$'s AUROC on Maze and GSM8K falls from 0.95–0.97 at the first passes to 0.72–0.80 from pass 64; $F$ stays at 0.61–0.78. [Method](#model-ranking-and-auroc-at-each-pass)
+- **Code in `lib/`, and the notebooks only call it (2026-12-05, Pablo's request).** Only the Markdown files and the two notebooks stay at the root; each notebook is a setup cell and one line per table or figure. Only paths and imports changed. The 15 CPU tests passed, and both notebooks, re-executed on the login CPU, reproduced every output byte for byte. [Layout](#files)
 
 ## Recording and reading the data
 
 On the sciCORE login node, source `scripts/scicore/env.sh` from the repo root. These commands list the full and pilot queues and run the CPU checks.
 
 ```bash
-.venv/bin/python experiments_pablo/settled_wrong_detection/run_recordings.py --commands
-.venv/bin/python experiments_pablo/settled_wrong_detection/run_recordings.py --pilot
-OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_stage1
+.venv/bin/python experiments_pablo/settled_wrong_detection/lib/run_recordings.py --commands
+.venv/bin/python experiments_pablo/settled_wrong_detection/lib/run_recordings.py --pilot
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_stage1
 ```
 
 The pilot job used one A100, 32 CPUs, 96 GB RAM and a 10-minute limit. It ran up to four recordings at once with eight GSM8K scoring processes per recording. The queue estimated 7 min 35 s. Slurm estimated the earliest start on `a100` and started the job 6 min 15 s after submission.
@@ -118,7 +123,7 @@ source scripts/scicore/env.sh
 HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 sbatch --parsable \
   --account=boguno0000 --partition=a100 --qos=a100-30min \
   --job-name=law-sw-pilot --gres=gpu:1 --cpus-per-task=32 --mem=96G --time=00:10:00 \
-  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/run_recordings.py \
   --pilot --run --per-gpu 4 --workers 8
 ```
 
@@ -131,7 +136,7 @@ source scripts/scicore/env.sh
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours \
   --job-name=law-sw-first --gres=gpu:1 --cpus-per-task=32 --mem=96G --time=02:15:00 \
-  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/run_recordings.py \
   --run --per-gpu 3 --workers 16)
 sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
   --job-name=law-sw-check --cpus-per-task=2 --mem=32G --time=01:30:00 \
@@ -162,10 +167,10 @@ The slot targets use changes between consecutive argmax tokens. A fixed horizon 
 ```bash
 source scripts/scicore/env.sh
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  .venv/bin/python -m experiments_pablo.settled_wrong_detection.train_route_b --check-inputs
+  .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.train_route_b --check-inputs
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_stage1 \
-  experiments_pablo.settled_wrong_detection.test_stage4
+  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_stage1 \
+  experiments_pablo.settled_wrong_detection.lib.test_stage4
 ```
 
 Job `35359655` was submitted with Pablo's approval using the following command. Its log is `.cache/slurm/law-sw-slot-35359655.out`.
@@ -173,7 +178,7 @@ Job `35359655` was submitted with Pablo's approval using the following command. 
 ```bash
 sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-30min \
   --job-name=law-sw-slot --gres=gpu:1 --cpus-per-task=4 --mem=48G --time=00:30:00 \
-  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.train_route_b
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.train_route_b
 ```
 
 The models directory for stage 5 contains `<model>.npz` for each task. `models` names the five fits `fold0` through `fold4` followed by `all`. `slot_names` gives `features.SLOT_NAMES`. Save `layer_logits` with shape `(6, K)`, `weight` with shape `(6, 4, d + 2 + len(slot_names))` and `bias` with shape `(6, 4)`. A row of `weight` reads the mixed hidden state, $\ln N$, $\ln T$ and the per-slot signals, in that order. Its output order is horizons 1, 4, 16 and ever.
@@ -189,7 +194,7 @@ source scripts/scicore/env.sh
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours --nodelist=sga03 \
   --job-name=law-sw-second --gres=gpu:1 --cpus-per-task=16 --mem=96G --time=02:00:00 \
-  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/run_recordings.py \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/run_recordings.py \
   --run --per-gpu 3 --workers 4 --route-b experiments_pablo/settled_wrong_detection/data/route_b_models)
 sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
   --job-name=law-sw-second-check --cpus-per-task=1 --mem=8G --time=01:00:00 \
@@ -213,10 +218,10 @@ Job `35507616` ran on `scd03` for 42 min 31 s on eight CPUs. It exited `0:0` and
 ```bash
 source scripts/scicore/env.sh
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  .venv/bin/python -m experiments_pablo.settled_wrong_detection.train_heads --check-inputs
+  .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.train_heads --check-inputs
 sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
   --job-name=law-sw-fits --cpus-per-task=8 --mem=32G --time=03:00:00 \
-  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.train_heads
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.train_heads
 ```
 
 Outputs go under `data/stage6/<task>/`. `cv.json` holds per-fold training and held-out log-loss, the tuning choices and the selected route per head. `oof.npz` holds the logits by row, route and head, with problem IDs, settings, passes, folds, labels and weights for stage 7. `models.joblib` holds the models refitted on all of A, ordered as $W$, $F$, and their preprocessors. For the final test, `linear_design` applies the saved PCA projection and combines it with the clock before the saved scaler. Combined appends both logits from its saved source route to the signals in their saved order.
@@ -231,7 +236,7 @@ Stages 7 and 8 ran as CPU job `35513626` on `scicore-fast` with QoS `fast`. It e
 source scripts/scicore/env.sh
 sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast \
   --job-name=law-sw-test --cpus-per-task=2 --mem=8G --time=00:30:00 \
-  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.evaluate_stopping
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.evaluate_stopping
 ```
 
 Stage 7 sweeps both strict cutoffs at all distinct first hits of the selected heads' out-of-fold predictions on A. It maximizes total passes saved with at most $\lfloor 0.01\,P\rfloor$ false positives per rule in a setting of $P$ runs. Ties prefer fewer false positives and then stricter cutoffs, starting with done. The first firing pass wins, with done taking precedence when both fire together. Flags at pass $N$ count toward the error budget and save zero passes.
@@ -240,7 +245,7 @@ Stage 7 sweeps both strict cutoffs at all distinct first hits of the selected he
 
 `data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](report.ipynb)
 
-The report recomputes each test set's summary and ROC curves with `evaluate_stopping.summarize_split`, stops if any differs from `results.json`, and draws the figure itself. Re-execute it on the login node after a change:
+The report's code, `lib/report.py`, recomputes each test set's summary and ROC curves with `evaluate_stopping.summarize_split`, stops if any differs from `results.json`, and draws the figure itself. Re-execute the notebook on the login node after a change to either:
 
 ```bash
 source scripts/scicore/env.sh
@@ -270,9 +275,9 @@ Pablo's request of 2026-12-04: compare the rules with the single-threshold rules
 ```bash
 source scripts/scicore/env.sh
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.test_baseline_rules
+  .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_baseline_rules
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.baseline_rules
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.baseline_rules
 ```
 
 It ran on the login node, with no Slurm job: 2 min 27 s on one CPU and 1.2 GB peak, computing the signals of all 69 first recordings; 64 s from the cached signals. Deleting `choices.json` and `results.json` refits; deleting only `results.json` retests the frozen choices.
@@ -290,7 +295,7 @@ As predictors on B, the heads' AUROC beats the best single signal's for $W$ (0.9
 
 ## Model ranking and AUROC at each pass
 
-Pablo's request of 2026-12-05: list all the models tested, ranked by performance; show the class imbalance; plot performance at each pass with the right metric, and say why it is right. All of it is computed in `report.ipynb` from saved scores (stage 6's `oof.npz`, stage 8's archives, the baseline's cached signals), on the login CPU in seconds.
+Pablo's request of 2026-12-05: list all the models tested, ranked by performance; show the class imbalance; plot performance at each pass with the right metric, and say why it is right. All of it is computed by `lib/report.py` (`model_scores()`), which `report.ipynb` calls, from saved scores (stage 6's `oof.npz`, stage 8's archives, the baseline's cached signals), on the login CPU in seconds.
 
 - **Metric: AUROC.** The share of wrong runs changes with the pass ($W$: 50–100% at pass 1, 4–52% at the last), so accuracy, precision, F1, AUPRC and log-loss move with it even for a fixed model; AUROC's chance level is 0.5 at every pass. It needs no cutoff, while the rules fire at $p(W) <$ 0.04–0.14 (done) and both heads above 0.87–0.92 (doomed). It is the area under the ROC curves Pablo reads. Log-loss remains stage 6's selection criterion and is shown beside it.
 - **Ranking:** for each task and head, the six models of stage 6 at their tuned settings (refitted on all of A and scored on B in stage 8), and the baseline's reference signal, by AUROC on B pooled over passes and settings with run weights, as in the ROC curves. AUROC on A is out of fold (`oof.npz`), except the reference signal's, by which it was chosen. All tree models chose the simplest shape (4 leaves, at least 400 rows per leaf, L2 = 1); the notebook stops if that changes.
