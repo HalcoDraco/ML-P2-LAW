@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-04.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-05.**
 
 ## Index
 
@@ -314,7 +314,7 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | Maze | 0.00188 | 0.00278 | 0.00425 | 0.00535 | 0.00356 |
 | GSM8K | 0.02006 | 0.03334 | 0.04287 | 0.04117 | 0.03436 |
 
-Across the four horizons, pooled AUROC on those folds ranges from 0.9905 to 0.9919 for Sudoku, 0.9377 to 0.9677 for Maze, and 0.9883 to 0.9918 for GSM8K. Slot changes make up 1.25–1.74%, 0.04–0.12% and 0.78–3.48% of the weighted targets, and AUPRC, whose chance level is that share, ranges from 0.5384 to 0.6137, 0.1690 to 0.2860 and 0.4032 to 0.7882. At a probability threshold of 0.5, F1 ranges from 0.474 to 0.550, 0.174 to 0.299 and 0.330 to 0.747. The report also shows accuracy at that threshold, precision–recall curves, and AUROC and AUPRC by generated slot. [Stage 4 figures](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
+Across the four horizons, pooled AUROC on those folds ranges from 0.9905 to 0.9919 for Sudoku, 0.9377 to 0.9677 for Maze, and 0.9883 to 0.9918 for GSM8K. Slot changes make up 1.25–1.74%, 0.04–0.12% and 0.78–3.48% of the weighted targets, and AUPRC, whose chance level is that share, ranges from 0.5384 to 0.6137, 0.1690 to 0.2860 and 0.4032 to 0.7882. At a probability threshold of 0.5, F1 ranges from 0.474 to 0.550, 0.174 to 0.299 and 0.330 to 0.747. The threshold with the highest F1, chosen for each task and horizon on the same scores, is lower: 0.22–0.26, 0.04–0.10 and 0.20–0.37. There, F1 ranges from 0.567 to 0.616, 0.295 to 0.430 and 0.460 to 0.755. A threshold chosen for each fold on the other four gives up to 0.003 less on Sudoku and GSM8K and 0.017 less on Maze. The report shows F1 at that threshold, the positive class rate, AUPRC and AUROC in one figure, then the ROC and precision–recall curves with both thresholds marked, and the same four metrics by generated slot. [Stage 4 figures](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
 
 **Settled and wrong detection, stage 5.** All 69 second recordings match the first exactly. They contain eight pooled Route B features from each of six per-slot models per task, across 215,840 problem-passes on the grid in 9,850 runs. [Verification summary](settled_wrong_detection/data/stage5_verification.json)
 
