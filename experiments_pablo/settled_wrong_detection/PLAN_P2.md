@@ -42,7 +42,7 @@ Stages continue part 1's numbering: 9–16, listed in SKETCH_P2.md under "Stages
 
 **His nine points**, from his first message of 2026-12-05:
 1. Route B's per-slot models, with and without the per-slot signals in the linear layer (part 1: always with), crossed with everything else. Mind the scale of the inputs.
-2. The per-slot targets are heavily imbalanced (`route_b_stage_4_models_report.ipynb`). Train them imbalance-aware, for example with focal loss, as a fixed change rather than an option. "Think if focal loss will do the job."
+2. The per-slot targets are heavily imbalanced (`route_b_stage_4_models_report.ipynb`, since 2026-12-06 `route_b_perslot_models_report.ipynb`). Train them imbalance-aware, for example with focal loss, as a fixed change rather than an option. "Think if focal loss will do the job."
 3. One-signal baselines with rules chosen per setting (as now) and with rules chosen for all $N$ and $T$. The report compares with both.
 4. Pool with mean, max and min wherever part 1 pools (Route A over slots and over layers, Route B over slots, the signals), and use all three. He asked whether more inputs could make a model ignore the important ones (Combined's logits, the per-slot signals), and expected more regularization to be needed.
 5. Add top-1 and top-2 surprisal to the signals if missing. Is heavy correlation between signals harmful?
@@ -179,7 +179,7 @@ Numbers come from §10.
 - **Data:** A0's sample only (part 1's folds). The new chunks record no sample (§5.3).
 - **Fits:** 2 versions × 2 losses × 6 (`fold0`–`fold4`, `all`) × 3 tasks = 72.
 - **For Pablo's choice:**
-  - Held-out AUPRC per horizon over A0's five held-out folds, as in `route_b_stage_4_models_report.py`, and its mean over the 4 horizons, per task, version and loss, with AUROC beside.
+  - Held-out AUPRC per horizon over A0's five held-out folds, as in `route_b_stage_4_models_report.py` (since 2026-12-06 `route_b_perslot_models_report.py`), and its mean over the 4 horizons, per task, version and loss, with AUROC beside.
   - He chooses one loss for all. Stage 12 needs his choice, unless it applies both (§5.3).
 - **Outputs in `data/p2/route_b_models/`:**
   - One bundle per task, version and loss, `<model>_<plus|minus>_<focal|logloss>.npz`, with `models` (`fold0`…`all`), `side_names`, `slot_names`, `transform`, `layer_logits` (6, K), `weight` (6, 4, d + number of side inputs) and `bias` (6, 4).

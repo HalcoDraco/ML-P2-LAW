@@ -202,7 +202,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
     - **Data:** 4× the Sudoku and Maze problems, 132 new recordings. The problems of A ending wrong go from 11 to 41 (Sudoku) and from 16 to 66 (Maze).
     - **Cost:** about 3.5 GPU-h and 260–360 CPU-h, about 1.3 CHF internal.
     - **Point 7:** the imbalance-aware option is focal loss, with its outputs mapped back to probabilities in closed form, so log-loss stays the criterion. All trees move to LightGBM.
-    - **Stage 11 (done 2026-12-06):** the per-slot models are B+s with log-loss and a weight decay; focal loss and B−s dropped, 240 configurations.
+    - **Stage 11 (done 2026-12-06):** the per-slot models are B+s with log-loss and a weight decay; focal loss and B−s dropped, 240 configurations. Held out on A, the kept model's mean AUPRC over the 4 horizons is 0.574, 0.277 and 0.626. [Report](settled_wrong_detection/route_b_perslot_models_report.ipynb)
     - [Sketch](settled_wrong_detection/SKETCH_P2.md) · [Plan](settled_wrong_detection/PLAN_P2.md)
   - *(proposed)* Cutoffs chosen for the fewest false positives first, then the most passes: stage 7's search fills the 1% budget whenever false stops save passes (on Maze A, the only doomed flags are six false ones at pass 2).
 

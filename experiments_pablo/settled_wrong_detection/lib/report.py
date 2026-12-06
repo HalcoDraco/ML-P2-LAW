@@ -536,15 +536,16 @@ def setting_label(axis, fixed):
     return f'${axis}$, at ${other}$ = ' + ' or '.join(f'{text} ({", ".join(tasks)})' for text, tasks in names.items())
 
 
-def two_groups(titles, figsize, shape):
+def two_groups(titles, figsize, shape, sharey=True):
     """A figure of two groups of panels side by side, each a grid of shape (rows, columns) panels, titled and
-    separated by a vertical rule. Returns the figure, the two groups and their axes."""
+    separated by a vertical rule. Within a group the panels share x, and y as `sharey` says (matplotlib's values:
+    True, or 'row' when rows show different measures). Returns the figure, the two groups and their axes."""
     fig = plt.figure(figsize=figsize, layout='constrained')
     groups = fig.subfigures(1, 2, wspace=0.03)
     axes = []
     for group, title in zip(groups, titles, strict=True):
         group.suptitle(title, **GROUP_FONT)
-        axes.append(group.subplots(*shape, sharex=True, sharey=True))
+        axes.append(group.subplots(*shape, sharex=True, sharey=sharey))
     groups[1].add_artist(Line2D([0, 0], [0.01, 0.99], transform=groups[1].transSubfigure, color=AXIS, linewidth=1.2))
     return fig, groups, axes
 

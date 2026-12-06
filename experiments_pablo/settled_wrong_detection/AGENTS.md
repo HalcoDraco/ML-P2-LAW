@@ -61,8 +61,8 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/hidden_states.py` | Records Route A and the sample of $h^{(k)}$, or applies Route B's per-slot models and checks the repeated trajectory. `scripts/record_trajectories.py` imports it |
 | `lib/features.py` | Pass grid, labels $W$ and $F$, per-slot and pooled signals |
 | `lib/train_route_b.py` | Fits Route B's per-slot models on A and saves the problem folds and fit diagnostics |
-| `route_b_stage_4_models_report.ipynb` | Stage 4 report on the held-out folds of A: one 2×2 figure of F1, positive class rate, AUPRC and AUROC over all generated slots, with F1 at the best threshold (the probability threshold with the highest F1 for each task and horizon, chosen on the same scores and printed under each F1); ROC and precision–recall curves with the 0.5 and best thresholds marked; and "Metrics by generated slot", the positive class rate (log colors), AUPRC, F1 at the best threshold and AUROC per slot, gray where no change is observed (the notebook stops if those slots ever differ from the ones lacking both classes). It streams the sampled block outputs; executing it takes about 4.5 min on one login CPU |
-| `lib/route_b_stage_4_models_report.py` | The stage 4 report's code. `setup()` applies the style and scores the held-out folds of A on one thread (`scores()`, cached), checked against `training.json`; then one function per figure, in the notebook's order |
+| `route_b_perslot_models_report.ipynb` | The report of Route B's per-slot models, on the held-out folds of A (until 2026-12-06 `route_b_stage_4_models_report.ipynb`, the stage 4 model alone; Pablo's request). It shows the model kept at stage 11 (B+s, log-loss, weight decay), in five sections: (1) a bar plot of held-out AUPRC by horizon and its mean for the six sets of per-slot fits (the kept one, the rest of stage 11's comparison, stage 4's), with a table of each mean minus the kept one's and its 95% interval over 2,000 problem resamples; (2) one 2×2 figure of F1 at the best threshold (the probability threshold with the highest F1 for each task and horizon, chosen on the same scores and printed under each F1), positive class rate, AUPRC and AUROC over all generated slots; (3) precision–recall (left) and ROC (right) curves in one 4×6 figure, the 0.5 and best thresholds marked; (4) the four metrics by pass (left) and along the clock $t$ in bins of 0.05 (right), one line per horizon, in one 4×6 figure; (5) "Metrics by generated slot", the positive class rate (log colors), AUPRC, F1 at the best threshold and AUROC per slot, gray where no change is observed (the notebook stops if those slots ever differ from the ones lacking both classes). It streams the sampled block outputs once for all six sets; executing it takes about 7 min on one login CPU |
+| `lib/route_b_perslot_models_report.py` | The per-slot models report's code. `setup()` applies the style and scores the held-out folds of A with the six sets of fits on one thread (`scores()`, cached: `slot_scores()` streams, `compare_models()` gives the bars and table, `kept_results()` the rest), and `check_saved()` stops unless each set reproduces its saved held-out results (part 2's `training.json` files; part 1's `training.json` and `data/p2/stage11_check.json`); then one function per figure, in the notebook's order. [Method](#per-slot-models-report) |
 | `lib/train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `lib/replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
 | `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
@@ -185,6 +185,15 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Against part 1's per-slot model** (the kept models): Sudoku −0.016 (−0.028, −0.004), Maze +0.045 (+0.003, +0.082), GSM8K −0.004 (−0.012, +0.003). Part 2's model adds the clock inputs and the log transform of the signals; the Sudoku drop is not attributed.
   - **Checks:** every recomputation from the saved bundles on the CPU equals the jobs' held-out losses and metrics to $2 \times 10^{-6}$; part 2's 29 CPU tests and part 1's stage 1 and 4 tests pass.
   - **Next:** stage 12, recordings (69 replays and 132 new; PLAN_P2.md §5.3), on `sga03` for the exact replay. Propose it with its job, GPU-hours and cost, and wait for Pablo's go. Before stage 13, the GRU's early stopping (absolute $10^{-4}$) needs the same check as stage 11's (PLAN_P2.md §9).
+- **Per-slot models report (2026-12-06, Pablo's request).** `route_b_stage_4_models_report.ipynb` is now `route_b_perslot_models_report.ipynb`, with its code in `lib/route_b_perslot_models_report.py`.
+  - **What changed:** it shows the per-slot model kept at stage 11 (B+s, log-loss, weight decay) instead of stage 4's. It opens with a bar plot of the six sets of per-slot fits tested. The precision–recall and ROC curves are side by side in one 4×6 figure, and a new 4×6 figure shows the four metrics by pass and along the clock, before the metrics by generated slot.
+  - **Checks:** every set reproduces its saved held-out results.
+  - **Results:** mean held-out AUPRC of the kept fits 0.574, 0.277 and 0.626 (Sudoku, Maze, GSM8K). Each other set's mean minus the kept fits', with its 95% interval:
+    - B+s, log-loss without the chosen decay: +0.001, −0.014, +0.002; none resolved.
+    - B+s, focal loss: −0.000, −0.031, −0.008; Maze and GSM8K resolved.
+    - B−s: −0.18, −0.22 to −0.27, −0.07 to −0.08; all resolved.
+    - Stage 4's model: +0.016 (resolved), −0.045 (resolved), +0.004.
+  - **Cost:** executed on the login CPU in about 7 min, no Slurm job. [Method](#per-slot-models-report)
 
 ## Recording and reading the data
 
@@ -427,6 +436,56 @@ It ran on the login node in 6 s, with no Slurm job. Deleting `threshold.json` ch
 | GSM8K | 0.1443 | 0.8722 | 0.8618 | 43 (5) / 44 (5) | 2 of 640 on B, 0 of 320 on C (3 doomed flags moved earlier) | 6 / 6 on B, 1 / 1 on C |
 
 On Maze A both doomed cutoffs flag one run at pass 2 in six settings, all false: stage 7's search maximizes the passes saved within the 1% budget, and each of those stops saves $N - 2$ passes. Neither flags a Maze run on B.
+
+## Per-slot models report
+
+Pablo's request of 2026-12-06. The stage 4 report was renamed `route_b_perslot_models_report.ipynb`. It now shows the per-slot model kept at stage 11 instead of stage 4's, with:
+- the curves side by side;
+- a figure by pass and along the clock;
+- an opening bar plot of the models tested.
+
+Everything is computed by `lib/route_b_perslot_models_report.py`. The notebook executes on the login CPU in about 7 min on one thread, with a 3.5 GB peak and no Slurm job.
+
+- **Data:** the sampled block outputs of the 32 first recordings of A (stage 3's sample in `data/recordings/`): 4,328,340 sampled slots, with part 1's folds (`data/route_b_models/folds.json`) and training weights (`train_route_b.slot_weights`).
+- **The six sets of fits:** each slot is scored by the fit of the fold that held its problem out. The memory-mapped block outputs are streamed once for all six sets (`slot_scores`):
+  - the kept fits, in `data/p2/route_b_models/`. They are named by `loss.json` and `hidden_states.P2_ROUTE_B_VERSIONS`. The module stops if these no longer name B+s with log-loss, or if `loss.json` was written for another `training.json`;
+  - the four fits of stage 11's comparison, in `data/p2/route_b_comparison/`;
+  - part 1's fits, in `data/route_b_models/`.
+- **Checks** (`check_saved`; all pass on 2026-12-06):
+  - Each bundle's sha256 equals its manifest.
+  - Part 2's held-out AUPRC and AUROC per horizon equal their `training.json` to $10^{-5}$.
+  - For the kept fits, the positive class rate and weight per horizon also match (relative $10^{-6}$), and so does each fold's held-out log-loss (relative $10^{-5}$).
+  - Part 1's out-of-fold log-loss, positive class rate and weight per horizon equal its `training.json` ($10^{-6}$), and its AUPRC per horizon equals `data/p2/stage11_check.json` ($10^{-5}$).
+- **Section 1, the models tested** (`compare_models`, `models_compared`):
+  - The bars show held-out AUPRC per set and horizon (`report.precision_sums`, `report.auprc`), and its mean over the four horizons, stage 11's criterion. Dotted segments mark the positive class rate.
+  - The table gives each mean minus the kept fits' mean, with the 95% interval of the paired difference over 2,000 resamples of A's problems (`report.REPLICATES`, `report.SEED`). The difference is in bold when the interval excludes 0.
+  - The bars have no error bars, because marginal intervals would overlap where the paired differences are resolved.
+  - Colors: the hue gives the version (blue B+s, orange B−s, gray part 1), the lightness the variant, and the kept fits are the darkest. The palette validator needs node, which the login node lacks, so the reference ramp's steps are used as documented.
+- **Section 4, by pass and along the clock** (`metrics_by`, `metrics_by_pass_and_clock`):
+  - The x values come from each run's 4 sampled passes, drawn from the pass grid when it was recorded.
+  - By pass, a point pools every setting sampled at that pass.
+  - Along the clock, $t$ comes from each first recording's `metrics.npz`, the clock the models read. It is cut into 20 bins of 0.05 from $t = 1$, and each point sits at its bin's center.
+  - All points use the training weights. A point needs targets from at least `report.MIN_PROBLEMS` (5) problems. AUPRC, F1 (at section 2's best threshold) and AUROC also need both classes, each from at least 5 problems.
+  - The positive class rate is on a log scale, so a rate of 0 leaves a gap. The horizons use the reference blue ramp's steps 250–700 as an ordinal ramp.
+  - The pass ticks are 1, 4, 16, 64 and 256 (`PASS_TICKS`), because `report.pass_axis`'s powers of 2 crowd these narrow panels.
+  - `report.two_groups` gained a `sharey` argument, set to `'row'` here. Its default, True, leaves the other reports unchanged.
+- **Section 2's F1 sentence** was checked on the login CPU from the scored slots, not in the report. Choosing each fold's best threshold on the other four folds lowers F1 by at most 0.004 on Sudoku, 0.006 on GSM8K and 0.029 on Maze. For stage 4's model it was 0.003, 0.003 and 0.017.
+- **Results** (held out on A's five folds; mean AUPRC over the four horizons):
+
+  | Fits | Sudoku | Maze | GSM8K |
+  |---|---|---|---|
+  | B+s, log-loss, weight decay (kept) | 0.574 | 0.277 | 0.626 |
+  | B+s, log-loss | 0.575 · +0.001 (−0.002, +0.004) | 0.262 · −0.014 (−0.040, +0.010) | 0.627 · +0.002 (−0.000, +0.004) |
+  | B+s, focal loss | 0.574 · −0.000 (−0.008, +0.006) | 0.245 · **−0.031 (−0.063, −0.001)** | 0.618 · **−0.008 (−0.014, −0.002)** |
+  | B−s, log-loss | 0.392 · **−0.182 (−0.204, −0.161)** | 0.057 · **−0.219 (−0.269, −0.175)** | 0.557 · **−0.069 (−0.080, −0.058)** |
+  | B−s, focal loss | 0.394 · **−0.180 (−0.202, −0.158)** | 0.009 · **−0.268 (−0.319, −0.218)** | 0.547 · **−0.079 (−0.090, −0.068)** |
+  | Stage 4 model | 0.590 · **+0.016 (+0.004, +0.028)** | 0.231 · **−0.045 (−0.082, −0.003)** | 0.630 · +0.004 (−0.003, +0.012) |
+
+  Kept fits by pass:
+  - Sudoku: AUPRC rises from 0.46–0.55 at pass 1 to 0.59–0.87 at pass 215, and AUROC from 0.89–0.91 to 1.00.
+  - GSM8K: AUPRC falls late at horizons 1 and 4 and for Ever (Ever: 0.80 at pass 1, 0.17 at pass 76).
+  - Maze: AUPRC varies without a trend (0.06–0.59).
+  - On Maze and GSM8K, AUROC stays at or above 0.96. Their lines stop between passes 11 and 76, where fewer than 5 problems have a change.
 
 ## Part 2: code and commands
 
