@@ -103,7 +103,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
 | 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
-| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); about 3.5 GPU-h and 260–360 CPU-h |
+| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); stages 12, 13 and 14 done 2026-12-06 (2.62 GPU-h, 415.4 CPU-h); stage 15 waits for Pablo's go |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -185,6 +185,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Against part 1's per-slot model** (the kept models): Sudoku −0.016 (−0.028, −0.004), Maze +0.045 (+0.003, +0.082), GSM8K −0.004 (−0.012, +0.003). Part 2's model adds the clock inputs and the log transform of the signals; the Sudoku drop is not attributed.
   - **Checks:** every recomputation from the saved bundles on the CPU equals the jobs' held-out losses and metrics to $2 \times 10^{-6}$; part 2's 29 CPU tests and part 1's stage 1 and 4 tests pass.
 - **Part 2, stage 12, recordings, and stage 13, complexity, complete on sciCORE (2026-12-06).** All 201 recordings passed verification, and all 240 configurations passed the checks of their saved fold scores and complexity choices. Stages 12 and 13 used 2.620 GPU-h and 393.368 allocated CPU-h, costing 1.311 CHF internal. [Status and job IDs](PLAN_P2.md) · [Verification and accounting](../RESEARCH_NOTEBOOK.md)
+  - **Stage 13's results** (reported to Pablo 2026-12-06): the one-SE choices sit on the simple edge (2 leaves 64/72, 4 GRU units 95/96, 3 PCA components 23/24), except the tree count, at its maximum of 400 in 31 of 72 (21 of Sudoku's 24, loss still falling 0.5–1.8 SE per doubling; no extension proposed: at most about one SE, and a changed grid invalidates every saved part). Full-vector $C$ always inside its grid. Overfitting at the chosen options: GRU ≈ 0%, Route B +1–2%, trees +4–6%, PCA +3–11%, full vector +19/46/95% (Sudoku/Maze/GSM8K). 348.4 CPU-h, above the 160–240 estimated, for Sudoku's full-vector 3-case fits. [Outcome](PLAN_P2.md#510-stage-13-complexity-cpu)
 - **Per-slot models report (2026-12-06, Pablo's request).** `route_b_stage_4_models_report.ipynb` is now `route_b_perslot_models_report.ipynb`, with its code in `lib/route_b_perslot_models_report.py`.
   - **What changed:** it shows the per-slot model kept at stage 11 (B+s, log-loss, weight decay) instead of stage 4's. It opens with a bar plot of the six sets of per-slot fits tested. The precision–recall and ROC curves are side by side in one 4×6 figure, and a new 4×6 figure shows the four metrics by pass and along the clock, before the metrics by generated slot.
   - **Checks:** every set reproduces its saved held-out results.
@@ -194,6 +195,11 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
     - B−s: −0.18, −0.22 to −0.27, −0.07 to −0.08; all resolved.
     - Stage 4's model: +0.016 (resolved), −0.045 (resolved), +0.004.
   - **Cost:** executed on the login CPU in about 7 min, no Slurm job. [Method](#per-slot-models-report)
+- **Part 2, stage 14, fits on A, complete on sciCORE (2026-12-06, Pablo's go).** Jobs `35762427` (Sudoku, 2 h 17 min), `35762428` (Maze, 18 min) and `35762429` (GSM8K, 11 min) on `scicore-fast`, 8 CPUs each: 22.0 CPU-h, 0.044 CHF; study total 6.528 GPU-h, 511.5 CPU-h, 2.329 CHF.
+  - **Chosen per head** (lowest CV log-loss of 20): Sudoku $W$ Combined A, $F$ Combined A (focal), $F \mid W$ Combined B+s, 3 cases Signals; Maze $W$, $F$ Recurrent on Signals, $F \mid W$ Combined B+s, 3 cases Recurrent on Signals (focal); GSM8K Recurrent on full-vector Route A for all four ($W$ and $F \mid W$ focal). The runner-up is within 0.5 SE for 9 of 12 heads. GSM8K (same A as part 1): $W$ 0.375 against part 1's 0.385, $F$ 0.611 against 0.612.
+  - **Outputs:** `data/p2/stage14/<task>/selected.json` and `models.joblib`, all 80 configurations per task refit on all of A at their chosen complexity, for stage 16.
+  - **Checks:** `data/p2/stage14_check.py` (login CPU, 4 min): selections, hashes and parameters match stage 13, every logistic refit converged, in-sample log-loss within 0.905–1.059 of stage 13's training loss. Before the jobs, `models.joblib` reloaded from disk scored the tests' synthetic task identically. Nothing of B or C read.
+  - **Next:** stage 15, cutoffs on A (`p2_decisions`, `p2_baselines`, login node, < 1 CPU-h), after Pablo's go. [Outcome](PLAN_P2.md#511-stage-14-choosing-and-refits-cpu)
 
 ## Recording and reading the data
 
@@ -506,7 +512,7 @@ Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_
 - **Stages 13 and 14** run one job per task, with forked worker processes of one thread each (`p2_heads` refuses several workers otherwise). Each unit of work is saved in `parts/` as it finishes, so a stopped job resumes where it was.
 - **Stage 12 has an optional pilot** (`p2_recordings --pilot`, 8 problems × 8 passes, as part 1's stage 2), into `data/p2/pilot/`.
 
-**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
+**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage14_check.py` with its `.json` and `.log` (stage 14's check on the login CPU, local to the sciCORE checkout), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
 
 **Where the plan's pieces are:**
 
@@ -566,7 +572,13 @@ sbatch --parsable --account=boguno0000 --partition=scicore --qos=1day --job-name
   --cpus-per-task=32 --mem=160G --time=12:00:00 scripts/scicore/cpu.sbatch \
   env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
   .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_heads --task sudoku --workers 32
-# ... the same with --refit for stage 14
+# Stage 14 as run (jobs 35762427-29): the same with --refit, 8 CPUs per task on scicore-fast (Sudoku 64G and 5 h,
+# Maze 32G and 3 h, GSM8K 24G and 3 h), then the check on the login CPU -> data/p2/stage14_check.json
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job-name=law-sw-p2-refit-sudoku \
+  --cpus-per-task=8 --mem=64G --time=05:00:00 scripts/scicore/cpu.sbatch \
+  env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_heads --task sudoku --refit --workers 8
+PYTHONPATH=$PWD OMP_NUM_THREADS=4 .venv/bin/python -u experiments_pablo/settled_wrong_detection/data/p2/stage14_check.py
 
 # Stage 15 (login node): the ways' cutoffs and both baselines, before B and C are read
 .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_decisions

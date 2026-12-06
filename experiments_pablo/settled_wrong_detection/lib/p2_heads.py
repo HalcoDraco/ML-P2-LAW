@@ -1,11 +1,12 @@
 """Stages 13 and 14 (part 2): complexity and cross-validated fits on A, the choice per head, and refits on all of A.
 
 PLAN_P2.md §5.6-5.11. A configuration is one route, one imbalance-aware option and one head, on one task:
-13 routes x 2 options x 4 heads = 104 per task.
+10 routes x 2 options x 4 heads = 80 per task since stage 11 dropped B-s (13 routes and 104 before;
+P2_ROUTE_B_VERSIONS sets the versions).
 - Routes: Signals (boosted tree on the 42 signals), Route A with PCA and full-vector Route A (logistic), Route B+s
-  and B-s (logistic on the version's 12 features), Combined A, B+s and B-s (boosted tree on the signals and the
-  source route's three cross-fitted binary logits), and Recurrent on each of the 5 base routes (GRU on the base
-  route's three cross-fitted binary logits and the clock). Every route reads ln s, t_s, ln N and ln T.
+  (logistic on its 12 features), Combined A and B+s (boosted tree on the signals and the source route's three
+  cross-fitted binary logits), and Recurrent on each of the 4 base routes (GRU on the base route's three
+  cross-fitted binary logits and the clock). Every route reads ln s, t_s, ln N and ln T.
 - Options: 'off' (log-loss) and 'on' (focal loss, mapped back to probabilities; p2_models).
 - Heads: W, F, F_given_W (fitted and scored on the rows with W = 1) and cases (3 classes).
 - Complexity (SKETCH_P2.md): trees 2 or 4 leaves x at least 400 or 1,600 rows per leaf x L2 1 or 10, read at 25-400
@@ -25,8 +26,8 @@ standard error, overfitting; the chosen candidate) and oof.npz (row index, label
 configuration's out-of-fold outputs at its chosen candidate: binary logits (row, route, option, head) and the
 3 cases' log-probabilities (row, route, option, class)). Every unit of work is saved in parts/ as it finishes, so
 an interrupted job resumes. Stage 14 (--refit) chooses, per head, the configuration with the lowest mean CV
-log-loss among its 26 and refits every configuration on all of A: data/p2/stage14/<task>/selected.json and
-models.joblib.
+log-loss among its 20 (10 routes x 2 options) and refits every configuration on all of A:
+data/p2/stage14/<task>/selected.json and models.joblib.
 
 Run from the repo root, in approved CPU jobs, one thread per worker (the job's OMP_NUM_THREADS is overridden):
     env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \\
@@ -688,7 +689,7 @@ def base_outputs_from_oof(oof):
 
 
 def select(cv):
-    """Per head, the configuration with the lowest mean CV log-loss among its 26 (part 1's rule across routes)."""
+    """Per head, the configuration with the lowest mean CV log-loss among its 20 (part 1's rule across routes)."""
     selected = {}
     for head in HEADS:
         table = sorted(((cv['configs'][route][option][head]['selected']['mean'], route, option)
