@@ -6,7 +6,8 @@ PLAN_P2.md §5.2. Part 1's protocol and data (train_route_b.py), with these chan
   weighted z-score on the training slots is folded into the saved layer, as in part 1.
 - Losses: focal, -alpha y (1-p)^gamma ln p - (1-alpha) (1-y) p^gamma ln(1-p) with gamma = 2 and alpha = 0.25
   (Lin et al., 2017), and part 1's log-loss. Every term is multiplied by part 1's slot weights. Early stopping
-  watches each fit's own loss.
+  watches each fit's own loss, with a minimum improvement relative to that loss (MIN_RELATIVE_DELTA) instead of
+  part 1's absolute 1e-4, so that both losses, whose scales differ about tenfold, stop by the same rule.
 - Data: the sample of h^(k) of A0 with part 1's problem folds (data/route_b_models/folds.json); the same
   early-stopping problems and seeds as part 1 for every version and loss.
 - Fits: 2 versions x 2 losses x 6 (fold0-fold4, all) x 3 tasks = 72.
@@ -45,15 +46,19 @@ from .hidden_states import (CLOCK_INPUTS, HORIZONS, LAYER_NORM_EPS, ROUTE_B_LOSS
                             ROUTE_B_VERSIONS, RouteBV2)
 from .p2_rows import sha256
 from .run_recordings import CHUNKS, DATA, recordings
-from .train_route_b import (BATCH_SIZE, LEARNING_RATE, MAX_EPOCHS, METRICS, MIN_DELTA, PATIENCE, SEED,
-                            VALIDATION_FRACTION, WEIGHT_DECAY, SlotData, make_folds, read_sample, slot_labels,
-                            slot_weights)
+from .train_route_b import (BATCH_SIZE, LEARNING_RATE, MAX_EPOCHS, METRICS, PATIENCE, SEED, VALIDATION_FRACTION,
+                            WEIGHT_DECAY, SlotData, make_folds, read_sample, slot_labels, slot_weights)
 
 
 OUT = DATA / 'p2' / 'route_b_models'
 PART1_FOLDS = DATA / 'route_b_models' / 'folds.json'
 FOCAL_GAMMA = 2.0
 FOCAL_ALPHA = 0.25
+# Early stopping's minimum improvement, as a share of the validation loss at the last improvement (decided at stage
+# 11, 2026-12-05). Part 1's absolute 1e-4 is about 0.3% of Sudoku's validation log-loss (0.03) but 2-5% of Maze's
+# (0.002-0.005), and the focal loss is about ten times smaller than the log-loss: with 1e-4, focal fits would stop
+# after about half the epochs, which would bias the choice of the loss toward log-loss.
+MIN_RELATIVE_DELTA = 3e-3
 SIDE_INPUTS_V2 = CLOCK_INPUTS + SLOT_NAMES  # every side column loaded; B-s reads the clock only
 
 
@@ -188,11 +193,34 @@ def summarize(sums):
         for h, value, pos, w in zip(HORIZONS, losses, positives, weights)})
 
 
-def fit(data, train, epochs, seed, columns, loss, validation=None):
+def improves(value, anchor):
+    """Early stopping's test: the validation loss fell below the anchor, the loss at the last improvement, by at least
+    MIN_RELATIVE_DELTA of it. Scale-free, so the focal loss and the log-loss stop by the same rule."""
+    return value < anchor * (1 - MIN_RELATIVE_DELTA)
+
+
+def optimizer_for(model, weight_decay):
+    """AdamW with the decay on the linear layer's weights only (hidden and side inputs). The bias, which carries the
+    base rate, and the layer mixing stay unpenalized, like the intercept of a penalized logistic regression. (Stage
+    11's comparison, job 35625944, decayed every parameter at 1e-4, about 0.2% over a fit.)"""
+    return torch.optim.AdamW([dict(params=[model.linear.weight], weight_decay=weight_decay),
+                              dict(params=[model.linear.bias, model.layer_logits], weight_decay=0.0)],
+                             lr=LEARNING_RATE)
+
+
+def choose_weight_decay(grid):
+    """The grid entry with the lowest best validation loss; among those within MIN_RELATIVE_DELTA of it, the one with
+    the largest decay (the simplest model)."""
+    best = min(g['best_validation_loss'] for g in grid)
+    return max((g for g in grid if g['best_validation_loss'] <= best * (1 + MIN_RELATIVE_DELTA)),
+               key=lambda g: g['weight_decay'])
+
+
+def fit(data, train, epochs, seed, columns, loss, validation=None, weight_decay=WEIGHT_DECAY):
     """Part 1's fit with part 2's inputs and loss. With validation, select an epoch count by the fit's own loss."""
     torch.manual_seed(seed)
     model = SlotModelV2(data, train, columns)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    optimizer = optimizer_for(model, weight_decay)
     rng = torch.Generator(device=train.device).manual_seed(seed)
     denominator = float(data.weight[train].sum())
     history = []
@@ -221,7 +249,7 @@ def fit(data, train, epochs, seed, columns, loss, validation=None):
             entry['validation_loss'] = val_loss
             if val_loss < best_loss:
                 best_loss, best_epoch = val_loss, epoch
-            if val_loss < anchor - MIN_DELTA:
+            if improves(val_loss, anchor):
                 anchor, last_improvement = val_loss, epoch
             if epoch - last_improvement >= PATIENCE:
                 break
@@ -243,8 +271,12 @@ def ranking_metrics(logits, target, weight):
 
 
 def fit_task(task, samples, ids, final_wrong, folds, out, device=None, versions=tuple(ROUTE_B_VERSIONS),
-             losses=ROUTE_B_LOSSES):
-    """All fits of one task, sharing the loaded slots: per version and loss, fold0-fold4 and all."""
+             losses=ROUTE_B_LOSSES, weight_decays=None, max_epochs=None):
+    """All fits of one task, sharing the loaded slots: per version and loss, fold0-fold4 and all. With several weight
+    decays, each fit runs early stopping once per decay on its own early-stopping problems, keeps the decay chosen by
+    choose_weight_decay (never by the held-out fold), and refits with it for its epoch count."""
+    weight_decays = tuple(weight_decays or (WEIGHT_DECAY,))
+    max_epochs = max_epochs or MAX_EPOCHS
     data = load_slots_v2(samples, ids, device or torch.device('cuda'))
     target = data.target.cpu().numpy()
     weight = data.weight.cpu().numpy()
@@ -262,13 +294,25 @@ def fit_task(task, samples, ids, final_wrong, folds, out, device=None, versions=
                 seed = SEED + i + 1  # part 1's seed and early-stopping problems for this fit
                 split = StratifiedShuffleSplit(n_splits=1, test_size=VALIDATION_FRACTION, random_state=seed)
                 early_train, early_val = next(split.split(train, final_wrong[train]))
-                _, selection, epochs = fit(data, data.indices(train[early_train]), MAX_EPOCHS, seed, columns, loss,
-                                           validation=data.indices(train[early_val]))
+                grid = []
+                for weight_decay in weight_decays:
+                    _, selection, epochs = fit(data, data.indices(train[early_train]), max_epochs, seed, columns,
+                                               loss, validation=data.indices(train[early_val]),
+                                               weight_decay=weight_decay)
+                    grid.append(dict(weight_decay=weight_decay, epochs=epochs, epochs_run=len(selection),
+                                     best_validation_loss=min(e['validation_loss'] for e in selection),
+                                     selection=selection))
+                chosen = choose_weight_decay(grid)
+                epochs, selection = chosen['epochs'], chosen['selection']
                 train_rows = data.indices(train)
-                model, history, _ = fit(data, train_rows, epochs, seed, columns, loss)
-                result = dict(epochs=epochs, selection=selection, refit=history, train_problems=len(train),
+                model, history, _ = fit(data, train_rows, epochs, seed, columns, loss,
+                                        weight_decay=chosen['weight_decay'])
+                result = dict(epochs=epochs, weight_decay=chosen['weight_decay'], selection=selection,
+                              refit=history, train_problems=len(train),
                               early_stopping_problem_ids=ids[train[early_val]].tolist(),
                               train=summarize(score(model, data, train_rows, loss)[0]))
+                if len(weight_decays) > 1:
+                    result['grid'] = grid
                 text = ''
                 if len(held_out):
                     rows = data.indices(held_out)
@@ -279,8 +323,11 @@ def fit_task(task, samples, ids, final_wrong, folds, out, device=None, versions=
                     text = f", held-out loss {result['held_out']['loss']:.5f}"
                 fits[name] = result
                 params.append(model.parameters_for_replay())
+                decay = (f", weight decay {chosen['weight_decay']:g} (best validation loss by decay: "
+                         + ', '.join(f"{g['weight_decay']:g} {g['best_validation_loss']:.5f} at {g['epochs']}/"
+                                     f"{g['epochs_run']}" for g in grid) + ')') if len(grid) > 1 else ''
                 print(f'{task} {version} {loss} {name}: {epochs} epochs, train loss '
-                      f"{result['train']['loss']:.5f}{text}", flush=True)
+                      f"{result['train']['loss']:.5f}{text}{decay}", flush=True)
             observed = data.observed  # every problem is held out by one of the five fold fits
             if np.isnan(oof[observed]).any():
                 raise RuntimeError(f'{task} {version} {loss}: a held-out slot has no out-of-fold logit')
@@ -330,6 +377,11 @@ def main():
     parser.add_argument('--check-inputs', action='store_true', help='check the samples and folds without fitting')
     parser.add_argument('--output', type=Path, default=OUT)
     parser.add_argument('--choose', choices=ROUTE_B_LOSSES, help="record Pablo's choice of the per-slot loss")
+    parser.add_argument('--versions', nargs='+', choices=tuple(ROUTE_B_VERSIONS), default=tuple(ROUTE_B_VERSIONS))
+    parser.add_argument('--losses', nargs='+', choices=ROUTE_B_LOSSES, default=ROUTE_B_LOSSES)
+    parser.add_argument('--weight-decays', nargs='+', type=float, default=[WEIGHT_DECAY],
+                        help='AdamW decay grid of the linear weights, chosen in each fit on its early-stopping problems')
+    parser.add_argument('--max-epochs', type=int, default=MAX_EPOCHS)
     args = parser.parse_args()
     if args.choose:
         choice = args.output / 'loss.json'
@@ -360,10 +412,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix='.route_b_', dir=args.output.parent) as tmp:
         out = Path(tmp) / 'models'
         out.mkdir()
-        results = {task: fit_task(task, *inputs[task], out) for task in CHUNKS}
-        settings = dict(seed=SEED, batch_size=BATCH_SIZE, max_epochs=MAX_EPOCHS, patience=PATIENCE,
-                        min_delta=MIN_DELTA, validation_fraction=VALIDATION_FRACTION, learning_rate=LEARNING_RATE,
-                        weight_decay=WEIGHT_DECAY, focal_gamma=FOCAL_GAMMA, focal_alpha=FOCAL_ALPHA,
+        results = {task: fit_task(task, *inputs[task], out, versions=tuple(args.versions),
+                                  losses=tuple(args.losses), weight_decays=tuple(args.weight_decays),
+                                  max_epochs=args.max_epochs) for task in CHUNKS}
+        settings = dict(seed=SEED, batch_size=BATCH_SIZE, max_epochs=args.max_epochs, patience=PATIENCE,
+                        min_relative_delta=MIN_RELATIVE_DELTA, validation_fraction=VALIDATION_FRACTION,
+                        learning_rate=LEARNING_RATE, versions=list(args.versions), losses=list(args.losses),
+                        weight_decays=list(args.weight_decays), weight_decay_on='linear weights (not the bias '
+                        'or the layer mixing)', focal_gamma=FOCAL_GAMMA, focal_alpha=FOCAL_ALPHA,
                         side_inputs=list(SIDE_INPUTS_V2), transform=SLOT_TRANSFORMS,
                         folds=str(PART1_FOLDS.relative_to(DATA)))
         (out / 'training.json').write_text(json.dumps(dict(settings=settings, tasks=results), indent=2,

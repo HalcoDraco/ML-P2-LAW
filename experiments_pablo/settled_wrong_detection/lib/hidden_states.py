@@ -214,6 +214,10 @@ ROUTE_A_NAMES_V2 = tuple(f'{slots}_slots_{layers}_layers' for slots in POOLS for
 ROUTE_B_NAMES_V2 = tuple(f'{pool}_{horizon}' for pool in POOLS for horizon in HORIZONS)
 CLOCK_INPUTS = ('ln_s', 't_s', 'ln_N', 'ln_T')
 ROUTE_B_VERSIONS = {'plus': SLOT_NAMES, 'minus': ()}  # B+s and B-s: with and without the per-slot signals
+# The versions part 2 records and fits from stage 12 on: B+s only (decided at stage 11, 2026-12-06, on Pablo's rule).
+# Held out, B-s ranks far below B+s on every task, and B+s, which reads B-s's inputs plus 8 signals, overfits no
+# more than B-s. RouteBV2 and the recorder still accept either version.
+P2_ROUTE_B_VERSIONS = ('plus',)
 ROUTE_B_LOSSES = ('focal', 'logloss')
 
 

@@ -77,7 +77,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/test_replay_rules.py` | Checks the joint search against brute force and verifies the error budget and first-stop behavior |
 | `lib/baseline_rules.py` | The single-threshold baseline (2026-12-04, Pablo's request): the old rules' form refitted on this study's runs, chosen on A for each setting and tested once on B and C, in `data/baseline/`. [Details](#single-threshold-baseline) |
 | `lib/test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
-| `lib/p2_route_b.py` | Part 2, stage 11: the per-slot models B+s and B−s, each with focal loss and log-loss (72 fits), their held-out AUPRC and AUROC for Pablo's choice, and `--choose` to record it. [Part 2's code](#part-2-code-and-commands) |
+| `lib/p2_route_b.py` | Part 2, stage 11: the per-slot models. The comparison fitted B+s and B−s, each with focal loss and log-loss (72 fits, job `35625944`); the kept models, B+s with log-loss, were refit with a weight-decay grid chosen inside each fit (`--versions plus --losses logloss --weight-decays 1e-4 0.1 1 10 --max-epochs 48`, job `35645456`). Held-out AUPRC and AUROC in `training.json` and `choice.md`; `--choose` records the loss. [Part 2's code](#part-2-code-and-commands) |
 | `lib/p2_recordings.py` | Part 2, stage 12: the queue of the 69 replays (mode `third`) and the 132 new recordings (mode `first_v2`), with `--pilot` |
 | `lib/p2_postflight.py` | Part 2, stage 12's CPU check of both kinds of recording, and the dashboard refresh |
 | `lib/p2_rows.py` | Part 2's rows of A, B or C: the 42 signals, Route A's nine vectors, Route B's features, the four heads' labels, run weights, and the folds of `data/p2/folds.json` |
@@ -86,7 +86,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A, and argmax beside the 3 cases |
 | `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A, tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16: B and C scored once with every refit, the ways and argmax replayed, part 1's reference on all of B, the heads' metrics |
-| `lib/test_p2_*.py` | Part 2's 26 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (and the baseline) |
+| `lib/test_p2_*.py` | Part 2's 29 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (and the baseline) |
 
 ## Stages
 
@@ -103,7 +103,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
 | 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
-| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 waits for Pablo's go; about 3.5 GPU-h and 260–360 CPU-h |
+| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); about 3.5 GPU-h and 260–360 CPU-h |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -142,7 +142,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
     - Choosing by AUPRC instead would ignore calibration, which the combined rules use. It would also watch only the top of the ranking, and it is noisier.
     - All trees move to LightGBM, which Pablo approved installing.
   - [Sketch](SKETCH_P2.md) · [Plan](PLAN_P2.md)
-- **Part 2; stage 10, code, done (2026-12-05, Pablo's go).** Stage 11, per-slot models, waits for his go.
+- **Part 2; stage 10, code, done (2026-12-05, Pablo's go).** Stage 11, per-slot models, was submitted the same evening (next bullet).
   - **Code** for stages 11–16 in `lib/p2_*.py`, and a version-2 mode of the recorder (`--p2-route-b`). Part 1's code paths are unchanged: `features.py` and `hidden_states.py` only gained part 2's functions and classes. LightGBM 4.6.0 (February 2025) is pinned in `env/requirements.txt` and installed in the venv. [Code and commands](#part-2-code-and-commands)
   - **Tests:** the 26 new CPU tests and part 1's 18 pass (`lib/test_p2_*.py`; 30 s on the login CPU). Both of part 1's reports, re-executed to a scratch copy, reproduce every code-cell output byte for byte.
   - **Checks on real data (login CPU, no job):**
@@ -156,6 +156,35 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
     - The version-2 recorder reproduces part 1's four Route A vectors and part 1's Route B features bit for bit.
     - Forked workers give outputs identical to one process.
   - Nothing run on a GPU, no Slurm job, no cost.
+- **Part 2; stage 11, per-slot models, done (2026-12-05 and 06, Pablo's go and his rules).** Stage 12, recordings, waits for his go.
+  - **Kept:** B+s with log-loss, refit with a weight decay chosen inside each fit: `data/p2/route_b_models/` (bundles `<model>_plus_logloss.npz`, `training.json`, `choice.md`, `loss.json` written by `--choose logloss`). The stage 12 queue lists 201 recordings, each applying only `plus_logloss`. Focal loss and B−s are dropped: 240 configurations instead of 312 (`hidden_states.P2_ROUTE_B_VERSIONS`).
+  - **Jobs:** the comparison `35625944` (`a100`, `sgc02`, 12 min 50 s, 0.214 GPU-h, 0.044 CHF; outputs moved to `data/p2/route_b_comparison/`) and the refit `35645456` (`a100-fast`, `sga06`, 11 min 7 s, 0.185 GPU-h, 0.039 CHF; log `.cache/slurm/law-sw-p2-slot-reg-35645456.out`). Study total: 3.908 GPU-h, 96.15 CPU-h, 0.973 CHF internal.
+  - **Early stopping** uses a relative minimum improvement (0.3%), decided before the first job, because the focal loss is about ten times smaller than the log-loss.
+  - **The comparison** (held out over A0's five folds, pooled, slot-weighted; mean AUPRC over the 4 horizons, focal / log-loss; focal minus log-loss with its 95% interval over 2,000 resamples of the problems):
+
+    | Task | Version | Focal | Log-loss | Focal − log-loss |
+    |---|---|---:|---:|---|
+    | Sudoku | B+s | 0.574 | 0.575 | −0.002 (−0.009, +0.005) |
+    | Sudoku | B−s | 0.394 | 0.392 | +0.002 (−0.003, +0.008) |
+    | Maze | B+s | 0.245 | 0.263 | −0.017 (−0.039, +0.003) |
+    | Maze | B−s | 0.009 | 0.057 | −0.048 (−0.075, −0.027) |
+    | GSM8K | B+s | 0.618 | 0.628 | −0.010 (−0.014, −0.006) |
+    | GSM8K | B−s | 0.547 | 0.557 | −0.010 (−0.014, −0.006) |
+
+  - **Under- and overfitting** (Pablo's question; `data/p2/stage11_fit_check.py`, each fold model on its training problems against its held-out fold, pooled over the folds):
+    - Underfitted: only Maze's B−s log-loss (all 6 fits at the 24-epoch maximum, still improving 4–10% over 4 epochs). Every other fit stopped on its own or was on a plateau, with the validation loss flat while the training loss kept falling.
+    - No epoch-wise overfitting: early stopping took the validation minimum (the validation loss rose 0–3.5% after it).
+    - Generalization gap of the loss: Sudoku +6–8% and GSM8K +13–15% for both losses, both versions and part 1's model; Maze +42% for B+s log-loss (AUPRC 0.465 in sample against 0.261 held out), +50% for focal, +57% for B−s, +28% for part 1's model.
+  - **Decisions** (Pablo asked the agent to decide on his rules; notebook 2026-12-06 00:28):
+    1. Focal dropped: fair on Sudoku and GSM8K (same gaps, no underfitting), where it ties or is resolved worse; on Maze it overfits more than log-loss. One loss serves all tasks, so refitting focal could not change the choice.
+    2. B−s dropped with no refit: B+s reads B−s's inputs plus 8 signals, overfits less on Maze, and beats it held out on every task, resolved (+0.18, +0.21, +0.07). Caveat: in Combined the tree also sees the pooled signals, so the advantage is not strict there.
+    3. No refit with more epochs: no kept model underfitted.
+    4. B+s log-loss refit with regularization, since Maze overfits: AdamW's decay of $10^{-4}$ had shrunk the weights by about 0.2% per fit.
+  - **The refit:** decay of $10^{-4}$, 0.1, 1 or 10 on the linear layer's weights only (not the bias or the layer mixing), chosen inside each fit on its own early-stopping problems (ties within 0.3% toward the larger decay), at most 48 epochs, part 1's seeds. Chosen: Sudoku $10^{-4}$ in 5 of 6 fits (fold 3: 0.1); Maze 0.1 in folds 1–4, 1 in fold 0, $10^{-4}$ for the fit on all of A (its own early-stopping problems); GSM8K 0.1 in all 6.
+  - **Check of the refit** (`data/p2/stage11_reg_check.py`): regularized minus unregularized held-out mean AUPRC, Sudoku −0.001 (−0.004, +0.002), Maze +0.014 (−0.011, +0.040), GSM8K −0.002 (−0.004, +0.000), none resolved. On Maze the decay let early stopping run longer (27–47 epochs), raising the fit in sample (0.465 → 0.512) and held out (0.261 → 0.273); the gap stayed at +40%, and decays of 1 and 10 were worse on validation in every Maze fit, so what remains is the difference between mazes, not variance that weight decay removes.
+  - **Against part 1's per-slot model** (the kept models): Sudoku −0.016 (−0.028, −0.004), Maze +0.045 (+0.003, +0.082), GSM8K −0.004 (−0.012, +0.003). Part 2's model adds the clock inputs and the log transform of the signals; the Sudoku drop is not attributed.
+  - **Checks:** every recomputation from the saved bundles on the CPU equals the jobs' held-out losses and metrics to $2 \times 10^{-6}$; part 2's 29 CPU tests and part 1's stage 1 and 4 tests pass.
+  - **Next:** stage 12, recordings (69 replays and 132 new; PLAN_P2.md §5.3), on `sga03` for the exact replay. Propose it with its job, GPU-hours and cost, and wait for Pablo's go. Before stage 13, the GRU's early stopping (absolute $10^{-4}$) needs the same check as stage 11's (PLAN_P2.md §9).
 
 ## Recording and reading the data
 
@@ -406,6 +435,8 @@ Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_
 **Decisions made while coding** (none changes the sketch):
 - **Route B's versions** in `route_b.npz` are named `<plus|minus>_<loss>` (`plus_focal`, ...), so a recording says which bundles it applied. Pablo's choice of the loss at stage 11 is recorded in `data/p2/route_b_models/loss.json` (`p2_route_b --choose`), which the queue and the later stages read; `p2_recordings --both-losses` also applies the other loss's bundles (PLAN_P2.md §5.3).
 - **Stage 11** uses part 1's seeds and early-stopping problems for every version and loss, so B+s and B−s, focal and log-loss differ only in inputs and loss.
+- **Stage 11's decisions** (2026-12-06, on Pablo's rules): focal loss and B−s dropped; `hidden_states.P2_ROUTE_B_VERSIONS = ('plus',)` is the one place that sets the versions recorded and fitted from stage 12 on (`p2_recordings`, `p2_rows`, `p2_heads`: routes `route_b_plus`, `combined_b_plus`, `recurrent_route_b_plus`), while `RouteBV2` and the recorder still accept B−s bundles. The kept per-slot models decay only the linear layer's weights (`p2_route_b.optimizer_for`), with the decay chosen by `choose_weight_decay` inside each fit on its early-stopping problems, so a fit on all of A may choose another decay than the fold fits. [Outcome](PLAN_P2.md#52-stage-11-per-slot-models-a100)
+- **Stage 11's early stopping** (decided at stage 11, before its job): an epoch improves when the validation loss falls by at least 0.3% of the loss at the last improvement (`p2_route_b.MIN_RELATIVE_DELTA`, `improves()`), instead of part 1's absolute $10^{-4}$, because the focal loss is about ten times smaller than the log-loss. Patience 4, at most 24 epochs and the refit stay as in part 1. `training.json`'s settings record `min_relative_delta`.
 - **Logistic regression** is our own L-BFGS-B fit of sklearn's objective and tolerances (`p2_models.fit_logistic`, equal to sklearn to 10⁻⁹ in the tests). Why: the focal loss needs a custom objective (PLAN_P2.md §5.7), and folding the standardization into the coefficients keeps full-vector Route A on Sudoku (240,000 × 4,612) at a few hundred MB per worker. Fits start from zero, as sklearn's; a focal fit starts from the log-loss fit of the same configuration.
 - **3-case focal objective for LightGBM:** its diagonal hessian carries LightGBM's factor K/(K−1) of the softmax objective, so that at γ = 0 the custom objective is LightGBM's own (checked to 2 × 10⁻¹⁵); off and on then differ only by the loss.
 - **Standardization** of a logistic route or a GRU uses the rows its head is fitted on (W = 1 for $F \mid W$); Route A's PCAs use all training rows, as in part 1, since they do not depend on the head.
@@ -416,7 +447,7 @@ Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_
 - **Stages 13 and 14** run one job per task, with forked worker processes of one thread each (`p2_heads` refuses several workers otherwise). Each unit of work is saved in `parts/` as it finishes, so a stopped job resumes where it was.
 - **Stage 12 has an optional pilot** (`p2_recordings --pilot`, 8 problems × 8 passes, as part 1's stage 2), into `data/p2/pilot/`.
 
-**Outputs, all under `data/p2/`:** `route_b_models/` (stage 11: bundles, `training.json`, `choice.md`, then `loss.json`), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
+**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
 
 **Where the plan's pieces are:**
 
@@ -442,11 +473,21 @@ OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m u
   experiments_pablo.settled_wrong_detection.lib.test_p2_heads experiments_pablo.settled_wrong_detection.lib.test_p2_decisions
 .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_route_b --check-inputs
 
-# Stage 11: one A100 (part 1's stage 4 took 4 min for 18 fits; 72 fits about 15 min)
+# Stage 11's comparison: one A100, 72 fits, job 35625944 (12 min 50 s; outputs since moved to data/p2/route_b_comparison/)
 sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours \
   --job-name=law-sw-p2-slot --gres=gpu:1 --cpus-per-task=4 --mem=48G --time=01:00:00 \
   scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_route_b
-.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_route_b --choose focal   # Pablo's choice
+# Stage 11's refit of the kept models with a weight-decay grid: job 35645456 on a100-fast (11 min 7 s)
+sbatch --parsable --account=boguno0000 --partition=a100-fast --qos=a100-6hours \
+  --job-name=law-sw-p2-slot-reg --gres=gpu:1 --cpus-per-task=4 --mem=48G --time=01:00:00 \
+  scripts/scicore/cpu.sbatch .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_route_b \
+  --versions plus --losses logloss --weight-decays 1e-4 0.1 1 10 --max-epochs 48
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_route_b --choose logloss   # stage 11's choice
+# Stage 11's check (login CPU, about 5-10 min with 4 threads): the held-out logits recomputed from the saved bundles
+# against training.json, and 2,000 problem resamples for the AUPRC differences -> data/p2/stage11_check.json
+PYTHONPATH=$PWD OMP_NUM_THREADS=4 .venv/bin/python -u experiments_pablo/settled_wrong_detection/data/p2/stage11_check.py
+# ... and stage11_fit_check.py (7 min: in-sample against held out, per fold model) and stage11_reg_check.py (5 min:
+# the refit against the comparison's B+s log-loss and part 1's model), the same way
 
 # Stage 12: the queue on sga03 (stages 3 and 5's node), then the CPU check and dashboard
 export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1

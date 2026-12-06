@@ -60,7 +60,7 @@ def synthetic_rows(n_problems=40, seed=0, held_out=False, settings=((8, 1.0), (1
     route_a[:, :, 0] += W[:, None]
     route_a[:, :, 1] += F[:, None]
     route_b = {}
-    for version in ('plus', 'minus'):
+    for version in ('plus',):  # B-s dropped at stage 11
         b = rng.normal(size=(n, len(ROUTE_B_MODELS), len(ROUTE_B_NAMES_V2))).astype(np.float32)
         b[..., 0] += W[:, None]
         b[..., 5] += F[:, None]

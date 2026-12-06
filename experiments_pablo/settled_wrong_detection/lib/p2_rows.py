@@ -3,7 +3,7 @@ A's nine vectors, Route B's features, the labels of the four heads, run weights 
 
 Sources: part 1's chunks read their trajectory from part 1's first recording (data/recordings/) and their routes from
 part 2's replay (data/p2/replays/); the new chunks (Sudoku and Maze A1-A3, B1-B3) read everything from their own
-recording (data/p2/recordings/). Route B's versions are '<plus|minus>_<loss>' with the loss Pablo chose at stage 11.
+recording (data/p2/recordings/). Route B's versions are 'plus_<loss>' with the loss Pablo chose at stage 11 (B-s dropped there).
 
 Heads: W (wrong now), F (ends wrong), F_given_W (ends wrong, fitted and scored on the rows with W = 1 only) and
 cases (0 right now, 1 wrong now and ends wrong, 2 wrong now and ends right). Each run has total weight one over its
@@ -24,7 +24,7 @@ import numpy as np
 from sklearn.model_selection import StratifiedKFold
 
 from .features import CLOCK_NAMES, pass_grid, read_rows_v2
-from .hidden_states import ROUTE_A_NAMES_V2, ROUTE_B_MODELS, ROUTE_B_NAMES_V2, ROUTE_B_VERSIONS
+from .hidden_states import P2_ROUTE_B_VERSIONS, ROUTE_A_NAMES_V2, ROUTE_B_MODELS, ROUTE_B_NAMES_V2
 from .p2_recordings import P2, chosen_loss, recordings_p2
 from .run_recordings import DATA, queue
 
@@ -177,7 +177,7 @@ def load_rows(task, split, loss=None, route_a=True, route_b=True, folds=None):
     loss = loss or chosen_loss()
     if route_b and loss is None:
         raise ValueError('Route B needs the per-slot loss chosen at stage 11')
-    versions = tuple(f'{version}_{loss}' for version in ROUTE_B_VERSIONS)
+    versions = tuple(f'{version}_{loss}' for version in P2_ROUTE_B_VERSIONS)
     srcs = sources(task, split, loss)
     if not srcs:
         raise ValueError(f'{task} has no recordings in {split}')

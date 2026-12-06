@@ -2,8 +2,8 @@
 """Stage 12 (part 2): list part 2's 201 recordings, or queue them in an approved sciCORE A100 job.
 
 PLAN_P2.md §5.3. Every recording has the study block version 2 and Route A's nine vectors and Route B's features
-of part 2's per-slot bundles (data/p2/route_b_models/<model>_<plus|minus>_<loss>.npz, stored in route_b.npz as the
-versions '<plus|minus>_<loss>'):
+of part 2's per-slot bundles (data/p2/route_b_models/<model>_plus_<loss>.npz, stored in route_b.npz as the
+versions 'plus_<loss>'; B-s was dropped at stage 11, hidden_states.P2_ROUTE_B_VERSIONS):
   (a) third     part 1's 69 first recordings replayed with the same seeds and batches. The recorder stops unless the
                 trajectory hashes equal the first recording's. Only route_a.npz and route_b.npz are written, in
                 data/p2/replays/<model>/<recording>/.
@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 from experiments_pablo.learned_detection import run_recordings as queue  # noqa: E402
 from experiments_pablo.settled_wrong_detection.lib import run_recordings as part1  # noqa: E402
 from experiments_pablo.settled_wrong_detection.lib.hidden_states import (  # noqa: E402
-    ROUTE_B_LOSSES, ROUTE_B_VERSIONS, VERSION_2)
+    P2_ROUTE_B_VERSIONS, ROUTE_B_LOSSES, VERSION_2)
 
 
 DATA = part1.DATA
@@ -121,7 +121,7 @@ class P2Recording:
 
     def bundles(self):
         return {f'{version}_{loss}': MODELS_P2 / f'{self.spec["model"]}_{version}_{loss}.npz'
-                for loss in self.losses for version in ROUTE_B_VERSIONS}
+                for loss in self.losses for version in P2_ROUTE_B_VERSIONS}
 
     @property
     def part1_bundle(self):

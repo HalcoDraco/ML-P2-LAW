@@ -2,7 +2,7 @@
 
 Pablo's request of 2026-12-05: retrain the study with new models and combinations. [SKETCH_P2.md](SKETCH_P2.md) is his short design. This file holds the details behind it: each decision with its reason and evidence, the design stage by stage, the counts, the cost, the risks and what is still pending. Read [AGENTS.md](AGENTS.md) first. Its rules apply unchanged: stage by stage under Pablo's control, no Slurm job without his confirmation, no commits, his wording. Part 1 is [SKETCH.md](SKETCH.md) and AGENTS.md's stages 0–8.
 
-**Status (2026-12-05 22:40): stages 9, review, and 10, code, are done.** Stage 11, per-slot models, waits for Pablo's go.
+**Status (2026-12-06 00:58): stages 9, review, 10, code, and 11, per-slot models, are done.** Stage 11 compared B+s and B−s with focal loss and log-loss (job `35625944`), then, on Pablo's rules of 2026-12-06, kept **B+s with log-loss** only and refit it with a weight-decay grid, because Maze's per-slot models overfit (job `35645456`; §5.2). Stage 12, recordings, waits for Pablo's go. [Status for the next chat](AGENTS.md#status-for-the-next-chat)
 - **Decided by Pablo on 2026-12-05:**
   - The 3-case decision rule: cutoffs from the search, with argmax shown beside it.
   - More Sudoku and Maze problems, within 2 A100-hours.
@@ -10,6 +10,7 @@ Pablo's request of 2026-12-05: retrain the study with new models and combination
   - He chooses the per-slot loss himself at stage 11.
   - Point 7: the imbalance-aware option is focal loss, mapped back to probabilities, and log-loss stays the criterion (§3, point 7).
 - **Stage 10, code, done on 2026-12-05 (Pablo's go):** all of part 2's code is in `lib/p2_*.py`, with 26 CPU tests, and the recorder has a version-2 mode. LightGBM 4.6.0 is installed. Nothing has run on a GPU. [Code, decisions while coding and commands](AGENTS.md#part-2-code-and-commands)
+- **Stage 11, done on 2026-12-06** (Pablo's rules: drop a model only for a good reason; refit a model that overfits with regularization, and one that underfits with more epochs): focal loss dropped, B−s dropped (312 → 240 configurations), no refit with more epochs, B+s log-loss refit with a weight-decay grid. [Outcome](#52-stage-11-per-slot-models-a100)
 
 ## Index
 
@@ -172,7 +173,7 @@ Numbers come from §10.
   - Part 1's weighted log-loss.
   - Each term is multiplied by part 1's slot weights; masked horizons have weight 0.
 - **Fit protocol, part 1's:**
-  - Early stopping on 20% of the training problems, stratified by $F$ at the base setting: at most 24 epochs, patience 4, minimum improvement $10^{-4}$, on the fit's own loss.
+  - Early stopping on 20% of the training problems, stratified by $F$ at the base setting: at most 24 epochs, patience 4, on the fit's own loss. An epoch improves when the loss falls by at least 0.3% of the loss at the last improvement (`MIN_RELATIVE_DELTA`). Part 1 used an absolute $10^{-4}$, which is about 0.3% of Sudoku's validation log-loss (0.03) but 2–5% of Maze's; the focal loss is about ten times smaller than the log-loss, so with $10^{-4}$ focal fits would stop after about half the epochs (changed at stage 11, before its job).
   - Then a refit on all training problems for that many epochs.
   - AdamW, learning rate 0.01, weight decay $10^{-4}$, batch 16,384 slots.
 - **Data:** A0's sample only (part 1's folds). The new chunks record no sample (§5.3).
@@ -183,7 +184,14 @@ Numbers come from §10.
 - **Outputs in `data/p2/route_b_models/`:**
   - One bundle per task, version and loss, `<model>_<plus|minus>_<focal|logloss>.npz`, with `models` (`fold0`…`all`), `side_names`, `slot_names`, `transform`, `layer_logits` (6, K), `weight` (6, 4, d + number of side inputs) and `bias` (6, 4).
   - `training.json`: settings, per-fit losses (training, early stopping, held out), held-out AUPRC and AUROC per horizon, and checksums.
-- **Job:** one A100, 4 CPUs, 48 GB. Part 1's stage 4 fit 18 models in 3 min 54 s, mostly loading the 4.3 M sampled slots; 72 fits take about 15 min.
+- **Job:** one A100, 4 CPUs, 48 GB. Part 1's stage 4 fit 18 models in 3 min 54 s, mostly loading the 4.3 M sampled slots; 72 fits take about 15–30 min (with the relative minimum improvement, Maze's fits may run longer than part 1's). Submitted as job `35625944` on 2026-12-05.
+
+**Outcome (2026-12-06).** Numbers in [AGENTS.md](AGENTS.md#status-for-the-next-chat); checks in `data/p2/stage11_*.py` (login CPU).
+- **The comparison** (job `35625944`, 12 min 50 s, now in `data/p2/route_b_comparison/`): held-out mean AUPRC, focal / log-loss: B+s 0.574/0.575, 0.245/0.263, 0.618/0.628; B−s 0.394/0.392, 0.009/0.057, 0.547/0.557 (Sudoku, Maze, GSM8K). Focal minus log-loss over 2,000 problem resamples: not resolved on Sudoku and Maze B+s, resolved lower on Maze B−s and GSM8K.
+- **Under- and overfitting** (`stage11_fit_check.py`: each fold model on its training problems against its held-out fold). Underfitted: only Maze's B−s log-loss (all 6 fits at the 24-epoch maximum, still improving). No epoch-wise overfitting (early stopping at the validation minimum). Generalization gap of the loss: Sudoku +6–8% and GSM8K +13–15% for every version, loss and part 1's model; Maze +42% (B+s log-loss; AUPRC 0.465 in sample against 0.261 held out), +50% (focal), +57% (B−s), +28% (part 1).
+- **Decisions on Pablo's rules** (notebook 2026-12-06 00:28): focal dropped (fair on Sudoku and GSM8K, where it ties or is resolved worse; one loss for all); B−s dropped with no refit (B+s reads its inputs plus 8, overfits less on Maze, beats it held out everywhere; `hidden_states.P2_ROUTE_B_VERSIONS = ('plus',)`); no more epochs (no kept model underfitted); B+s log-loss refit with regularization.
+- **The refit** (job `35645456`, 11 min 7 s, `data/p2/route_b_models/`): AdamW decay on the linear layer's weights only (not the bias or the layer mixing), grid $10^{-4}$, 0.1, 1, 10, chosen inside each fit on its early-stopping problems by the best validation loss, ties within 0.3% toward the larger decay; at most 48 epochs; same seeds and early-stopping problems. Chosen: Sudoku $10^{-4}$ in 5 of 6 fits; Maze 0.1 (folds 1–4), 1 (fold 0), $10^{-4}$ (all, on its own early-stopping problems); GSM8K 0.1 in all 6. Held-out mean AUPRC: Sudoku 0.574, Maze 0.277, GSM8K 0.626 (unregularized 0.575, 0.263, 0.628).
+- A fit's decay is chosen on its own early-stopping problems, as its epoch count is, so the held-out folds never choose it and the fit on all of A may choose another decay than the fold fits (Maze). Part 1's epochs already differed between fits in the same way.
 
 ### 5.3 Stage 12, recordings (A100)
 
@@ -375,27 +383,27 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
   | Maze A + B | 125 + 125 | 500 + 500 |
   | GSM8K A + B + C | 128 + 128 + 64 | unchanged |
 
-- **Per-slot models:** 2 versions × 2 losses × 6 fits × 3 tasks = 72 fitted. The 36 of the loss Pablo chooses are kept.
-- **Configurations:** 13 routes × 2 options × 4 heads × 3 tasks = **312**. Part 1: 6 routes × 2 heads × 3 tasks = 36.
+- **Per-slot models:** 2 versions × 2 losses × 6 fits × 3 tasks = 72 fitted for stage 11's comparison; then 18 B+s log-loss fits refit with a 4-value decay grid (72 early-stopping runs). The 18 refits are kept.
+- **Configurations:** 10 routes × 2 options × 4 heads × 3 tasks = **240** since stage 11 (13 routes and 312 before B−s was dropped). Part 1: 6 routes × 2 heads × 3 tasks = 36.
 - **Complexity candidates** per task, head and option:
-  - trees: 4 routes × 8 shapes × 5 tree counts = 160;
-  - logistic: 6 + 4 + 3 + 3 = 16;
-  - Recurrent: 5 × 4 = 20.
-  - That makes 196, and × 4 heads × 2 options × 3 tasks = **4,704**. Part 1: 103 per task and head, 618 in all.
+  - trees: 3 routes × 8 shapes × 5 tree counts = 120 (160 before stage 11);
+  - logistic: 6 + 4 + 3 = 13 (16);
+  - Recurrent: 4 × 4 = 16 (20).
+  - That makes 149, and × 4 heads × 2 options × 3 tasks = **3,576** (4,704 before stage 11). Part 1: 103 per task and head, 618 in all.
 - **Fits:**
-  - CV fits per task, head and option: 160 trees (8 shapes × 5 folds × 4 routes), 80 logistic and 200 GRU (early stopping and refit).
-  - Over 24 task, head and option groups: about 10,600.
-  - Plus about 900 pair fits for stacking and 312 refits: **about 12,000**.
+  - CV fits per task, head and option: 120 trees (8 shapes × 5 folds × 3 routes), 65 logistic and 160 GRU (early stopping and refit).
+  - Over 24 task, head and option groups: about 8,300.
+  - Plus about 720 pair fits for stacking and 240 refits: **about 9,300** (about 12,000 before stage 11).
 - **Not crossed:** pairs of $W$ and $F$ configurations (26² = 676 per task). Each head is chosen alone, as in part 1, so there are **4 ways per task**, with argmax, part 1's reference and 2 baselines.
 
 ## 7. Cost
 
 **GPU, about 3.5 A100-hours: 0.70 CHF internal.**
-- Stage 11: about 0.3 GPU-h.
+- Stage 11: 0.40 GPU-h in two jobs (done).
 - Stage 12 (a): about 1.5–2 GPU-h.
 - Stage 12 (b): about 1–1.5 GPU-h, within Pablo's 2.
 
-**CPU fits, stages 13–14, about 180 CPU-h; 200–300 with a margin.** Scaled from part 1's stage 6, which took 22, 8.5 and 11.7 min on 8 CPUs for Sudoku, Maze and GSM8K. Sudoku took 2.93 CPU-h for 240 tree fits and 50 full-vector fits, that is about 26 CPU-s per tree fit and 84 per full-vector fit if they split it 60/40. A now has 4× the rows on Sudoku and Maze.
+**CPU fits, stages 13–14, about 140 CPU-h since stage 11 dropped B−s; 160–240 with a margin** (180 and 200–300 before; the items below are the earlier estimate). Scaled from part 1's stage 6, which took 22, 8.5 and 11.7 min on 8 CPUs for Sudoku, Maze and GSM8K. Sudoku took 2.93 CPU-h for 240 tree fits and 50 full-vector fits, that is about 26 CPU-s per tree fit and 84 per full-vector fit if they split it 60/40. A now has 4× the rows on Sudoku and Maze.
 - **Trees:**
   - Per task, about 1,340 fits: 1,280 in CV and 60 pair fits for Recurrent on Signals.
   - Sudoku: 26 CPU-s × 4 × 1.3 × 1.29 ≈ 174 CPU-s per fit, about 65 CPU-h. The 4: rows. The 1.3: a 3-class fit grows 3 trees per iteration, and $F \mid W$ has 14% of the rows. The 1.29: 45 inputs instead of 35.
@@ -407,7 +415,7 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 
 **CPU inside the GPU jobs, about 55 CPU-h.** Stage 11: 4 CPUs × 0.3 h ≈ 1. Stage 12: 16 × 3.2 h ≈ 51, plus its checks, about 3.
 
-**Total: about 3.5 GPU-h and 260–360 CPU-h, about 1.2–1.4 CHF internal (about 5–5.7 CHF external academic).** Part 1 used 3.5 GPU-h and about 90 CPU-h, about 0.9 CHF. The estimate is rough, within a factor of 2.
+**Total: about 3.6 GPU-h and 210–300 CPU-h, about 1.2 CHF internal (about 4.5–5 CHF external academic); 260–360 CPU-h before stage 11.** Part 1 used 3.5 GPU-h and about 90 CPU-h, about 0.9 CHF. The estimate is rough, within a factor of 2.
 
 **Wall clock:** stage 11 about 15–20 min; stage 12 about 3–3.5 h; stages 13–14 about 4–6 h with 32 CPUs per job, one or more jobs per task.
 
@@ -439,7 +447,8 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
     - focal loss without $\alpha$ on the heads;
     - LightGBM for all trees.
 - **At stage 10, done:** LightGBM 4.6.0 (released 2025-02-15) pinned in `env/requirements.txt` and installed in the venv on sciCORE. The check of §5.6: at part 1's grid point (4 leaves, ≥ 400 rows, L2 = 1; Signals, both heads, part 1's folds of A), LightGBM's log-loss option gives a CV log-loss within 0.13–0.74% of part 1's sklearn trees on Sudoku and 0.01–1.65% on Maze, every difference inside part 1's standard error, with the same trend over 50–400 trees.
-- **At stage 11:** Pablo chooses the per-slot loss, focal or log-loss, from the held-out results of both.
+- **At stage 11, done 2026-12-06:** log-loss and B+s only, on Pablo's rules (§5.2).
+- **Before stage 13:** the GRU's early stopping (`p2_models.GRU_MIN_DELTA`) also uses an absolute $10^{-4}$ (patience 20) on the fit's own loss, and the heads' focal losses are smaller than their log-losses. Check the scales and propose the same relative rule as stage 11's in stage 13's proposal.
 - **At stage 16:** the form of the reports.
 - **Every job:** his confirmation, with GPU-hours and cost (AGENTS.md).
 

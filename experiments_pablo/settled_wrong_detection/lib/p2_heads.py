@@ -50,7 +50,7 @@ import numpy as np
 from sklearn.model_selection import StratifiedShuffleSplit
 
 from . import p2_models as m
-from .hidden_states import ROUTE_A_NAMES_V2, ROUTE_B_MODELS
+from .hidden_states import P2_ROUTE_B_VERSIONS, ROUTE_A_NAMES_V2, ROUTE_B_MODELS
 from .p2_recordings import chosen_loss
 from .p2_rows import (BINARY_HEADS, FOLDS, HEADS, N_FOLDS, P2, base_setting, fold_manifest, inputs_digest,
                       load_rows, route_b_features, sha256, write_json)
@@ -61,8 +61,9 @@ from .train_heads import diagnostics, one_se
 SEED = 0
 STAGE13 = P2 / 'stage13'
 STAGE14 = P2 / 'stage14'
-BASE_ROUTES = ('signals', 'route_a_pca', 'route_a_full', 'route_b_plus', 'route_b_minus')
-COMBINED = {'combined_a': 'route_a_pca', 'combined_b_plus': 'route_b_plus', 'combined_b_minus': 'route_b_minus'}
+ROUTE_B_ROUTES = tuple(f'route_b_{version}' for version in P2_ROUTE_B_VERSIONS)  # B+s only since stage 11
+BASE_ROUTES = ('signals', 'route_a_pca', 'route_a_full', *ROUTE_B_ROUTES)
+COMBINED = {'combined_a': 'route_a_pca', **{f'combined_b_{v}': f'route_b_{v}' for v in P2_ROUTE_B_VERSIONS}}
 RECURRENT = {f'recurrent_{route}': route for route in BASE_ROUTES}
 ROUTES = BASE_ROUTES + tuple(COMBINED) + tuple(RECURRENT)
 OPTIONS = ('off', 'on')
@@ -398,7 +399,7 @@ def stacked_cv_unit(route, head, f):
 
 def base_units():
     units = [(route, head, f) for route in ('signals', 'route_a_full') for head in HEADS for f in range(N_FOLDS)]
-    units += [(route, f) for route in ('route_a_pca', 'route_b_plus', 'route_b_minus') for f in range(N_FOLDS)]
+    units += [(route, f) for route in ('route_a_pca', *ROUTE_B_ROUTES) for f in range(N_FOLDS)]
     return units
 
 
@@ -627,7 +628,7 @@ def config_outputs(oof, route, option, head):
 
 def refit_units():
     units = [(route, head) for route in ('signals', 'route_a_full', *COMBINED, *RECURRENT) for head in HEADS]
-    return units + [(route,) for route in ('route_a_pca', 'route_b_plus', 'route_b_minus')]
+    return units + [(route,) for route in ('route_a_pca', *ROUTE_B_ROUTES)]
 
 
 def refit_unit(route, *key):

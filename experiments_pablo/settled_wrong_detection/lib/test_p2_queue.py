@@ -51,10 +51,10 @@ class QueueTests(unittest.TestCase):
             self.assertIn('--p2-part1-route-b', cmd)
             self.assertTrue(r.out.is_relative_to(q.P2 / 'recordings'))
             versions = cmd[cmd.index('--p2-route-b') + 1:cmd.index('--p2-part1-route-b')]
-            self.assertEqual([v.split('=')[0] for v in versions], ['plus_focal', 'minus_focal'])
+            self.assertEqual([v.split('=')[0] for v in versions], ['plus_focal'])
             self.assertFalse({'--route-a', '--sample-hidden', '--route-b'} & set(cmd))
         both = q.recordings_p2(('logloss', 'focal'))[0]
-        self.assertEqual(list(both.bundles()), ['plus_logloss', 'minus_logloss', 'plus_focal', 'minus_focal'])
+        self.assertEqual(list(both.bundles()), ['plus_logloss', 'plus_focal'])
         pilot = q.recordings_p2(('focal',), pilot=True)
         self.assertEqual(len(pilot), 201)
         self.assertTrue(all(r.N == 8 and len(r.ids) == 8 and r.name.endswith(f'_fromN{r.planned_steps}')
@@ -161,7 +161,8 @@ class RowsTests(unittest.TestCase):
             np.testing.assert_array_equal(rows.W[here], expected['W'].ravel())
             np.testing.assert_array_equal(rows.F[here], np.repeat(expected['F'], len(expected['passes'])))
             np.testing.assert_array_equal(rows.route_a[here], truth[k][1].reshape(size, *truth[k][1].shape[2:]))
-            np.testing.assert_array_equal(rows.route_b['minus'][here], truth[k][2][:, :, 1].reshape(size, 6, 12))
+            np.testing.assert_array_equal(rows.route_b['plus'][here], truth[k][2][:, :, 0].reshape(size, 6, 12))
+            self.assertNotIn('minus', rows.route_b)
             np.testing.assert_array_equal(rows.index['recording'][here], k)
             start += size
         self.assertEqual(len(rows), start)

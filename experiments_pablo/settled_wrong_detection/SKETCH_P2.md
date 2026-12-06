@@ -6,8 +6,8 @@ Retrain with new models and combinations, on more Sudoku and Maze problems. Same
 
 | Point | Part 1 | Part 2 |
 |---|---|---|
-| 1 | Route B's per-slot model reads the per-slot signals | Two versions: **B+s** (with them) and **B−s** (without) |
-| 2 | Per-slot loss: log-loss | Focal loss or log-loss: you choose at stage 11, then fixed for all |
+| 1 | Route B's per-slot model reads the per-slot signals | Two versions: **B+s** (with them) and **B−s** (without). **Stage 11: B−s dropped** |
+| 2 | Per-slot loss: log-loss | Focal loss or log-loss, compared at stage 11: **log-loss** |
 | 3 | One-signal baseline chosen per setting | Also one chosen for all settings |
 | 4 | Pools: mean and max (signals: mean and the worst slot) | Mean, max and min everywhere |
 | 5 | Top-1 surprisal | No change. Top-2 surprisal ranks rows like the log-gap already in, so it is left out |
@@ -47,20 +47,20 @@ Four ways. Each head comes from its own best model, as in part 1.
 - **Route B:** the per-slot model, shared by all slots:
   - $\tilde h^\ell$ as in part 1, $\ln s$, $t_s$, $\ln N$, $\ln T$, and in B+s the 8 per-slot signals → 4 logits (change within 1, 4, 16 passes, ever).
   - Signals as $\ln(x + 10^{-12})$ (margin: $\ln(1 - \text{margin} + 10^{-12})$; token change as is), then standardized. Raw, they span 8 orders of magnitude.
-  - Both losses are fitted at stage 11: focal loss ($\gamma = 2$, $\alpha = 0.25$) and part 1's log-loss. You see their held-out results and choose one.
+  - Both losses are fitted at stage 11: focal loss ($\gamma = 2$, $\alpha = 0.25$) and part 1's log-loss. You see their held-out results and choose one. **Stage 11: log-loss**, and B+s only.
   - Mean, max and min over slots of the 4 logits: 12 features per pass (part 1: 8).
   - Trained on part 1's sample of $h^{(k)}$ (A0 only), as in part 1.
 
-### Routes: 13 per head
+### Routes: 10 per head (13 until stage 11)
 
 | Route | Model | Reads, with $\ln s$, $t_s$, $\ln N$, $\ln T$ |
 |---|---|---|
 | Signals | boosted tree | the pooled signals |
 | Route A, PCA | logistic | a PCA of each of the 9 vectors |
 | Route A, full | logistic | the 9 vectors |
-| Route B+s, Route B−s | logistic | its 12 features |
-| Combined A, Combined B+s, Combined B−s | boosted tree | the pooled signals, and that route's logits for $W$, $F$, $F \mid W$ |
-| Recurrent, on each of Signals, Route A (×2) and Route B (×2) | GRU, 4 or 8 units | that route's logits for $W$, $F$, $F \mid W$, pass after pass |
+| Route B+s | logistic | its 12 features |
+| Combined A, Combined B+s | boosted tree | the pooled signals, and that route's logits for $W$, $F$, $F \mid W$ |
+| Recurrent, on each of Signals, Route A (×2) and Route B+s | GRU, 4 or 8 units | that route's logits for $W$, $F$, $F \mid W$, pass after pass |
 
 - Logits read by Combined or Recurrent are out of fold on A, as in part 1's Combined.
 - No Recurrent on Combined: it would need three nested hold-outs out of 5 folds.
@@ -82,17 +82,17 @@ A few options per model. Each configuration keeps the simplest within one standa
 | Route A, full | $C$ = $10^{-5}$, $10^{-4}$, $10^{-3}$, $10^{-2}$ |
 | Route B | $C$ = 0.01, 0.1, 1 |
 | Recurrent | 4 or 8 units × weight decay $10^{-3}$, $10^{-2}$ |
-| Per-slot model | as part 1: early stopping |
+| Per-slot model | early stopping, and a weight decay of $10^{-4}$, 0.1, 1 or 10, chosen in each fit on its early-stopping problems (stage 11) |
 
 ### Count
 
 | | Part 1 | Part 2 |
 |---|---:|---:|
-| Per-slot models | 18 | 36 kept, of 72 fitted |
-| Routes per head | 6 | 13 |
+| Per-slot models | 18 | 18 kept (B+s, log-loss), of 72 + 18 fitted |
+| Routes per head | 6 | 10 |
 | Imbalance-aware | – | off, on |
 | Heads | 2 | 4 |
-| **Configurations, 3 tasks** | 36 | **312** |
+| **Configurations, 3 tasks** | 36 | **240** |
 | Complexity options per configuration | 1–32 | 3–40 |
 | Decision ways per task | 2 | 4 |
 | One-signal baselines | 1 | 2 |
@@ -119,10 +119,10 @@ A few options per model. Each configuration keeps the simplest within one standa
 |---|---|---|---|
 | 9 | Review of this sketch, your decisions | here | – |
 | 10 | Code and CPU tests | login node | – |
-| 11 | Per-slot models: B+s and B−s, both losses; you choose the loss | A100, ≈ 15 min | 0.3 GPU-h |
+| 11 | Per-slot models: B+s and B−s, both losses; log-loss and B+s kept, B+s refit with weight decay | A100, 13 + 11 min | 0.40 GPU-h, done |
 | 12 | Recordings: the 69 replayed, 132 new | A100 on `sga03`, ≈ 3–3.5 h | ≈ 3.2 GPU-h (new: 1–1.5), 55 CPU-h |
-| 13 | Complexity: every configuration over its options | CPU | 200–300 CPU-h with 14 |
+| 13 | Complexity: every configuration over its options | CPU | 160–240 CPU-h with 14 |
 | 14 | Fits on A: the best configuration per head, refit on all of A | CPU | |
 | 15 | Cutoffs on A: 4 ways, 2 baselines | CPU | < 1 CPU-h |
 | 16 | Test once on B and C, reports | CPU | < 2 CPU-h |
-| | **Total** | | **≈ 3.5 GPU-h, 260–360 CPU-h, ≈ 1.3 CHF** |
+| | **Total** | | **≈ 3.6 GPU-h, 210–300 CPU-h, ≈ 1.2 CHF** |
