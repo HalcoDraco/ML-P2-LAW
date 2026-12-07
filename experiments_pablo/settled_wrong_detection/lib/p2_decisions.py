@@ -1,7 +1,7 @@
 """Stage 15 (part 2): the cutoffs of the four ways to decide, chosen on A, and argmax beside the 3 cases.
 
 PLAN_P2.md §5.12 and SKETCH_P2.md "Decisions". Each head comes from its own configuration chosen at stage 14 (the
-lowest mean CV log-loss among its 26), and every score is computed from A's out-of-fold outputs at the chosen
+lowest mean CV log-loss among its 20), and every score is computed from A's out-of-fold outputs at the chosen
 candidates (stage 13's oof.npz). With u the heads' logits and log p the 3 cases' log-probabilities:
 
     Way        done score           doomed score                              fires when
@@ -10,15 +10,18 @@ candidates (stage 13's oof.npz). With u the heads' logits and log p the 3 cases'
     chain      -u_W                 ln sigma(u_W) + ln sigma(u_F|W)           p(W) p(F | W = 1) > theta
     cases      ln p(right now)      ln p(wrong now, ends wrong)               p(right now) > 1 - tau_W; p(...) > theta
 
-Both cutoffs of a way are chosen by part 1's search (replay_rules.choose_thresholds): the most passes saved with at
-most 1% false positives of each kind in every setting; done wins a simultaneous hit. Argmax replays the 3-case
-head's argmax (done where it is right now, doomed where it is wrong now and ends wrong; ties to the earlier class)
-with replay_rules.replay on indicator scores and cutoffs of 0.5. It is reported, never chosen.
+Both cutoffs of a way are chosen one action at a time (Pablo's criterion of 2026-12-07, p2_cutoffs): done alone, with
+doomed a no-op, saving the most passes with at most 1% of each setting's runs stopped while wrong now and ending right;
+then doomed with that done cutoff fixed, saving the most passes with at most 10% of each setting's runs flagged while
+right now or wrong now and ending right. Done wins a simultaneous hit. Argmax replays the 3-case head's argmax (done
+where it is right now, doomed where it is wrong now and ends wrong; ties to the earlier class) on indicator scores and
+cutoffs of 0.5. It is reported, never chosen.
 
-data/p2/stage15/thresholds.json is written before B and C are read, with the hashes of stages 13 and 14. Part 1's
-reference keeps part 1's frozen heads and cutoffs (data/stage6/, data/stage7/); nothing of it is chosen here.
+data/p2/stage15/thresholds.json is written before B and C are read, with the hashes of stages 13 and 14, and never
+overwritten. Part 1's reference keeps part 1's frozen heads and cutoffs (data/stage6/, data/stage7/); nothing of it is
+chosen here. The first stage 15 (2026-12-06, part 1's joint search) is kept in data/p2/stage15_joint/.
 
-Run from the repo root (seconds on one login CPU):
+Run from the repo root (a minute on one login CPU):
     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_decisions
 """
 
@@ -28,9 +31,10 @@ import numpy as np
 from scipy.special import expit, log_expit
 
 from .features import pass_grid
+from .p2_cutoffs import CRITERION, choose_per_action, replay_actions
 from .p2_heads import STAGE13, STAGE14, config_outputs, read_stage13
 from .p2_rows import BINARY_HEADS, HEADS, P2, sha256, write_json
-from .replay_rules import RunGrid, choose_thresholds, replay
+from .replay_rules import RunGrid
 from .run_recordings import CHUNKS, DATA
 
 
@@ -106,20 +110,22 @@ def selected_outputs(oof, selected):
 
 
 def choose_ways(oof, selected):
-    """Every way's cutoffs and replay of A, and argmax's replay."""
+    """Every way's cutoffs, its replay of A and of done alone, and argmax's replay."""
     outputs = selected_outputs(oof, selected)
     index = {key: oof[key] for key in ('problem_id', 'pass_s', 'N', 'T')}
     out = {}
     for way in WAYS:
         done, doomed = way_scores(outputs, way)
-        cuts, settings = choose_thresholds(list(grids_of(index, oof['W'], oof['F'], oof['weight'], done, doomed)))
+        cuts, settings, alone = choose_per_action(list(grids_of(index, oof['W'], oof['F'], oof['weight'], done,
+                                                                doomed)))
         out[way] = dict(heads={head: dict(route=selected[head]['route'], option=selected[head]['option'])
                                for head in WAY_HEADS[way]},
-                        score_cutoffs=[finite(c) for c in cuts], **describe(way, cuts), settings=settings)
+                        score_cutoffs=[finite(c) for c in cuts], **describe(way, cuts), settings=settings,
+                        done_alone=alone)
     done, doomed = argmax_scores(outputs)
     grids = grids_of(index, oof['W'], oof['F'], oof['weight'], done, doomed)
     out['argmax'] = dict(heads=dict(cases=dict(route=selected['cases']['route'], option=selected['cases']['option'])),
-                         score_cutoffs=[0.5, 0.5], settings=[replay(g, 0.5, 0.5) for g in grids])
+                         score_cutoffs=[0.5, 0.5], settings=[replay_actions(g, 0.5, 0.5) for g in grids])
     return out
 
 
@@ -128,6 +134,8 @@ def cutoffs(entry):
 
 
 def main():
+    if THRESHOLDS.exists():
+        raise SystemExit(f'{THRESHOLDS} exists: the cutoffs were chosen already, before B and C were read')
     frozen = {}
     for task in CHUNKS:
         cv, oof = read_stage13(task)
@@ -135,15 +143,19 @@ def main():
         if selected['stage13_sha256'] != {name: sha256(STAGE13 / task / name) for name in ('cv.json', 'oof.npz')}:
             raise ValueError(f'{task}: stage 13 changed after stage 14')
         ways = choose_ways(oof, selected['heads'])
-        frozen[task] = dict(ways=ways, stage13_sha256=selected['stage13_sha256'],
+        frozen[task] = dict(criterion=CRITERION, ways=ways, stage13_sha256=selected['stage13_sha256'],
                             stage14_sha256={name: sha256(STAGE14 / task / name)
                                             for name in ('selected.json', 'models.joblib')},
                             part1_reference=dict(stage7_sha256=sha256(DATA / 'stage7' / 'thresholds.json')))
         for way, entry in ways.items():
             saved = sum(s['passes_saved'] for s in entry['settings'])
             budget = sum(s['budgeted_passes'] for s in entry['settings'])
-            false = sum(s[rule]['false_positives'] for s in entry['settings'] for rule in ('done', 'doomed'))
-            print(f'{task} {way}: {saved / budget:.1%} of passes saved on A, {false} false positives, '
+            flags = {rule: (sum(s[rule]['flags'] for s in entry['settings']),
+                            sum(s[rule]['false_positives'] for s in entry['settings'])) for rule in ('done', 'doomed')}
+            lost = sum(s['correct_lost'] for s in entry['settings'])
+            print(f'{task} {way}: {saved / budget:.1%} of passes saved on A; done {flags["done"][0]} '
+                  f'({flags["done"][1]} false), doomed {flags["doomed"][0]} ({flags["doomed"][1]} false), '
+                  f'{lost} correct answers lost; '
                   + ', '.join(f'{k} {v:.6g}' for k, v in entry.items() if k in ('tau_W', 'tau_D', 'theta') and v),
                   flush=True)
     write_json(THRESHOLDS, frozen)

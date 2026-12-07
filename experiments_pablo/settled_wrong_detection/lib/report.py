@@ -15,6 +15,8 @@ Every number is recomputed from saved outputs and checked against the files writ
   score for each case) over the three cases, at each pass and along the clock t; checked against sklearn and, pooled
   over the passes, against three_cases(). three_cases_by_setting(): the same by setting, at each N and each T
   (setting_axes), over all grid passes with run weights. Both read the rows prepared by case_rows().
+- done_tradeoffs(): passes saved and run accuracy preserved on B and C at every done cutoff with doomed disabled,
+  checked against the replay at the frozen done cutoff.
 
 W_F_report.py, the code of W_F_report.ipynb (the heads W and F: their curves, all models ranked, the class balance
 and both areas at each pass and by setting), imports this module's loaders, chart style, AUPRC (precision_sums, auprc),
@@ -36,12 +38,12 @@ from IPython.display import Markdown, display
 from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
-from sklearn.metrics import average_precision_score, f1_score, roc_auc_score
+from sklearn.metrics import average_precision_score, f1_score
 
 from . import baseline_rules as BR
 from . import evaluate_stopping as ES
 from . import product_rule as PR
-from .replay_rules import first_hit, group_runs, record_highs
+from .replay_rules import first_hit, group_runs, replay, sweep_done_tradeoff
 from .run_recordings import recordings
 
 
@@ -86,7 +88,6 @@ FALSE_POSITIVES = ((1, 0), (2, 0), (0, 1), (2, 1))  # (case, decision): done or 
 CRITICAL, ZERO = '#d03b3b', '#f0efec'  # the critical status color, and the palette's neutral gray for empty cells
 SEQUENTIAL = LinearSegmentedColormap.from_list(  # the reference blue ramp, steps 100 to 700
     'blue', ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b']).with_extremes(bad=ZERO)
-SWEEP_CHUNK = 512  # doomed cutoffs evaluated at once in doomed_sweep
 MACRO = {'f1': 'Macro F1', 'auprc': 'Macro AUPRC'}  # averaged over the three cases, each case counting the same
 MACRO_TITLES = {'f1': 'Macro F1 over the three cases: the decisions at the frozen cutoffs, on the test sets',
                 'auprc': "Macro AUPRC over the three cases: each combination's score for each case, on the test sets"}
@@ -209,36 +210,14 @@ def first_stops(grids, done_cut, doomed_cut):
     return matrix
 
 
-def doomed_sweep(grids, done_cut):
-    """Correct and false doomed flags at the first stop, summed over the settings, for every doomed cutoff at which a
-    run's first doomed hit can move, from the strictest (none fires) down; the done cutoff is held fixed."""
-    cuts = np.unique(np.concatenate([grid.doomed_scores[record_highs(grid.doomed_scores)] for grid in grids]))
-    cuts = np.r_[np.inf, np.nextafter(cuts[::-1], -np.inf)]
-    correct, false = np.zeros(len(cuts), dtype=int), np.zeros(len(cuts), dtype=int)
-    for grid in grids:
-        done = first_hit(grid.done_scores, done_cut)[:, None]
-        peak = np.maximum.accumulate(grid.doomed_scores, axis=1)[:, :, None]  # the first hit of peak is the first hit
-        doomed_case = grid.wrong & grid.ends_wrong[:, None]
-        runs = np.arange(grid.runs)[:, None]
-        for chunk in range(0, len(cuts), SWEEP_CHUNK):
-            hits = peak > cuts[chunk:chunk + SWEEP_CHUNK]
-            flag = np.where(hits.any(axis=1), hits.argmax(axis=1), len(grid.passes))  # (run, cutoff)
-            fires, right = flag < done, doomed_case[runs, np.minimum(flag, len(grid.passes) - 1)]
-            correct[chunk:chunk + SWEEP_CHUNK] += (fires & right).sum(axis=0)
-            false[chunk:chunk + SWEEP_CHUNK] += (fires & ~right).sum(axis=0)
-    return cuts, correct, false
-
-
 @cache
 def three_cases():
     """For each test set and combination of the heads: the decision at each grid pass by case (run-weighted, in
-    runs), the first decision by case (runs), the doomed flags at the first stop as the doomed cutoff varies, and how
-    each combination's score ranks the rows that are wrong now and end wrong (AUPRC with a bootstrap over problems,
-    AUROC). Stops if the first stops differ from stage 8's replay (current rule) or data/product_rule/ (product)."""
+    runs) and the first decision by case (runs). Stops if the first stops differ from stage 8's replay (current
+    rule) or data/product_rule/ (product)."""
     frozen = stage7_thresholds()
     results, _ = held_out_tests()
     choice, product_saved = product_rule_tests()
-    rng = np.random.default_rng(SEED)
     cases = {}
     for task, split in TESTS:
         index, y, z, weight = PR.load(ES.TEST / f'{task}_{split}.npz', frozen[task]['selected'])
@@ -249,13 +228,8 @@ def three_cases():
                         'product': (PR.log_product(z), product_cut, list(PR.product_grids(index, y, z, weight)),
                                     product_saved['tasks'][task][split]['settings'])}
         case = case_of(y[:, 0], y[:, 1])
-        doomed_rows = case == 1
-        ids, group = np.unique(index['problem_id'], return_inverse=True)
-        draws = rng.multinomial(len(ids), np.full(len(ids), 1 / len(ids)), size=REPLICATES).astype(float)
-        c = dict(runs=sum(s['runs'] for s in results[task, split]['settings']), per_pass={}, first_stop={}, sweep={},
-                 point={}, auprc={}, auroc={}, resampled={}, chance=np.average(doomed_rows, weights=weight),
-                 shares=np.bincount(case, weights=weight, minlength=3) / weight.sum(),
-                 cutoffs={'done': done_cut, 'and': and_cut, 'product': product_cut})
+        c = dict(runs=sum(s['runs'] for s in results[task, split]['settings']), per_pass={}, first_stop={},
+                 shares=np.bincount(case, weights=weight, minlength=3) / weight.sum())
         for key, (score, doomed_cut, grids, settings) in combinations.items():
             decision = np.where(-z[:, 0] > done_cut, 0, np.where(score > doomed_cut, 1, 2))
             c['per_pass'][key] = np.zeros((3, 3))
@@ -267,22 +241,32 @@ def three_cases():
                              'doomed': (first[:, 1].sum(), first[0, 1] + first[2, 1])} or first.sum() != c['runs']
                     or first[2, 2] != 0):
                 raise ValueError(f'{task} {split} {key}: the first stops differ from the saved replay')
-            cuts, correct, false = doomed_sweep(grids, done_cut)
-            at = np.flatnonzero(cuts >= doomed_cut)[-1]  # the sweep's cutoff that fires exactly where the frozen one does
-            if (correct[at], false[at]) != (first[1, 1], first[0, 1] + first[2, 1]):
-                raise ValueError(f'{task} {split} {key}: the sweep differs from the replay at the frozen cutoff')
-            c['sweep'][key], c['point'][key] = (false, correct), (false[at], correct[at])
-            sums = precision_sums(doomed_rows, score, weight, group, len(ids))
-            c['auprc'][key], c['resampled'][key] = auprc(*sums), auprc(*sums, draws)
-            c['auroc'][key] = roc_auc_score(doomed_rows, score, sample_weight=weight)
-            if not np.isclose(c['auprc'][key], average_precision_score(doomed_rows, score, sample_weight=weight)):
-                raise ValueError(f"{task} {split} {key}: the AUPRC differs from sklearn's")
         if not np.allclose(c['per_pass']['and'][:, 0], c['per_pass']['product'][:, 0]):
             raise ValueError(f'{task} {split}: the two combinations should share the done decision at each pass')
-        c['ends_wrong'] = sum(grid.ends_wrong.sum() for grid in combinations['and'][2])
-        c['difference'] = np.percentile(c['resampled']['product'] - c['resampled']['and'], [2.5, 97.5])
         cases[task, split] = c
     return cases
+
+
+def done_tradeoffs():
+    """Percentages of full-run accuracy preserved and passes saved, and the index of the frozen done cutoff."""
+    frozen = stage7_thresholds()
+    tradeoffs = {}
+    for task, split in TESTS:
+        rows = PR.load(ES.TEST / f'{task}_{split}.npz', frozen[task]['selected'])
+        grids = list(group_runs(*rows))
+        done_cut, _ = PR.cutoffs(frozen[task])
+        cuts, saved, lost = sweep_done_tradeoff(grids)
+        at = np.flatnonzero(cuts >= done_cut)[-1]
+        checked = totals([replay(grid, done_cut, np.inf) for grid in grids])
+        if (saved[at], lost[at]) != (checked['passes_saved'], checked['full_correct'] - checked['replay_correct']):
+            raise ValueError(f'{task} {split}: the done sweep differs from the replay at the frozen cutoff')
+        full_correct = checked['full_correct']
+        if full_correct == 0:
+            raise ValueError(f'{task} {split}: accuracy preserved is undefined at zero full-run accuracy')
+        # Both accuracies are proportions of the same runs, so the number of runs cancels in the ratio.
+        preserved = 100 * (full_correct - lost) / full_correct
+        tradeoffs[task, split] = (preserved, 100 * saved / checked['budgeted_passes'], at)
+    return tradeoffs
 
 
 @cache
@@ -397,9 +381,8 @@ def setting_axes(N, T):
 @cache
 def case_rows():
     """For each test set: its rows' index, run weights and clock t, their case, both combinations' scores for each
-    case and decisions at the frozen cutoffs, the problem of each row, and 2,000 resamples of the problems (the draws
-    of three_cases(): same seed and order). Stops if a combination's doomed score or its decisions differ from
-    three_cases()'s."""
+    case and decisions at the frozen cutoffs, the problem of each row, and 2,000 resamples of the problems. Stops if
+    a combination's doomed score differs from its rule or its decisions differ from three_cases()'s."""
     frozen = stage7_thresholds()
     choice, _ = product_rule_tests()
     cases = three_cases()
@@ -738,49 +721,45 @@ def confusion_at_the_first_stop():
                      'stopped), on the test sets', last_decision='Never\nstopped')
 
 
-def doomed_flags_as_the_cutoff_varies():
-    """Correct against false doomed flags at the first stop on the test sets as the doomed cutoff varies, the done
-    cutoff held, for both combinations, with the cutoffs frozen on A marked; then how each combination's score ranks
-    the rows that are wrong now and end wrong, at every grid pass."""
-    cases = three_cases()
-    fig, axes = plt.subplots(1, len(TESTS), figsize=(14.5, 4.9), layout='constrained', sharex=True, sharey=True)
-    for ax, (task, split) in zip(axes, TESTS):
-        c = cases[task, split]
-        ax.axvline(1, color=AXIS, linewidth=1.2)
-        ax.text(1.08, 50, '1% of runs', color=INK2, fontsize=8.5, rotation=90, va='center')
-        for key in COMBINATIONS:
-            false, correct = c['sweep'][key]
-            ax.plot(100 * false / c['runs'], 100 * correct / c['ends_wrong'], **COMBINATION_STYLES[key])
-            false, correct = c['point'][key]
-            ax.scatter(100 * false / c['runs'], 100 * correct / c['ends_wrong'], marker='^', s=64, facecolor='white',
-                       edgecolor=COMBINATION_STYLES[key]['color'], linewidth=1.6, zorder=3)
-        ax.set_title(f'{TASKS[task]} {split}', loc='left')
-        ax.text(0.98, 0.04, f"{c['ends_wrong']:,} of {c['runs']:,} runs end wrong", transform=ax.transAxes, ha='right',
-                fontsize=8.5, color=INK2)
-        ax.set(xlim=(-0.15, 5.15), ylim=(-3, 103))
-    fig.supxlabel('False doomed flags: runs flagged while right now, or while wrong now and ending right; % of all runs',
-                  color=INK2)
-    fig.supylabel('Correct doomed flags, % of the runs\nthat end wrong', color=INK2)
-    fig.legend(handles=[*(Line2D([], [], label=f'{COMBINATIONS[key]}: {COMBINATION_RULES[key]}',
-                                 **COMBINATION_STYLES[key]) for key in COMBINATIONS),
-                        Line2D([], [], marker='^', ls='', mfc='white', color=INK2, markersize=8,
-                               label='Cutoff frozen on A')],
-               loc='outside upper center', ncols=3, title='Doomed flags at the first stop as the doomed cutoff varies',
-               title_fontproperties=TITLE_FONT)
-    plt.show()
+def savings_frontier(preserved, saved):
+    """For each distinct accuracy-preservation target, the largest savings at or above that target."""
+    order = np.argsort(preserved)[::-1]  # accumulate savings from stricter to looser targets
+    targets = preserved[order]
+    best = np.maximum.accumulate(saved[order])
+    last_at_target = np.r_[targets[:-1] != targets[1:], True]
+    return targets[last_at_target][::-1], best[last_at_target][::-1]
 
-    rows = []
-    for (task, split), c in cases.items():
-        digits = 4 if task == 'sudoku' else 3  # as in the ranking: Sudoku's areas differ in the fourth decimal
-        low, high = c['difference']
-        rows.append([f'{TASKS[task]} {split}', f"{c['chance']:.3f}", f"{c['auprc']['and']:.{digits}f}",
-                     f"{c['auprc']['product']:.{digits}f}",
-                     f"{c['auprc']['product'] - c['auprc']['and']:+.4f} ({low:+.4f} to {high:+.4f})",
-                     'worse' if high < 0 else 'better' if low > 0 else 'not resolved',
-                     f"{c['auroc']['and']:.{digits}f}", f"{c['auroc']['product']:.{digits}f}"])
-    display(Markdown(table(['Test', 'AUPRC by chance (share of rows wrong now and ending wrong)', 'AUPRC, current rule',
-                            'AUPRC, product', 'Product − current (95% interval)', 'Product against the current rule',
-                            'AUROC, current rule', 'AUROC, product'], rows, align='lrrrrlrr')))
+
+def accuracy_preserved_as_the_done_cutoff_varies():
+    """Draw the done cutoff sweep and the most passes saved at each accuracy-preservation target on B and C."""
+    tradeoffs = done_tradeoffs()
+    zoom_start, zoom_end = 95, 100
+    fig, axes = plt.subplots(2, len(TESTS), figsize=(14.5, 7.0), layout='constrained', sharex='row', sharey=True)
+    for (task, split), (full, detail) in zip(TESTS, axes.T, strict=True):
+        preserved, saved, at = tradeoffs[task, split]
+        targets, best = savings_frontier(preserved, saved)
+        window = np.r_[zoom_start, targets[(targets > zoom_start) & (targets < zoom_end)], zoom_end]
+        window_best = best[np.searchsorted(targets, window)]
+        average = np.dot(np.diff(window), window_best[1:]) / (zoom_end - zoom_start)
+        for ax, x, y in ((full, targets, best), (detail, window, window_best)):
+            ax.plot(preserved, saved, color=MUTED, linewidth=1.1, label='Done cutoff sweep')
+            ax.step(x, y, where='pre', color='#256abf', linewidth=1.8,
+                    label='Best savings at or above the accuracy target')
+            if ax is full or zoom_start <= preserved[at] <= zoom_end:
+                ax.scatter(preserved[at], saved[at], marker='^', s=55, facecolor=SURF, edgecolor=INK, linewidth=1.3,
+                           clip_on=False, zorder=4, label='Done cutoff frozen on A')
+        full.set_title(f'{TASKS[task]} {split}', loc='left')
+        detail.set_title(f'{average:.1f}% saved on average over {zoom_start}–{zoom_end}%', loc='left', fontsize=9)
+
+    right = max(preserved.max() for preserved, _, _ in tradeoffs.values())
+    axes[0, 0].set(xlim=(0, right + 2), ylim=(-3, 103), yticks=[0, 25, 50, 75, 100])
+    axes[1, 0].set(xlim=(zoom_start, zoom_end), xticks=np.arange(zoom_start, zoom_end + 1))
+    fig.supxlabel('Run accuracy preserved (% of full-run accuracy)', color=INK2)
+    fig.supylabel('Passes saved (% of the full pass budget)', color=INK2)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='outside upper center', ncols=3,
+               title='Done early stopping with doomed treated as continue', title_fontproperties=TITLE_FONT)
+    plt.show()
 
 
 def baseline_comparison():

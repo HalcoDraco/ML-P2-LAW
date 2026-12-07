@@ -1,14 +1,15 @@
-"""CPU checks of stage 15 (part 2): the four ways' scores and cutoffs, argmax beside the 3 cases, and the
-all-settings one-signal baseline, on generated runs."""
+"""CPU checks of stage 15 (part 2): the four ways' scores and cutoffs, argmax beside the 3 cases, the per-action
+cutoff search (p2_cutoffs) against brute force, and the one-signal baselines' per-action choice, on generated runs."""
 
 import unittest
 
 import numpy as np
 from scipy.special import expit, log_softmax
 
-from . import baseline_rules as br, p2_baselines, p2_decisions as dec
+from . import baseline_rules as br, p2_baselines, p2_cutoffs as cut, p2_decisions as dec
 from .p2_heads import OPTIONS, ROUTES
 from .p2_rows import HEADS
+from .replay_rules import RunGrid, choose_thresholds, replay
 from .test_p2_heads import synthetic_rows
 
 
@@ -74,8 +75,12 @@ class WayTests(unittest.TestCase):
         self.assertEqual(set(ways), {*dec.WAYS, 'argmax'})
         for way in dec.WAYS:
             for setting in ways[way]['settings']:
+                self.assertEqual(setting['limits'], dict(done=setting['runs'] // 100, doomed=setting['runs'] // 10))
                 for rule in ('done', 'doomed'):
-                    self.assertLessEqual(setting[rule]['false_positives'], setting['runs'] // 100)
+                    self.assertLessEqual(setting[rule]['false_positives'], setting['limits'][rule])
+            for alone in ways[way]['done_alone']:
+                self.assertEqual(alone['doomed']['flags'], 0)
+                self.assertLessEqual(alone['done']['false_positives'], alone['limits']['done'])
         # Argmax, replayed by hand: the first pass whose argmax is right now (done) or wrong and ends wrong.
         best = oof['cases'][:, 0, 0].argmax(axis=1)
         totals = dict(done=0, doomed=0, saved=0)
@@ -93,26 +98,151 @@ class WayTests(unittest.TestCase):
         self.assertEqual(sum(s['passes_saved'] for s in replayed), totals['saved'])
 
 
+def brute_force(grids, rates):
+    """Done alone, then doomed with done fixed, trying every cutoff with a loop over runs and passes."""
+    def run(grid, done_cut, doomed_cut):
+        saved, false = 0, [0, 0]
+        for i in range(grid.runs):
+            for k, s in enumerate(grid.passes):
+                if grid.done_scores[i, k] > done_cut:
+                    false[0] += bool(grid.wrong[i, k] and not grid.wrong[i, -1])
+                    saved += grid.N - s
+                    break
+                if grid.doomed_scores[i, k] > doomed_cut:
+                    false[1] += not (grid.wrong[i, k] and grid.wrong[i, -1])
+                    saved += grid.N - s
+                    break
+        return saved, false
+
+    def search(name, replay_at, rule):
+        values = np.unique(np.concatenate([getattr(g, name).ravel() for g in grids]))
+        best = None
+        for c in [np.inf, *np.nextafter(values[::-1], -np.inf)]:   # strict to loose: the first best is the strictest
+            outs = [replay_at(g, c) for g in grids]
+            if any(o[1][rule] > cut.limit(g.runs, rates[rule]) for o, g in zip(outs, grids)):
+                continue
+            key = (sum(o[0] for o in outs), -sum(sum(o[1][:rule + 1]) for o in outs))
+            if best is None or key > best[0]:
+                best = (key, c)
+        return best
+
+    key_done, done_cut = search('done_scores', lambda g, c: run(g, c, np.inf), 0)
+    key, doomed_cut = search('doomed_scores', lambda g, c: run(g, done_cut, c), 1)
+    return (done_cut, doomed_cut), key_done, key
+
+
+def totals(results, rules):
+    return (sum(r['passes_saved'] for r in results), -sum(r[a]['false_positives'] for r in results for a in rules))
+
+
+class PerActionTests(unittest.TestCase):
+    def test_search_matches_brute_force(self):
+        rng = np.random.default_rng(20261207)
+        for trial in range(40):
+            grids = []
+            for N, T, P in ((3, 0.5, 8), (5, 1.0, 12)):
+                z = rng.integers(-4, 5, (P, N, 2)).astype(float)
+                grids.append(RunGrid(N, T, np.arange(1, N + 1), rng.random((P, N)) < 0.6, -z[:, :, 0],
+                                     z.min(axis=2)))
+            rates = ((1, 4), (1, 3)) if trial % 2 else cut.RATES   # budgets of 2-3 runs, or 0-1
+            cuts, results, alone = cut.choose_per_action(grids, rates)
+            expected, key_done, key = brute_force(grids, rates)
+            self.assertEqual(cuts, expected)
+            self.assertEqual(totals(alone, ('done',)), key_done)
+            self.assertEqual(totals(results, ('done', 'doomed')), key)
+
+    def test_replay_by_case_adds_up_to_part1_replay(self):
+        rng = np.random.default_rng(5)
+        for _ in range(20):
+            N, P = 6, 30
+            z = rng.normal(size=(P, N, 2))
+            grid = RunGrid(N, 1.0, np.arange(1, N + 1), rng.random((P, N)) < 0.5, z[..., 0], z[..., 1])
+            done_cut, doomed_cut = rng.normal(size=2)
+            old, new = replay(grid, done_cut, doomed_cut), cut.replay_actions(grid, done_cut, doomed_cut)
+            for key in ('runs', 'budgeted_passes', 'passes_saved', 'full_correct', 'replay_correct', 'correct_gained',
+                        'correct_lost'):
+                self.assertEqual(new[key], old[key])
+            for rule in ('done', 'doomed'):
+                for key in ('flags', 'early', 'passes_saved'):
+                    self.assertEqual(new[rule][key], old[rule][key])
+                self.assertEqual(sum(new[rule][c] for c in cut.CASES), new[rule]['flags'])
+            self.assertEqual(new['done']['wrong_ends_wrong'] + new['done']['wrong_ends_right'],
+                             old['done']['false_positives'])
+            self.assertEqual(new['done']['false_positives'], new['done']['wrong_ends_right'])
+            self.assertEqual(new['doomed']['false_positives'], old['doomed']['false_positives'])
+            self.assertEqual(new['continue']['runs'], P - new['done']['flags'] - new['doomed']['flags'])
+            self.assertEqual(new['limits'], dict(done=0, doomed=3))
+
+    def test_limits(self):
+        for runs, done, doomed in ((128, 1, 12), (500, 5, 50), (1000, 10, 100), (99, 0, 9)):
+            self.assertEqual((cut.limit(runs, cut.DONE_RATE), cut.limit(runs, cut.DOOMED_RATE)), (done, doomed))
+
+    def test_done_ignores_runs_that_end_wrong(self):
+        # 100 runs of 2 passes: ten wrong at both (they end wrong), ninety right; done would stop all at pass 1.
+        wrong = np.zeros((100, 2), dtype=bool)
+        wrong[:10] = True
+        grid = RunGrid(2, 1.0, np.array([1, 2]), wrong, np.ones((100, 2)), np.full((100, 2), -np.inf))
+        _, (result,), _ = cut.choose_per_action([grid])
+        self.assertEqual((result['done']['flags'], result['done']['false_positives']), (100, 0))
+        self.assertEqual(result['done']['wrong_ends_wrong'], 10)
+        self.assertEqual((result['correct_lost'], result['passes_saved']), (0, 100))
+        _, (part1,) = choose_thresholds([grid])   # part 1 counts the ten as false and stops nobody
+        self.assertEqual(part1['done']['flags'], 0)
+
+    def test_doomed_spends_up_to_10_percent_and_done_wins_a_tie(self):
+        for k, expected in ((10, 10), (11, 0)):
+            # 100 runs right at every pass; doomed fires at pass 1 on the first k, falsely.
+            doomed = np.full((100, 3), -1.0)
+            doomed[:k, 0] = 1.0
+            grid = RunGrid(3, 1.0, np.arange(1, 4), np.zeros((100, 3), dtype=bool), np.full((100, 3), -np.inf),
+                           doomed)
+            _, (result,), _ = cut.choose_per_action([grid])
+            self.assertEqual((result['doomed']['flags'], result['doomed']['right_now']), (expected, expected))
+        # Done and doomed at the same pass: done takes the run.
+        grid = RunGrid(3, 1.0, np.arange(1, 4), np.zeros((100, 3), dtype=bool), doomed, doomed)
+        result = cut.replay_actions(grid, 0.0, 0.0)
+        self.assertEqual((result['done']['flags'], result['doomed']['flags'], result['continue']['runs']), (11, 0, 89))
+        # All 100 runs are right now, so done alone may stop every one, and then doomed gets none.
+        _, (result,), _ = cut.choose_per_action([grid])
+        self.assertEqual((result['done']['flags'], result['doomed']['flags']), (100, 0))
+
+
 class BaselineTests(unittest.TestCase):
-    def test_all_settings_signal_and_cutoffs(self):
+    def groups(self, with_two):
+        """Generated settings where signal 4 settles exactly when right now, signal 2 (if with_two) unless wrong now
+        and ending right, signal 9 is unsettled exactly when wrong now and ending wrong; the rest are constant."""
         rows = synthetic_rows(n_problems=200, seed=3)
         groups = {}
-        rng = np.random.default_rng(4)
         for N, T in sorted(set(zip(rows.index['N'].tolist(), rows.index['T'].tolist()))):
             here = (rows.index['N'] == N) & (rows.index['T'] == T)
-            W = rows.W[here].reshape(200, -1)
-            q = rng.normal(size=(len(br.SPECS), *W.shape))
-            q[4] = np.where(W, 5.0, -5.0) + rng.normal(0, 0.1, W.shape)   # settles exactly when right now
-            q[9] = np.where(W & np.repeat(W[:, -1:], W.shape[1], axis=1), 5.0, -5.0)  # wrong now and ends wrong
+            W = rows.W[here].reshape(200, -1).astype(bool)
+            F = np.repeat(W[:, -1:], W.shape[1], axis=1)
+            q = np.zeros((len(br.SPECS), *W.shape))
+            q[4] = np.where(W, 5.0, -5.0)
+            if with_two:
+                q[2] = np.where(W & ~F, 5.0, -5.0)
+            q[9] = np.where(W & F, 5.0, -5.0)
             groups[N, T] = (q, W, rows.index['problem_id'][here].reshape(200, -1)[:, 0])
-        self.assertEqual(p2_baselines.best_signal_all(groups, 'done'), 4)
-        self.assertEqual(p2_baselines.best_signal_all(groups, 'doomed'), 9)
-        grids = [br.grid(N, T, W, q[4], q[9]) for (N, T), (q, W, _) in groups.items()]
-        cuts, results = dec.choose_thresholds(grids)
-        for result in results:  # the search may spend the 1% budget when that saves passes
-            self.assertLessEqual(result['done']['false_positives'], result['runs'] // 100)
-            self.assertLessEqual(result['doomed']['false_positives'], result['runs'] // 100)
+        return groups
+
+    def test_done_signal_may_stop_runs_that_end_wrong(self):
+        grids = p2_baselines.grids_for(self.groups(with_two=True))
+        self.assertEqual(p2_baselines.per_action_signals(grids)[0], 2)
+
+    def test_all_settings_and_per_setting_signals_and_cutoffs(self):
+        groups = self.groups(with_two=False)
+        grids = p2_baselines.grids_for(groups)
+        self.assertEqual(p2_baselines.per_action_signals(grids), (4, 9))
+        settled = np.array(['low'] * len(br.SPECS))
+        entry, results, alone = p2_baselines.choice_entry(grids, settled)
+        self.assertEqual((entry['done_signal'], entry['doomed_signal']), (br.SPECS[4], br.SPECS[9]))
+        for result in results:
+            self.assertEqual((result['done']['false_positives'], result['doomed']['false_positives']), (0, 0))
         self.assertGreater(sum(r['passes_saved'] for r in results), 0.5 * sum(r['budgeted_passes'] for r in results))
+        self.assertLessEqual(sum(r['passes_saved'] for r in alone), sum(r['passes_saved'] for r in results))
+        for setting in p2_baselines.setting_choices(groups, settled):
+            self.assertEqual((setting['done_signal'], setting['doomed_signal']), (br.SPECS[4], br.SPECS[9]))
+            self.assertEqual(setting['replay_A']['doomed']['false_positives'], 0)
 
 
 if __name__ == '__main__':

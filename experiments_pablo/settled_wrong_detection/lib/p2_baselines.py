@@ -2,17 +2,24 @@
 
 PLAN_P2.md §3 point 3, §5.12. Both read part 1's 15 signals over all generated slots at the pass grid
 (baseline_rules.recording_signals, whose cache in data/baseline/signals/ now also covers the new recordings) and
-score them as part 1 did, q = +-log10 x, high when unsettled.
-- Per setting (data/p2/baseline_setting/): part 1's form and search (baseline_rules.choose_on_A), refitted on the
-  larger A: one done signal, one doomed signal and one pair of cutoffs per setting.
-- For all settings (data/p2/baseline_all/): one done signal and one doomed signal per task with constant
-  cutoffs. For each rule, the signal whose rule alone saves the most passes with at most 1% false positives in every
-  setting of A (ties: fewer false positives, then the order of baseline_rules.SPECS); then
-  replay_rules.choose_thresholds sets both cutoffs jointly over all settings, like the heads' cutoffs.
+score them as part 1 did, q = +-log10 x, high when unsettled. Done fires on the settled side of its cutoff, doomed on
+the unsettled side of its own (baseline_rules.grid). Both are chosen one action at a time, like the heads' cutoffs
+(Pablo's criterion of 2026-12-07, p2_cutoffs):
+- Done: the signal whose done rule alone, doomed a no-op, saves the most passes with at most 1% of each setting's runs
+  stopped while wrong now and ending right; ties to fewer such stops, then the order of baseline_rules.SPECS. Its
+  cutoff is that rule's.
+- Doomed: with that done rule fixed, the signal and cutoff that save the most passes with at most 10% of each
+  setting's runs flagged while right now or wrong now and ending right; ties to fewer false decisions of both rules,
+  then the order of SPECS.
+- Per setting (data/p2/baseline_setting/): part 1's form, one done signal, one doomed signal and one pair of cutoffs
+  per setting, with each head's reference signal for the curves as in baseline_rules.choose_on_A.
+- For all settings (data/p2/baseline_all/): one done signal and one doomed signal per task, with constant cutoffs, the
+  limits holding in every setting.
 Each choices.json is written before B and C are read; results.json holds the replay of B and C by setting, with the
-hash of its choices.json. Labels are checked against stage 13's rows (A).
+hash of its choices.json. Labels are checked against stage 13's rows (A). The first stage 15 (2026-12-06, part 1's
+search) is kept in data/p2/stage15_joint/.
 
-Run from the repo root (a few minutes on one login CPU, more the first time, which fills the signal cache):
+Run from the repo root (minutes on one login CPU, more the first time, which fills the signal cache):
     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines            # choose on A
     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines --test     # stage 16: B and C
 """
@@ -21,12 +28,14 @@ import argparse
 import json
 
 import numpy as np
+from sklearn.metrics import roc_auc_score
 
 from . import baseline_rules as br
+from .features import pass_grid
+from .p2_cutoffs import CRITERION, best_done, best_doomed, choose_per_action, replay_actions
 from .p2_heads import STAGE13
 from .p2_recordings import chosen_loss, recordings_p2
 from .p2_rows import P2, sha256, split_of, write_json
-from .replay_rules import choose_thresholds, replay
 from .run_recordings import recordings
 
 
@@ -57,15 +66,81 @@ def check_labels_A(runs, task):
             raise ValueError(f'{run.name}: labels differ from stage 13')
 
 
-def best_signal_all(groups, rule):
-    """The signal whose rule alone saves the most passes over all settings within 1% false positives in each."""
+def grids_for(groups):
+    """grids(k_done, k_doomed): the RunGrids of every setting in groups with those signals (None: the rule off)."""
+    def grids(k_done, k_doomed):
+        return [br.grid(N, T, W, None if k_done is None else q[k_done], None if k_doomed is None else q[k_doomed])
+                for (N, T), (q, W, _) in groups.items()]
+    return grids
+
+
+def per_action_signals(grids):
+    """(k_done, k_doomed): the done signal whose rule alone saves the most passes within its limit, then the doomed
+    signal that saves the most with that done rule fixed; ties to fewer false decisions, then the order of SPECS."""
     ranked = []
     for k in range(len(br.SPECS)):
-        grids = [br.grid(N, T, W, q[k], None) if rule == 'done' else br.grid(N, T, W, None, q[k])
-                 for (N, T), (q, W, _) in groups.items()]
-        _, results = choose_thresholds(grids)
-        ranked.append((-sum(r['passes_saved'] for r in results), sum(r[rule]['false_positives'] for r in results), k))
-    return min(ranked)[2]
+        _, saved, false = best_done(grids(k, None))
+        ranked.append((-saved, false, k))
+    k_done = min(ranked)[2]
+    done_cut = best_done(grids(k_done, None))[0]
+    ranked = []
+    for k in range(len(br.SPECS)):
+        _, saved, false = best_doomed(grids(k_done, k), done_cut)
+        ranked.append((-saved, false, k))
+    return k_done, min(ranked)[2]
+
+
+def choice_entry(grids, settled):
+    """The per-action signals and cutoffs on grids, and the replays of A at them (both rules, and done alone)."""
+    k_done, k_doomed = per_action_signals(grids)
+    cuts, results, alone = choose_per_action(grids(k_done, k_doomed))
+    entry = dict(done_signal=br.SPECS[k_done], doomed_signal=br.SPECS[k_doomed],
+                 score_cutoffs=[c if np.isfinite(c) else None for c in cuts],
+                 done_threshold=br.threshold_text(br.SPECS[k_done], settled[k_done], cuts[0], 'done'),
+                 doomed_threshold=br.threshold_text(br.SPECS[k_doomed], settled[k_doomed], cuts[1], 'doomed'))
+    return entry, results, alone
+
+
+def setting_choices(groups, settled, task=''):
+    """Per setting: part 1's form, one pair of signals and cutoffs per setting."""
+    settings = []
+    for (N, T), (q, W, ids) in groups.items():
+        entry, (result,), (alone,) = choice_entry(grids_for({(N, T): (q, W, ids)}), settled)
+        settings.append(dict(N=N, T=T, runs=len(ids), **entry, replay_A=result, done_alone_A=alone))
+        print(f'{task} N={N} T={T:g}: done {entry["done_signal"]} {entry["done_threshold"]}, doomed '
+              f'{entry["doomed_signal"]} {entry["doomed_threshold"]}, {result["passes_saved"]:,} of '
+              f'{result["budgeted_passes"]:,} passes saved on A', flush=True)
+    return settings
+
+
+def roc_signals(groups):
+    """Each head's reference signal for the curves, as baseline_rules.choose_on_A: the highest run-weighted AUROC on A,
+    pooled over the settings, with unsettled as the prediction of wrong. It does not depend on the cutoffs."""
+    pooled = [(q, W, len(pass_grid(N))) for (N, _), (q, W, _) in groups.items()]
+    q = np.concatenate([p[0].reshape(len(br.SPECS), -1) for p in pooled], axis=1)
+    weight = np.concatenate([np.full(p[1].size, 1 / p[2]) for p in pooled])
+    roc = {}
+    for head in br.HEADS:
+        y = np.concatenate([(p[1] if head == 'W' else np.repeat(p[1][:, -1:], p[2], axis=1)).ravel() for p in pooled])
+        auc = [roc_auc_score(y, q[k], sample_weight=weight) for k in range(len(br.SPECS))]
+        k = int(np.argmax(auc))
+        roc[head] = dict(signal=br.SPECS[k], auroc_A=float(auc[k]))
+    return roc
+
+
+def signal_hashes(task_runs):
+    return {r.name: sha256(br.SIGNALS / r.spec['model'] / f'{r.name}.npz') for r in task_runs}
+
+
+def choose_setting(runs):
+    choices = {}
+    for task in dict.fromkeys(r.task for r in runs):
+        task_runs = [r for r in runs if r.task == task]
+        groups = br.setting_groups(task_runs)
+        settled = br.recording_signals(task_runs[0])['settled']
+        choices[task] = dict(criterion=CRITERION, settings=setting_choices(groups, settled, task),
+                             roc=roc_signals(groups), signals_sha256=signal_hashes(task_runs))
+    return choices
 
 
 def choose_all_settings(runs):
@@ -73,20 +148,12 @@ def choose_all_settings(runs):
     for task in dict.fromkeys(r.task for r in runs):
         task_runs = [r for r in runs if r.task == task]
         groups = br.setting_groups(task_runs)
-        k_done, k_doomed = best_signal_all(groups, 'done'), best_signal_all(groups, 'doomed')
-        grids = [br.grid(N, T, W, q[k_done], q[k_doomed]) for (N, T), (q, W, _) in groups.items()]
-        cuts, results = choose_thresholds(grids)
-        settled = br.recording_signals(task_runs[0])['settled']
-        choices[task] = dict(
-            done_signal=br.SPECS[k_done], doomed_signal=br.SPECS[k_doomed],
-            score_cutoffs=[c if np.isfinite(c) else None for c in cuts],
-            done_threshold=br.threshold_text(br.SPECS[k_done], settled[k_done], cuts[0], 'done'),
-            doomed_threshold=br.threshold_text(br.SPECS[k_doomed], settled[k_doomed], cuts[1], 'doomed'),
-            settings=results,
-            signals_sha256={r.name: sha256(br.SIGNALS / r.spec['model'] / f'{r.name}.npz') for r in task_runs})
+        entry, results, alone = choice_entry(grids_for(groups), br.recording_signals(task_runs[0])['settled'])
+        choices[task] = dict(criterion=CRITERION, **entry, settings=results, done_alone=alone,
+                             signals_sha256=signal_hashes(task_runs))
         saved = sum(r['passes_saved'] for r in results) / sum(r['budgeted_passes'] for r in results)
-        print(f'{task}, all settings: done {br.SPECS[k_done]} {choices[task]["done_threshold"]}, doomed '
-              f'{br.SPECS[k_doomed]} {choices[task]["doomed_threshold"]}, {saved:.1%} of passes saved on A', flush=True)
+        print(f'{task}, all settings: done {entry["done_signal"]} {entry["done_threshold"]}, doomed '
+              f'{entry["doomed_signal"]} {entry["doomed_threshold"]}, {saved:.1%} of passes saved on A', flush=True)
     return choices
 
 
@@ -105,7 +172,7 @@ def test_setting(runs, choices):
                 s = frozen[N, T]
                 cuts = [np.inf if c is None else c for c in s['score_cutoffs']]
                 g = br.grid(N, T, W, q[br.SPECS.index(s['done_signal'])], q[br.SPECS.index(s['doomed_signal'])])
-                settings.append(replay(g, *cuts))
+                settings.append(replay_actions(g, *cuts))
             results[task][split] = dict(settings=settings)
     return results
 
@@ -118,7 +185,7 @@ def test_all(runs, choices):
         results[task] = {}
         for split in ('B', 'C') if task == 'gsm8k' else ('B',):
             groups = br.setting_groups(test_runs(runs, task, split))
-            results[task][split] = dict(settings=[replay(br.grid(N, T, W, q[k_done], q[k_doomed]), *cuts)
+            results[task][split] = dict(settings=[replay_actions(br.grid(N, T, W, q[k_done], q[k_doomed]), *cuts)
                                                   for (N, T), (q, W, _) in groups.items()])
     return results
 
@@ -144,7 +211,7 @@ def main():
                 raise SystemExit(f'{folder / "choices.json"} exists: the baselines were chosen already')
         for task in dict.fromkeys(r.task for r in train):
             check_labels_A([r for r in train if r.task == task], task)
-        write_json(SETTING / 'choices.json', br.choose_on_A(train))
+        write_json(SETTING / 'choices.json', choose_setting(train))
         write_json(ALL / 'choices.json', choose_all_settings(train))
         print(f'Frozen: {SETTING / "choices.json"} and {ALL / "choices.json"}')
         return

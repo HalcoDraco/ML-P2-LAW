@@ -2,7 +2,7 @@
 
 Pablo's request of 2026-12-05: retrain the study with new models and combinations. [SKETCH_P2.md](SKETCH_P2.md) is his short design. This file holds the details behind it: each decision with its reason and evidence, the design stage by stage, the counts, the cost, the risks and what is still pending. Read [AGENTS.md](AGENTS.md) first. Its rules apply unchanged: stage by stage under Pablo's control, no Slurm job without his confirmation, no commits, his wording. Part 1 is [SKETCH.md](SKETCH.md) and AGENTS.md's stages 0–8.
 
-**Status at 22:10 CET on 2026-12-06. Stages 9–15 are complete; stage 16, test once, waits for Pablo's go.** Stage 15 (login CPU, 0.57 CPU-h, no job) froze the four ways' cutoffs and both one-signal baselines on A before B and C are read; its check passed (§5.12). Stage 14 (jobs `35762427`–`29`, 22.0 CPU-h, 0.044 CHF) refit all 240 configurations on all of A and froze the choice per head; its check passed (§5.11). Before it: stage 11 compared B+s and B−s with focal loss and log-loss (job `35625944`), then, on Pablo's rules of 2026-12-06, kept **B+s with log-loss** only and refit it with a weight-decay grid, because Maze's per-slot models overfit (job `35645456`; §5.2). Stage 12, recordings, produced all 201 recordings on `sga03` (job `35655090`, 2.62 A100-hours). Verification `35655091` passed all 69 exact replays and 132 new recordings, updated the dashboard and checked the training rows and folds. Stage 13, complexity, completed for Sudoku (`35655092`), Maze (`35655093`) and GSM8K (`35655094`). All 240 configurations passed the checks of saved predictions, held-out log-loss and complexity choices. One full-vector 3-case focal-loss candidate on Sudoku reached its iteration limit in one fold and fell outside its one-standard-error cutoff; the chosen options, edges and overfitting are in §5.10's outcome. [Job details](../RESEARCH_NOTEBOOK.md) [Status for the next chat](AGENTS.md#status-for-the-next-chat)
+**Status on 2026-12-07. Stages 9–15 are complete; stage 16, test once, waits for Pablo's go.** On 2026-12-07, at his request, stage 15 was redone with his per-action criterion. Done is chosen alone, with at most 1% of each setting's runs stopped while wrong now and ending right. Doomed is then chosen with done fixed, with at most 10% flagged while right now or ending right. It ran on the login CPU with no job, before B and C were read, and its check passed. Two findings wait for his answer (§5.12). The first stage 15 (2026-12-06, 0.57 CPU-h, part 1's joint search) is kept in `data/p2/stage15_joint/`. Stage 14 (jobs `35762427`–`29`, 22.0 CPU-h, 0.044 CHF) refit all 240 configurations on all of A and froze the choice per head; its check passed (§5.11). Before it: stage 11 compared B+s and B−s with focal loss and log-loss (job `35625944`), then, on Pablo's rules of 2026-12-06, kept **B+s with log-loss** only and refit it with a weight-decay grid, because Maze's per-slot models overfit (job `35645456`; §5.2). Stage 12, recordings, produced all 201 recordings on `sga03` (job `35655090`, 2.62 A100-hours). Verification `35655091` passed all 69 exact replays and 132 new recordings, updated the dashboard and checked the training rows and folds. Stage 13, complexity, completed for Sudoku (`35655092`), Maze (`35655093`) and GSM8K (`35655094`). All 240 configurations passed the checks of saved predictions, held-out log-loss and complexity choices. One full-vector 3-case focal-loss candidate on Sudoku reached its iteration limit in one fold and fell outside its one-standard-error cutoff; the chosen options, edges and overfitting are in §5.10's outcome. [Job details](../RESEARCH_NOTEBOOK.md) [Status for the next chat](AGENTS.md#status-for-the-next-chat)
 - **Decided by Pablo on 2026-12-05:**
   - The 3-case decision rule: cutoffs from the search, with argmax shown beside it.
   - More Sudoku and Maze problems, within 2 A100-hours.
@@ -148,7 +148,7 @@ Numbers come from §10.
 - **Rows:** the pass grid and the labels $W$ and $F$. Each run has total weight one over its grid passes.
 - **Per-slot training data:** the sample of per-slot $h^{(k)}$ (4 passes per run of A0, about 38 GB), the per-slot targets (a change within 1, 4 or 16 passes, or ever; horizons past $N$ masked) and their slot weights.
 - **Protocols:** Route B's per-fold protocol (approved 2026-12-04) and the stacking protocol of Combined. Run-weighted CV log-loss with part 1's one-standard-error rule.
-- **Thresholds:** stage 7's search (`replay_rules.choose_thresholds`) with its error definitions, and done winning a simultaneous hit.
+- **Thresholds:** stage 7's search (`replay_rules.choose_thresholds`) with its error definitions, and done winning a simultaneous hit. Replaced in part 2's stage 15 on 2026-12-07 by Pablo's per-action criterion (§5.12); done still wins a simultaneous hit.
 - **Report metrics:** AUPRC first with AUROC beside, and the three cases.
 
 ## 5. Design, stage by stage
@@ -387,6 +387,23 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 - **Baselines:** per setting 93.3, 3.2 and 5.8%; for all settings 91.7, 1.2 and 1.3%. GSM8K's per-setting choices equal part 1's exactly (same A), which checks the cache and the code path. The all-settings rules: Sudoku done at max JS ≤ 1.42 × 10⁻⁴, doomed at mean TV ≥ 0.971; Maze done at min log-gap ≥ 140.3, doomed at mean TV ≥ 0.875; GSM8K done at max entropy ≤ 2.7 × 10⁻²⁶, doomed at max top-1 surprisal ≥ 2.617.
 - **Check:** a per-run replay written for the check reproduces every saved result of A; the limits hold; no neighboring pair of candidate cutoffs is better; the cutoffs in probability units decide like the score cutoffs except on rows sitting on a cutoff; the new recordings of A recompute to their cached signals.
 
+**Redone on 2026-12-07 with Pablo's per-action criterion** (his request, before B and C were read). `lib/p2_cutoffs.py` does it, `p2_decisions` and `p2_baselines` call it, and stage 16's replays use its `replay_actions`. Criterion, decisions, outputs, check and results: [AGENTS.md](AGENTS.md#part-2-stage-15-redone-with-the-per-action-criterion).
+- **Criterion:**
+  - **Done** is chosen alone, with doomed a no-op: most passes saved, with at most $\lfloor P/100 \rfloor$ runs per setting stopped while wrong now and ending right.
+  - **Doomed** is then chosen with that done cutoff fixed: most passes saved, with at most $\lfloor P/10 \rfloor$ runs per setting flagged while right now or wrong now and ending right.
+  - **The baselines** choose their signals the same way.
+- **Frozen:** `stage15/thresholds.json` (`feb4267f…`), `baseline_setting/choices.json` (`a48a522a…`) and `baseline_all/choices.json` (`d23441a6…`). The first stage 15, with its check, is in `data/p2/stage15_joint/`.
+- **Check:** `data/p2/stage15_check.py`, 91 s, with an exhaustive search over every distinct score by another algorithm.
+- **Passes saved on A,** AND, product, chain and 3 cases:
+  - Sudoku: 97.8% for all four.
+  - Maze: 96.2, 95.7, 96.6 and 97.9%.
+  - GSM8K: 40.2, 40.3, 41.5 and 43.1%.
+  - Answers lost: 555–634, 408–498 and 49–61.
+- **Baselines,** per setting and for all settings: 96.5/94.8%, 96.4/69.9% and 84.5/63.9%.
+- **Two findings wait for Pablo (§9):**
+  1. Doomed fills its 10%, because a false flag also saves passes: 42–57% of the doomed flags are false on Sudoku and Maze.
+  2. A "settled" signal suits the new done error better than $p(W)$, so on GSM8K A the baselines beat the heads. A done score on $p(\text{wrong now, ends right})$ (chain or 3 cases) would aim at it: 61.3% and 54.7% on GSM8K A, in the scratchpad.
+
 ### 5.13 Stage 16, test once and reports (CPU)
 
 - **Scoring:** B (Sudoku and Maze B0–B3, GSM8K B0–B1) and C once, with the refits. Route B's features come from the per-slot models fitted on all of A0, and the stacked inputs from the base refits.
@@ -481,6 +498,10 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 - **At stage 11, done 2026-12-06:** log-loss and B+s only, on Pablo's rules (§5.2).
 - **GRU early stopping:** stage 13 used the existing absolute $10^{-4}$ minimum improvement (`p2_models.GRU_MIN_DELTA`, patience 20) on each fit's own loss. Comparing the loss scales for a possible relative rule remains open.
 - **At stage 16:** the form of the reports.
+- **After stage 15's redo (2026-12-07), Pablo:**
+  - **Doomed's 10%:** keep it as 10% of each setting's runs (frozen), or make it 10% of the doomed flags. The second saves 96.8–97.0%, 86.7–89.7% and 11.1–14.1% on A and loses 108–123, 50–53 and 3 answers.
+  - **Done's score:** keep $p(W)$ (frozen), or use an estimate of $p(\text{wrong now, ends right})$, which aims at his done error (§5.12).
+  - **`SKETCH_P2.md`:** its "Cutoffs" line still names part 1's search. It is his file, so it changes only if he asks.
 - **Every job:** his confirmation, with GPU-hours and cost (AGENTS.md).
 
 ## 10. Checks behind the numbers

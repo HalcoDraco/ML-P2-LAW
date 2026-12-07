@@ -5,12 +5,14 @@ ways' cutoffs (stage 15) and the baselines (p2_baselines, run with --test separa
 - Scores B (Sudoku and Maze B0-B3, GSM8K B0-B1) and C (GSM8K) with every one of the 104 refitted configurations
   per task: data/p2/stage16/<task>_<split>.npz (row index, labels, weights, binary logits (row, route, option, head),
   the 3 cases' log-probabilities (row, route, option, class), the hash of stage 15's thresholds.json).
-- Replays every way and argmax at their frozen cutoffs, by setting, as part 1's stage 8 did.
+- Replays every way and argmax at their frozen cutoffs, by setting, as part 1's stage 8 did, counting each run's
+  action by its case at the stop (p2_cutoffs.replay_actions: the per-action false decisions of 2026-12-07, and the
+  cases from which part 1's are summed).
 - Part 1's reference: part 1's chosen heads (data/stage6/ refits) and AND rule (data/stage7/ cutoffs), not refitted,
   on all of B and C: part 1's 33 signals (part 2's 29 pooled and history columns and the clock), Route A from part 1's
   four of the nine vectors, and part 1's Route B features of its per-slot model fitted on all of A (stage 5's replays
   for part 1's chunks, route_b_part1.npz for the new ones). On part 1's chunks (B0, B1 and C of GSM8K) the logits must
-  equal stage 8's saved ones, which checks part 2's rows against part 1's.
+  equal stage 8's saved ones, which checks part 2's rows against part 1's. Replayed like the ways.
 - The heads on B: every configuration's log-loss, and for the binary heads AUPRC (weighted average precision, wrong
   as positive) and AUROC on the head's rows, with run weights, next to its CV log-loss and overfitting on A.
 data/p2/stage16/results.json holds the replays and the metrics, B1-B3 also alone for Sudoku and Maze (B0 was read in
@@ -29,12 +31,13 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from .evaluate_stopping import score_routes, selected_logits
 from .hidden_states import ROUTE_A_NAMES, ROUTE_A_NAMES_V2, ROUTE_B_MODELS, ROUTE_B_NAMES
+from .p2_cutoffs import replay_actions
 from .p2_decisions import THRESHOLDS, WAYS, argmax_scores, cutoffs, grids_of, way_scores
 from .p2_heads import BINARY_HEADS, OPTIONS, ROUTES, STAGE13, STAGE14, classes, score_configs
 from .p2_models import log_loss_of
 from .p2_recordings import chosen_loss
 from .p2_rows import HEADS, P2, load_rows, sha256, sources, write_json
-from .replay_rules import group_runs, replay
+from .replay_rules import group_runs
 from .run_recordings import CHUNKS, DATA
 from .train_heads import HEADS as PART1_HEADS, Rows
 
@@ -122,7 +125,7 @@ def replay_ways(scored, ways, selected):
     for way in (*WAYS, 'argmax'):
         done, doomed = argmax_scores(outputs) if way == 'argmax' else way_scores(outputs, way)
         grids = grids_of(index, scored['W'], scored['F'], scored['weight'], done, doomed)
-        results[way] = dict(settings=[replay(g, *cutoffs(ways[way])) for g in grids])
+        results[way] = dict(settings=[replay_actions(g, *cutoffs(ways[way])) for g in grids])
     return results
 
 
@@ -173,7 +176,7 @@ def part1_reference(task, split, loss):
                 raise ValueError(f'{name}: part 1 logits from part 2 rows differ from stage 8')
             checked += 1
     cuts = [np.inf if c is None else c for c in frozen['score_cutoffs']]
-    settings = [replay(g, *cuts) for g in group_runs(rows.index, rows.y, z, rows.weight)]
+    settings = [replay_actions(g, *cuts) for g in group_runs(rows.index, rows.y, z, rows.weight)]
     return dict(selected=frozen['selected'], settings=settings, recordings_checked_against_stage8=checked), z
 
 

@@ -80,6 +80,35 @@ def record_highs(scores):
     return np.nonzero(records)
 
 
+def sweep_done_tradeoff(grids):
+    """Done alone at every distinct first stop, from strict to loose cutoffs.
+
+    Return cutoffs, total passes saved and net correct answers lost, relative to running every problem to N.
+    A stop on a correct answer that would end wrong contributes -1 to the net loss.
+    """
+    scores, saved, lost = [], [], []
+    for grid in grids:
+        run, stop = record_highs(grid.done_scores)
+        last = len(grid.passes) - 1
+        # Before this score clears the cutoff, the run stops at its next record high, or at N.
+        previous = np.full_like(stop, last)
+        previous[:-1] = np.where(run[1:] == run[:-1], stop[1:], last)
+        score = grid.done_scores[run, stop]
+        enabled = score > -np.inf
+        scores.append(score[enabled])
+        saved.append((grid.passes[previous] - grid.passes[stop])[enabled])
+        lost.append((grid.wrong[run, stop].astype(int) - grid.wrong[run, previous])[enabled])
+
+    values, inverse = np.unique(np.concatenate(scores), return_inverse=True)
+    cutoffs = np.r_[np.inf, np.nextafter(values[::-1], -np.inf)]
+    step = len(values) - inverse  # tied scores become eligible together, across all settings
+    passes_saved = np.zeros(len(cutoffs), dtype=np.int64)
+    net_lost = np.zeros_like(passes_saved)
+    np.add.at(passes_saved, step, np.concatenate(saved))
+    np.add.at(net_lost, step, np.concatenate(lost))
+    return cutoffs, passes_saved.cumsum(), net_lost.cumsum()
+
+
 def choose_thresholds(grids):
     """Sweep all distinct first hits for both rules, including a disabled rule.
 

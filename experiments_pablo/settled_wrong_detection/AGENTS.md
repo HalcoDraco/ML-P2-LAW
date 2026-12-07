@@ -66,9 +66,9 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `lib/replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
 | `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
-| `report.ipynb` | The report of stages 7 and 8 on the decisions: done, doomed or continue. Since 2026-12-05 (Pablo's request) the heads themselves are in `W_F_report.ipynb`. It has the first-stop results on B and C, the three cases for the current rule and the product rule (3×3 matrices at each pass, macro F1 and macro AUPRC over the three cases by pass and along the clock $t$ and by $N$ and $T$, 3×3 matrices at the first stop, the doomed flags as the doomed cutoff varies), the rules against the single-threshold baseline, the thresholds frozen on A and the counts by setting. Every table and figure is recomputed from `data/stage7/`, `data/stage8/`, `data/baseline/`, `data/product_rule/` and the recordings' clocks, and checked against their `results.json`; executing it takes about 40 s on one login CPU. It replaced `REPORT.md` and `head_rocs.png` on 2026-12-04 (Pablo's request). [Three cases and the product rule](#done-doomed-or-continue-and-the-product-rule) |
+| `report.ipynb` | The report of stages 7 and 8 on the decisions: done, doomed or continue. Since 2026-12-05 (Pablo's request) the heads themselves are in `W_F_report.ipynb`. It has the first-stop results on B and C, the three cases for the current rule and the product rule (3×3 matrices at each pass, macro F1 and macro AUPRC over the three cases by pass and along the clock $t$ and by $N$ and $T$, 3×3 matrices at the first stop, the tradeoff between passes saved and net accuracy loss with done alone), the rules against the single-threshold baseline, the thresholds frozen on A and the counts by setting. Every table and figure is recomputed from `data/stage7/`, `data/stage8/`, `data/baseline/`, `data/product_rule/` and the recordings' clocks, and checked against their `results.json`; executing it takes about 40 s on one login CPU. It replaced `REPORT.md` and `head_rocs.png` on 2026-12-04 (Pablo's request). [Three cases and the product rule](#done-doomed-or-continue-and-the-product-rule) |
 | `W_F_report.ipynb` | The report on the heads $W$ and $F$, split from `report.ipynb` on 2026-12-05 (Pablo's request): the precision–recall and ROC curves of both heads on B and C with the rules' cutoffs, the same curves against the reference signal, all six models of stage 6 ranked by AUPRC on B with AUROC beside it, each one's change in log-loss from A to B and its overfitting on A, the class balance, AUPRC and AUROC by pass and along the clock $t$, and AUPRC and AUROC by $N$ and $T$. Every table and figure is recomputed from `data/stage6/`, `data/stage7/`, `data/stage8/`, `data/baseline/` and the recordings' clocks, and checked against the saved results. [Ranking and figure methods](#model-ranking-auprc-and-auroc-at-each-pass) |
-| `lib/report.py` | `report.ipynb`'s code. `setup()` applies the style and checks the held-out tests; then one function per table or figure, in the notebook's order. Its cached loaders recompute the saved results and stop on any difference: `held_out_tests()` (stage 8), `baseline_replay()` (the baseline), `product_rule_tests()` (the product rule), `three_cases()` (both rules' decisions by case) `three_cases_over_time()` (macro F1 and macro AUPRC over the three cases, by pass and along the clock) and `three_cases_by_setting()` (the same by $N$ and $T$), both from the rows of `case_rows()`. It also holds what the two reports share: the chart style, `stage7_thresholds()`, the AUPRC with its bootstrap (`precision_sums()`, `auprc()`), the recorded clocks (`recorded_clock()`, `clock_of_rows()`, `rows_by_clock()`), the five-problem minimum, the settings on the axes of $N$ and $T$ (`setting_axes()`), the axes of pass, clock and setting, `two_groups()` and `table()` |
+| `lib/report.py` | `report.ipynb`'s code. `setup()` applies the style and checks the held-out tests; then one function per table or figure, in the notebook's order. Its cached loaders recompute the saved results and stop on any difference: `held_out_tests()` (stage 8), `baseline_replay()` (the baseline), `product_rule_tests()` (the product rule), `three_cases()` (both rules' decisions by case), `three_cases_over_time()` (macro F1 and macro AUPRC over the three cases, by pass and along the clock) and `three_cases_by_setting()` (the same by $N$ and $T$), both from the rows of `case_rows()`. `done_tradeoffs()` computes the cutoff sweep with done alone and checks it against the replay at the frozen cutoff. It also holds what the two reports share: the chart style, `stage7_thresholds()`, the AUPRC with its bootstrap (`precision_sums()`, `auprc()`), the recorded clocks (`recorded_clock()`, `clock_of_rows()`, `rows_by_clock()`), the five-problem minimum, the settings on the axes of $N$ and $T$ (`setting_axes()`), the axes of pass, clock and setting, `two_groups()` and `table()` |
 | `lib/W_F_report.py` | `W_F_report.ipynb`'s code, in the same form. It imports the shared loaders, style, clocks and axes from `report.py`, and its `setup()` calls `report.setup()`. Its own cached loaders: `pr_curves_on_tests()` (the heads' precision–recall curves), the reference signal's rows and curves, `model_scores()` (the ranking with its bootstrap, the class balance and both areas at each pass) and `scores_by_setting()` (both areas by $N$ and $T$) |
 | `lib/product_rule.py` | The product rule (2026-12-05, Pablo's request): doomed when $p(W)\,p(F) > \theta$. Chooses the cutoffs on A with stage 7's search into `data/product_rule/threshold.json`, then replays B and C once into `data/product_rule/results.json`. [Details](#done-doomed-or-continue-and-the-product-rule) |
 | `lib/test_product_rule.py` | Checks the product's score, its runs' rows and order, and a case where the product and the minimum disagree |
@@ -83,10 +83,11 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_rows.py` | Part 2's rows of A, B or C: the 42 signals, Route A's nine vectors, Route B's features, the four heads' labels, run weights, and the folds of `data/p2/folds.json` |
 | `lib/p2_models.py` | Part 2's model families: focal loss and its map back, LightGBM (its own objective off, focal on), logistic regression on L-BFGS with implicit standardization, PCA, the GRU |
 | `lib/p2_heads.py` | Part 2, stages 13 and 14: every configuration's complexity and CV on A, the pair fits for stacking, the choice per head, the refits on all of A, and the scoring of new rows |
-| `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A, and argmax beside the 3 cases; frozen in `data/p2/stage15/thresholds.json` on 2026-12-06 |
-| `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-06), tested on B and C |
+| `lib/p2_cutoffs.py` | Part 2, stage 15 since 2026-12-07: Pablo's per-action criterion. Done is chosen alone (doomed a no-op), with at most 1% of each setting's runs stopped while wrong now and ending right. Doomed is then chosen with that done cutoff fixed, with at most 10% of each setting's runs flagged while right now or wrong now and ending right. Both maximize the passes saved. Also `replay_actions`, the replay with each run's action counted by its case at the stop. [Criterion and outcome](#part-2-stage-15-redone-with-the-per-action-criterion) |
+| `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A by the per-action criterion, and argmax beside the 3 cases; frozen in `data/p2/stage15/thresholds.json` on 2026-12-07 (the first, joint choice of 2026-12-06 is in `data/p2/stage15_joint/`). It refuses to overwrite `thresholds.json` |
+| `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A by the per-action criterion (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-07; the first choice in `data/p2/stage15_joint/`), tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16: B and C scored once with every refit, the ways and argmax replayed, part 1's reference on all of B, the heads' metrics |
-| `lib/test_p2_*.py` | Part 2's 29 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (and the baseline) |
+| `lib/test_p2_*.py` | Part 2's 35 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (the ways, the per-action search against brute force, its replay by case, and the baselines' per-action choice) |
 
 ## Stages
 
@@ -103,7 +104,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
 | 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
-| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); stages 12, 13 and 14 done 2026-12-06 (2.62 GPU-h, 415.4 CPU-h); stage 15 done 2026-12-06 on the login CPU (0.57 CPU-h, no job); stage 16 waits for Pablo's go |
+| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); stages 12, 13 and 14 done 2026-12-06 (2.62 GPU-h, 415.4 CPU-h); stage 15 done 2026-12-06 on the login CPU (0.57 CPU-h, no job), and redone 2026-12-07 with Pablo's per-action criterion (login CPU, no job); stage 16 waits for Pablo's go |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -200,7 +201,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Outputs:** `data/p2/stage14/<task>/selected.json` and `models.joblib`, all 80 configurations per task refit on all of A at their chosen complexity, for stage 16.
   - **Checks:** `data/p2/stage14_check.py` (login CPU, 4 min): selections, hashes and parameters match stage 13, every logistic refit converged, in-sample log-loss within 0.905–1.059 of stage 13's training loss. Before the jobs, `models.joblib` reloaded from disk scored the tests' synthetic task identically. Nothing of B or C read.
   - Stage 15 followed the same evening (next bullet). [Outcome](PLAN_P2.md#511-stage-14-choosing-and-refits-cpu)
-- **Part 2, stage 15, cutoffs on A, done on the login CPU (2026-12-06, Pablo's go).** No Slurm job and no cost: `p2_decisions` 6 min 30 s and `p2_baselines` 27 min, one thread each, side by side; 0.57 CPU-h with the check.
+- **Part 2, stage 15, cutoffs on A, done on the login CPU (2026-12-06, Pablo's go; superseded on 2026-12-07 by his per-action criterion, next bullet).** No Slurm job and no cost: `p2_decisions` 6 min 30 s and `p2_baselines` 27 min, one thread each, side by side; 0.57 CPU-h with the check.
   - **Frozen before B and C are read** (nothing of B or C was read):
     - `data/p2/stage15/thresholds.json` (sha256 `c1dad308…`): each way's heads, score cutoffs, cutoffs in probability units and replay of A by setting, argmax's replay, and the hashes of stages 13 and 14 and of part 1's stage 7 thresholds.
     - `data/p2/baseline_setting/choices.json` (`7169f124…`) and `data/p2/baseline_all/choices.json` (`3b07fcb9…`).
@@ -228,6 +229,12 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Baselines on A** (passes saved): per setting 93.3, 3.2 and 5.8% (GSM8K identical to part 1's choices, as its A is unchanged); for all settings 91.7, 1.2 and 1.3%, with done at max JS ≤ 1.42 × 10⁻⁴, min log-gap ≥ 140.3 and max entropy ≤ 2.7 × 10⁻²⁶, and doomed at mean TV ≥ 0.971, mean TV ≥ 0.875 and max top-1 surprisal ≥ 2.617. Their doomed flags are often false: 109 of 174, 55 of 130 and 5 of 32 per setting; 86 of 103, 53 of 64 and 1 of 10 for all settings.
   - **Check** (`data/p2/stage15_check.py`, login CPU, 75 s; `stage15_check.json` and `.log`): a per-run replay written for the check reproduces every saved result of A (4 ways, argmax, both baselines, every setting); every way and baseline within the 1% limit; no neighboring pair of candidate cutoffs saves more within the limit; the cutoffs in probability units decide like the score cutoffs except on rows sitting on a cutoff; the 66 new recordings of A recompute to their cached signals; no signal file exists for the new recordings of B; part 1's cache unchanged.
   - **Next:** stage 16, test once on B and C (`p2_baselines --test`, `p2_evaluate`; a CPU job, Sudoku's B has 240,000 rows), after Pablo's go, with the form of the reports his choice (PLAN_P2.md §5.13). `p2_evaluate`'s docstring still says 104 configurations per task, the count before stage 11 dropped B−s; the code scores the 80 of `models.joblib`. [Outcome](PLAN_P2.md#512-stage-15-cutoffs-on-a-cpu)
+- **Part 2, stage 15 redone with Pablo's per-action criterion (2026-12-07, his request, before B and C were read).** Login CPU, no Slurm job, no cost.
+  - **Criterion:** done alone (doomed a no-op): most passes saved, with at most 1% of each setting's runs stopped while wrong now and ending right; a stop while wrong now and ending wrong is not counted. Then doomed with that done cutoff fixed: most passes saved, with at most 10% of each setting's runs flagged while right now or wrong now and ending right. Done wins a tie. The same for both one-signal baselines.
+  - **Frozen:** `data/p2/stage15/thresholds.json` (`feb4267f…`), `baseline_setting/choices.json` (`a48a522a…`), `baseline_all/choices.json` (`d23441a6…`). The first stage 15 is in `data/p2/stage15_joint/`. Check passed (`data/p2/stage15_check.py`, 91 s).
+  - **On A, passes saved:** AND, product, chain, 3 cases: Sudoku 97.8% each (was 96.6–96.9%); Maze 96.2, 95.7, 96.6, 97.9% (was 26.4–30.9%); GSM8K 40.2, 40.3, 41.5, 43.1% (was 8.5–10.4%). Correct answers lost: 555–634, 408–498 and 49–61 (was 89–96, 24–38 and 1–7).
+  - **Findings, reported to Pablo:** (1) doomed fills its 10%, because a false flag also saves passes: 42–57% of doomed flags are false on Sudoku and Maze. (2) Done's new error makes a "settled" signal the better done score: on GSM8K the baselines save 63.9–84.5% against the heads' 40–43%. A done score on p(wrong now, ends right) would aim at the new error. Both are his to decide.
+  - **Next:** Pablo's answer on the two findings, then stage 16 after his go. `SKETCH_P2.md`'s "Cutoffs" line still describes part 1's search (his file, not edited). [Criterion, decisions and results](#part-2-stage-15-redone-with-the-per-action-criterion)
 
 ## Recording and reading the data
 
@@ -445,13 +452,13 @@ Pablo's request of 2026-12-05: measure how well the models tell apart the three 
   - **Macro F1:** each case's F1 against its own decision (right now: done; wrong now and ends wrong: doomed; wrong now and ends right: continue) at the frozen cutoffs, $2\,TP/(\text{case's rows} + \text{decision's rows})$, averaged over the three. It depends on cutoffs chosen for few false positives, not for F1; it has no fixed chance level, so no chance line.
   - **Macro AUPRC:** each case's one-vs-rest AUPRC (`precision_sums`, `auprc`) for a score, no cutoff, averaged (`case_scores`). Right now: $-u_W$ for both rules. Current rule: $\min(u_W, u_F)$ and $\min(u_W, -u_F)$, the logits of the upper Fréchet bounds $\min\{p(W), p(F)\}$ and $\min\{p(W), 1-p(F)\}$. Product: $\log p(W) + \log p(F)$ and $\log p(W) + \log(1-p(F))$. The second column is each rule's doomed score (checked). Chance is each case's share, so the macro chance is exactly 1/3 when all three are present.
   - **A point needs runs from at least five problems in every case** (`MIN_PROBLEMS`). That drops Sudoku's pass 1 and GSM8K's passes 1–2 (B) and 1–3 (C), too few right now, and every pass after 23 (Sudoku), 64 (Maze) and 54 (GSM8K), too few wrong now and ending right; along the clock, the points stop at $t$ = 0.58, 0.75 and 0.16. At a run's last pass that case is empty ($W = F$), so the clock's last point is never scored.
-  - **Intervals:** the problem resamples of `three_cases()` (same seed and order). The band is the current rule's macro value; the bullets' "higher" or "lower" uses the paired interval of product minus current (`*_difference`). A resample missing a case is left out.
+  - **Intervals:** the problem resamples of `case_rows()`. The band is the current rule's macro value; the bullets' "higher" or "lower" uses the paired interval of product minus current (`*_difference`). A resample missing a case is left out.
   - **Checks:** each case's F1 and AUPRC equal sklearn's `f1_score` and `average_precision_score` at every point; the decisions pooled over the passes with run weights equal the per-pass matrices of `three_cases()`.
-  - **Colors:** as in the doomed sweep, ink (2.4) for the current rule and muted gray (1.4) for the product; the band in ink at 13% opacity; chance dotted.
+  - **Colors:** ink (2.4) for the current rule and muted gray (1.4) for the product; the band in ink at 13% opacity; chance dotted.
   - **By $N$ and by $T$** (`macro_by_n_and_t('f1')` and `('auprc')`, `three_cases_by_setting()`, Pablo's request of 2026-12-05): the same two metrics, each point pooling all grid passes of its settings' runs with run weights, as in the matrices at each pass; the axes from `setting_axes` (see the heads' figures by setting). No point is dropped by the five-problem minimum. Pooled over the passes, the values differ from those at each pass: Sudoku's macro F1 is 0.74–0.87 by setting against 0.45–0.74 at each pass, because the late passes, mostly right now with done near 1, count too. Markers: 6 for the current rule, 4 for the product, inside it.
 - **At the first stop:** each run once, by its first decision and its case at that pass; a run never stopped by its case at $N$, where $W = F$, so the last cell of the last row is always empty ("–", checked). The framed cells sum to the false positives of stage 8's `results.json` (current rule) and of `data/product_rule/results.json` (product), checked.
-- **As the doomed cutoff varies:** $\tau_W$ held; every cutoff at which some run's first doomed hit can move (the record highs, as in `choose_thresholds`), pooled over the settings of a test set. Correct flags (wrong now and ends wrong at the flag) as a share of the runs that end wrong, against false flags as a share of all runs; the frozen cutoffs are checked against the replay. The table ranks the rows wrong now and ending wrong at every grid pass by each rule's score (the minimum of the logits, or the log of the product), with AUPRC, its 95% interval of the difference over 2,000 resamples of the problems (seed 20261205) and AUROC.
-- **Colors:** the reference blue ramp (steps 100–700) for the matrices, the palette's neutral gray for empty cells, the critical status red for the false-positive frames (with their legend entry), and ink and muted gray for the two rules in the sweep, since all eight categorical slots already mean test sets and models (in `W_F_report.ipynb` since the split of 2026-12-05).
+- **Passes saved with done alone** (2026-12-07, Pablo's request). `accuracy_preserved_as_the_done_cutoff_varies()` replaces the doomed cutoff sweep. `replay_rules.sweep_done_tradeoff` sweeps the record highs of the done score on the saved stage 8 runs, with a doomed flag treated as continue. The horizontal axis is replay run accuracy as a percentage of full-run accuracy at $N$. Both accuracies are fractions of all runs that return a correct answer. The vertical axis is the share of all scheduled passes skipped. The frozen cutoff is checked against a direct replay. The lower panels zoom in on 95–100% of full-run accuracy and give the mean of the best observed savings across those targets. Comparisons use the same runs and settings and a target range chosen in advance.
+- **Colors:** the reference blue ramp (steps 100–700) for the matrices, the palette's neutral gray for empty cells, the critical status red for the false-positive frames (with their legend entry), with the done cutoff sweep in muted gray and its best savings by budget in blue.
 
 ```bash
 source scripts/scicore/env.sh
@@ -540,7 +547,7 @@ Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_
 - **Stages 13 and 14** run one job per task, with forked worker processes of one thread each (`p2_heads` refuses several workers otherwise). Each unit of work is saved in `parts/` as it finishes, so a stopped job resumes where it was.
 - **Stage 12 has an optional pilot** (`p2_recordings --pilot`, 8 problems × 8 passes, as part 1's stage 2), into `data/p2/pilot/`.
 
-**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage14_check.py` with its `.json` and `.log` (stage 14's check on the login CPU, local to the sciCORE checkout), `stage15/` (`thresholds.json`, and `run.log`, the log of `p2_decisions`), `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`; `baseline_all/run.log` is the log of `p2_baselines`'s choice on A), `stage15_check.py` with its `.json` and `.log` (stage 15's check on the login CPU, local to the sciCORE checkout), `stage16/` (`<task>_<split>.npz`, `results.json`). Stage 15 also added part 1's 15 signals of the 66 new recordings of A to part 1's cache, `data/baseline/signals/`; stage 16's `--test` adds those of B.
+**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage14_check.py` with its `.json` and `.log` (stage 14's check on the login CPU, local to the sciCORE checkout), `stage15/` (`thresholds.json`, and `run.log`, the log of `p2_decisions`), `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`; `baseline_all/run.log` is the log of `p2_baselines`'s choice on A), `stage15_check.py` with its `.json` and `.log` (stage 15's check on the login CPU, local to the sciCORE checkout), all by the per-action criterion since 2026-12-07, `stage15_joint/` (the first stage 15 of 2026-12-06, part 1's joint search: its `stage15/`, `baseline_setting/`, `baseline_all/` and check, whose paths now point there), `stage16/` (`<task>_<split>.npz`, `results.json`). Stage 15 also added part 1's 15 signals of the 66 new recordings of A to part 1's cache, `data/baseline/signals/`; stage 16's `--test` adds those of B.
 
 **Where the plan's pieces are:**
 
@@ -608,10 +615,10 @@ sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job
   .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_heads --task sudoku --refit --workers 8
 PYTHONPATH=$PWD OMP_NUM_THREADS=4 .venv/bin/python -u experiments_pablo/settled_wrong_detection/data/p2/stage14_check.py
 
-# Stage 15 (login node, one thread each; run side by side on 2026-12-06: 6 min 30 s and 27 min): the ways' cutoffs and
-# both baselines, before B and C are read, then the check (75 s) -> data/p2/stage15_check.json. p2_baselines refuses to
-# run over its frozen choices; p2_decisions rewrites thresholds.json from stages 13 and 14 without asking, so do not
-# rerun it (stage 16's archives record that file's hash and stop if it changes)
+# Stage 15, per-action criterion (login node, one thread; 2026-12-07: 9 s and 13 s, the check 91 s): the ways' cutoffs
+# and both baselines, before B and C are read, then the check -> data/p2/stage15_check.json. Both refuse to run over
+# their frozen outputs (stage 16's archives also record thresholds.json's hash and stop if it changes). The first
+# stage 15 (2026-12-06: 6 min 30 s and 27 min, part 1's joint search) is in data/p2/stage15_joint/ with its check
 # (the run's logs: data/p2/stage15/run.log and data/p2/baseline_all/run.log)
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_decisions
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_baselines
@@ -623,3 +630,89 @@ PYTHONPATH=$PWD OMP_NUM_THREADS=1 .venv/bin/python -u experiments_pablo/settled_
 ```
 
 `p2_heads --check-inputs` and everything after it need stage 12's recordings; until then only the tests and stage 11's inputs check run on real data.
+
+## Part 2, stage 15 redone with the per-action criterion
+
+Pablo's request of 2026-12-07, made before stage 16, so nothing of B or C had been read. He wants the cutoffs of the four ways and of both one-signal baselines chosen differently for each action, and judged on each run's action (done, doomed or continue).
+- **Done:** the fewest passes "while having less than a 1% of runs that were wrong now but were about to get right and ended too early". A done stop on a run that is wrong now and ends wrong is not an error: "it is still saving passes and no accuracy is lost". While done is chosen, "the action for doomed is a no-op, and the run just continues".
+- **Doomed:** "minimize the two misclassifications (the run was right now, and the run was wrong but it would have ended right) equally", with the two "combined to be less than a 10%".
+- **Both:** "There is no problem in never stopping a run, except that it is not saving steps." When both rules fire, done has priority.
+
+**The criterion** (`lib/p2_cutoffs.py`, used by `p2_decisions` and `p2_baselines`):
+1. **Done alone**, with doomed a no-op. Take the cutoff that saves the most passes such that, in every setting of $P$ runs, at most $\lfloor P/100 \rfloor$ runs are stopped while wrong now and ending right.
+2. **Doomed**, with that done cutoff fixed (done wins a tie). Take the cutoff that saves the most passes, done and doomed together, such that, in every setting, at most $\lfloor P/10 \rfloor$ runs are flagged while right now or wrong now and ending right. Both kinds count alike.
+3. **Ties:** fewer false decisions (done's in step 1, both rules' in step 2), then the stricter cutoff.
+4. **Baselines:** done takes the signal whose done rule alone saves the most within its limit. Doomed's signal and cutoff are then chosen with that done rule fixed. Ties as above, then the order of `SPECS`. There is one pair per setting, and one pair for all settings, as before.
+
+**Decisions by the agent**, listed to Pablo:
+- **The limits** are at most $\lfloor P/100 \rfloor$ and $\lfloor P/10 \rfloor$ in every setting, as before. His "less than" is read as the limit used so far: 10 and 100 runs on Sudoku, 5 and 50 on Maze, 1 and 12 on GSM8K.
+- **Doomed's 10% counts runs**, like done's 1%, not doomed flags.
+- **The baselines' doomed signal** is chosen with the done rule fixed, like its cutoff.
+- **A flag at the last pass** still counts and saves nothing. A done stop there is never false now, since $W = F$ at $N$.
+- **Stage 16 replays with `replay_actions`.** It counts each rule's runs by case: `right_now`, `wrong_ends_wrong` and `wrong_ends_right`. Part 1's false done stops are `wrong_ends_wrong + wrong_ends_right`, and the runs that reach $N$ unflagged are in `continue`.
+
+**Search and tests.**
+- **Search:** loosening a cutoff never lowers the passes saved, so each step takes the loosest cutoff within its limit, ties aside. The false decisions do not move monotonically, so every candidate is scored. The candidates are the record highs, as in stage 7, and each step is one pass of prefix sums over them.
+- **Tests** (`test_p2_decisions.py`, 6 new):
+  - brute force over every cutoff on 40 generated cases, with budgets of 0–3 runs;
+  - the replay by case against `replay_rules.replay`;
+  - the integer limits;
+  - done stopping runs that end wrong (part 1's search stops none of them);
+  - doomed at exactly 10%, and done winning a tie;
+  - the baselines' per-action signal choice.
+- **Suite:** the 44 tests of part 2 and part 1's threshold, baseline and product-rule modules pass (29 s).
+
+**Outputs, frozen before B and C are read:**
+- `data/p2/stage15/thresholds.json` (`feb4267f…`). Per task: `criterion`, and each way's heads, cutoffs, replay of A by setting (`settings`) and done alone (`done_alone`); argmax's replay; the hashes.
+- `data/p2/baseline_setting/choices.json` (`a48a522a…`) and `data/p2/baseline_all/choices.json` (`d23441a6…`), each with `criterion`, replays of A and of done alone.
+- Logs `stage15/run.log` and `baseline_all/run.log`. The runs took 9 s and 13 s on one login CPU, 0.9 and 0.6 GB.
+- The first stage 15 (joint search, 2026-12-06) and its check moved to `data/p2/stage15_joint/`, with the same hashes.
+
+**Check** (`data/p2/stage15_check.py`, 91 s, writes `stage15_check.json` and `.log`). Everything below passed:
+- A per-run replay reproduces every saved result: both rules, done alone, argmax and both baselines.
+- Every limit holds.
+- An exhaustive search by another algorithm gives every frozen cutoff and both baselines' signals. It adds rows from the highest score down and tries every distinct score as a cutoff.
+- The probability units decide like the scores away from a cutoff.
+- The signal files are those checked on 2026-12-06, and the reference signals for the curves are unchanged.
+- The archive's hashes are intact.
+
+**On A** (out-of-fold heads; 11,000, 5,500 and 640 runs). Passes saved and answers lost are given first (2026-12-06) → now; flags are now, with the false ones in parentheses; "ends wrong" counts done's allowed stops on runs that end wrong:
+
+| Task | Way | Passes saved | Done alone | Done flags (false; ends wrong) | Doomed flags (false) | Correct answers lost |
+|---|---|---|---:|---|---|---|
+| Sudoku | AND | 96.9 → 97.8% | 92.4% | 9,748 (75; 5) | 1,252 (565) | 96 → 614 |
+| Sudoku | Product | 96.9 → 97.8% | 92.4% | 9,733 (75; 6) | 1,267 (581) | 93 → 634 |
+| Sudoku | Chain | 96.7 → 97.8% | 92.4% | 9,817 (75; 6) | 1,183 (497) | 89 → 555 |
+| Sudoku | 3 cases | 96.6 → 97.8% | 92.4% | 9,722 (70; 5) | 1,278 (591) | 96 → 621 |
+| Maze | AND | 30.9 → 96.2% | 86.7% | 4,556 (50; 331) | 879 (500) | 38 → 488 |
+| Maze | Product | 30.4 → 95.7% | 86.7% | 4,551 (50; 330) | 870 (494) | 37 → 498 |
+| Maze | Chain | 30.9 → 96.6% | 86.7% | 4,607 (50; 341) | 849 (474) | 24 → 408 |
+| Maze | 3 cases | 26.4 → 97.9% | 89.6% | 4,651 (53; 342) | 849 (470) | 26 → 408 |
+| GSM8K | AND | 10.4 → 40.2% | 10.3% | 66 (3; 5) | 193 (57) | 7 → 58 |
+| GSM8K | Product | 10.4 → 40.3% | 10.3% | 66 (3; 5) | 198 (58) | 7 → 61 |
+| GSM8K | Chain | 10.4 → 41.5% | 10.3% | 66 (3; 5) | 202 (52) | 4 → 50 |
+| GSM8K | 3 cases | 8.5 → 43.1% | 13.1% | 92 (3; 9) | 208 (58) | 1 → 49 |
+| Sudoku | Baseline per setting / all | 93.3 / 91.7 → 96.5 / 94.8% | 95.2 / 94.5% | 9,517 (85; 309) / 9,861 (48; 409) | 1,359 (1,100) / 904 (856) | 153 / 86 → 1,179 / 904 |
+| Maze | Baseline per setting / all | 3.2 / 1.2 → 96.4 / 69.9% | 91.8 / 63.4% | 4,618 (47; 391) / 3,835 (9; 323) | 858 (550) / 459 (284) | 50 / 31 → 568 / 269 |
+| GSM8K | Baseline per setting / all | 5.8 / 1.3 → 84.5 / 63.9% | 76.0 / 60.9% | 459 (4; 204) / 390 (1; 188) | 170 (60) / 36 (12) | 5 / 1 → 64 / 13 |
+
+- **Cutoffs:**
+  - AND, product and chain share $\tau_W$ = 0.1212, 0.2083 and 0.1334 (was 0.0903, 0.0488 and 0.0834).
+  - 3 cases: $\tau_W$ = 0.0927, 0.2656 and 0.2147.
+  - Doomed: $1-\tau_D$ = 0.438, 0.356 and 0.663 (AND); $\theta$ = 0.417, 0.316 and 0.648 (product), 0.496, 0.414 and 0.782 (chain), 0.415, 0.390 and 0.755 (3 cases).
+- **All-settings baselines:**
+  - Sudoku: done at mean TV ≤ 0.0301, doomed at mean TV ≥ 0.953.
+  - Maze: done at max JS ≤ 2.98 × 10⁻⁸, doomed at min top-2 surprisal ≤ 0.719.
+  - GSM8K: done at max TV ≤ 4.43 × 10⁻⁸, doomed at mean log-gap ≤ 8.79.
+- **Argmax**, reported only: 97.8, 98.5 and 97.3% saved, with 383, 282 and 25 false done stops and 496, 354 and 223 false doomed flags.
+
+**Findings, reported to Pablo for his decision:**
+1. **Doomed fills its 10%.** A false doomed flag also saves passes, so the search loosens doomed until some setting reaches its limit: 1–4 settings per way.
+   - 42–57% of the doomed flags are false on Sudoku and Maze, 26–30% on GSM8K, and 81% for Sudoku's per-setting baseline.
+   - If a doomed flag only stops the run, 408–634 answers are lost on Sudoku and Maze.
+   - If doomed's 10% counted doomed flags instead (at most 10% of each setting's flags false), the ways would save 96.8–97.0%, 86.7–89.7% and 11.1–14.1%. They would lose 108–123, 50–53 and 3 answers (computed in the scratchpad, not frozen).
+2. **Done's new error makes settling the target.** Done may now stop a run settled on a wrong answer, which $p(W) < \tau_W$ rarely does: 5–9 such GSM8K stops on A, against 188–204 for the baselines' settling signals (TV or JS to the previous pass, or the margin).
+   - So the baselines beat the heads on GSM8K A: 63.9% for all settings and 84.5% per setting, against 40.2–43.1%.
+   - A done score that estimates $p(W{=}1, F{=}0 \mid x_s)$ would aim at the new error: the chain's $p(W)\,(1-p(F \mid W{=}1))$, or the 3-case head's $p(\text{wrong now, ends right})$.
+   - With the same criterion on A (scratchpad, not frozen), that score saves 61.3% (chain) and 54.7% (3 cases) on GSM8K, 97.7–97.9% on Maze and 97.7% on Sudoku. With the AND's bound $\min\{p(W), 1-p(F)\}$ or the product it does not help.
+   - It changes the ways' done rule, a choice of the sketch, so it is Pablo's call.
