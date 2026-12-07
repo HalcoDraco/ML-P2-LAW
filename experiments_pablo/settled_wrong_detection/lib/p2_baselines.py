@@ -219,9 +219,17 @@ def main():
     every = json.loads((ALL / 'choices.json').read_text())
     check_frozen(setting, runs)
     check_frozen(every, runs)
-    write_json(SETTING / 'results.json', dict(choices_sha256=sha256(SETTING / 'choices.json'),
-                                              tasks=test_setting(runs, setting)))
-    write_json(ALL / 'results.json', dict(choices_sha256=sha256(ALL / 'choices.json'), tasks=test_all(runs, every)))
+    new_runs = [r for r in runs if r.task in ('sudoku', 'maze') and r.chunk in ('B1', 'B2', 'B3')]
+    for folder, choices, test in ((SETTING, setting, test_setting), (ALL, every, test_all)):
+        result_path = folder / 'results.json'
+        digest = sha256(folder / 'choices.json')
+        if result_path.exists():
+            if json.loads(result_path.read_text())['choices_sha256'] != digest:
+                raise ValueError(f'{result_path}: does not match the frozen choices')
+            continue
+        new_choices = {task: choices[task] for task in ('sudoku', 'maze')}
+        write_json(result_path, dict(choices_sha256=digest, tasks=test(runs, choices),
+                                     tasks_B1_B3=test(new_runs, new_choices)))
     print(f'Test results: {SETTING / "results.json"} and {ALL / "results.json"}')
 
 
