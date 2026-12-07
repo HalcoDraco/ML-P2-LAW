@@ -20,7 +20,7 @@ done false whenever wrong now) chose stage 15's cutoffs on 2026-12-06; those are
 
 import numpy as np
 
-from .replay_rules import first_hit, record_highs
+from .replay_rules import first_hit, record_highs, sweep_done_tradeoff
 
 
 CASES = ('right_now', 'wrong_ends_wrong', 'wrong_ends_right')
@@ -78,6 +78,89 @@ def replay_actions(grid, done_cut, doomed_cut, rates=RATES):
     out['continue'] = dict(runs=int(going.sum()), ends_right=int((going & ~grid.ends_wrong).sum()),
                            ends_wrong=int((going & grid.ends_wrong).sum()))
     return out
+
+
+def expected_accuracy_after_doomed(replays, correct_fraction):
+    """Expected accuracy if each doomed stop returns a correct answer with probability `correct_fraction`."""
+    runs = fixed_correct = doomed = 0
+    for row in replays:
+        runs += row['runs']
+        fixed_correct += row['done']['right_now'] + row['continue']['ends_right']
+        doomed += row['doomed']['flags']
+    return (fixed_correct + np.asarray(correct_fraction) * doomed) / runs
+
+
+def accuracy_candidates(grids, score_field):
+    """Cutoffs and their first hits for the keep-answer replay, from strict to loose.
+
+    A stop changes correctness at a label transition only if it comes at or before that transition.
+    Each action can cross this boundary when it clears its prefix maximum. Within the resulting
+    cutoff intervals, use the loosest cutoff to save the most passes for the same correctness.
+    """
+    transitions, unavoidable = [], []
+    lowest_score, possible_gains = np.inf, 0
+    for grid in grids:
+        scores = getattr(grid, score_field)
+        prefix_max = np.maximum.accumulate(scores, axis=1)
+        transitions.append(prefix_max[:, :-1][grid.wrong[:, :-1] != grid.wrong[:, 1:]])
+        never_right_yet = np.logical_and.accumulate(grid.wrong, axis=1)
+        possible_gains += np.count_nonzero(grid.ends_wrong & ~never_right_yet[:, -1])
+        ends_right = ~grid.ends_wrong
+        unavoidable.append(np.max(scores[ends_right], axis=1, where=never_right_yet[ends_right], initial=-np.inf))
+        lowest_score = min(lowest_score, np.min(scores, where=scores > -np.inf, initial=np.inf))
+
+    # Any hit before the first right answer forces a loss even if the other action stops the run sooner.
+    # The no-stop policy has zero loss, so no optimum can have more forced losses than possible gains.
+    forced = np.concatenate(unavoidable)
+    floor = np.nextafter(lowest_score, -np.inf)
+    if len(forced) > possible_gains:
+        rank = len(forced) - possible_gains - 1
+        floor = max(floor, np.partition(forced, rank)[rank])
+    values = np.concatenate(transitions)
+    cuts = np.r_[np.unique(values[values > floor])[::-1], floor]
+    hits = [np.stack([first_hit(getattr(g, score_field), cutoff) for cutoff in cuts]) for g in grids]
+    return cuts, hits
+
+
+def best_accuracy_pair(grids, done, doomed, rate=DONE_RATE):
+    """Minimize net correct answers lost, then maximize saved passes, with a per-setting net loss cap."""
+    done_cuts, done_hits = done
+    doomed_cuts, doomed_hits = doomed
+    shape = (len(done_cuts), len(doomed_cuts))
+    losses = np.zeros(shape, dtype=np.int64)
+    saved = np.zeros_like(losses)
+    feasible = np.ones(shape, dtype=bool)
+    for grid, d, f in zip(grids, done_hits, doomed_hits, strict=True):
+        last = len(grid.passes) - 1
+        full_wrong = grid.ends_wrong.sum()
+        for i, done_hit in enumerate(d):
+            stop = np.minimum(np.minimum(done_hit, f), last)
+            net_loss = grid.wrong[np.arange(grid.runs), stop].sum(axis=1) - full_wrong
+            losses[i] += net_loss
+            saved[i] += (grid.N - grid.passes[stop]).sum(axis=1)
+            feasible[i] &= net_loss <= limit(grid.runs, rate)
+    lowest = losses[feasible].min()
+    best = np.flatnonzero(feasible & (losses == lowest))
+    k = best[np.argmax(saved.flat[best])]
+    i, j = np.unravel_index(k, shape)
+    return (float(done_cuts[i]), float(doomed_cuts[j])), int(saved[i, j]), int(lowest)
+
+
+def tighten_accuracy_pair(grids, cuts):
+    """Use the strictest cutoffs that preserve this pair's early stops and their actions."""
+    minimum = np.full(2, np.inf)
+    required = np.zeros(2, dtype=bool)
+    for grid in grids:
+        done = first_hit(grid.done_scores, cuts[0])
+        doomed = first_hit(grid.doomed_scores, cuts[1])
+        last = len(grid.passes) - 1
+        use_done = (done <= doomed) & (done < last)
+        use_doomed = (doomed < done) & (doomed < last)
+        required |= [use_done.any(), use_doomed.any()]
+        minimum[0] = min(minimum[0], grid.done_scores[use_done, done[use_done]].min(initial=np.inf))
+        minimum[1] = min(minimum[1], grid.doomed_scores[use_doomed, doomed[use_doomed]].min(initial=np.inf))
+    return tuple(float(np.nextafter(score, -np.inf)) if use else np.inf
+                 for score, use in zip(minimum, required, strict=True))
 
 
 def _events(scores):
@@ -153,18 +236,37 @@ def sweep_doomed(grids, done_cut, rate=DOOMED_RATE):
     return cuts, saved, false, feasible
 
 
-def _best(cuts, saved, false, feasible):
-    """(cut, passes saved, false decisions) of the most passes saved within the limits; ties to fewer false
-    decisions, then to the stricter cutoff. The first candidate, a rule that never fires, is always within them."""
+def _best(cuts, saved, errors, feasible):
+    """Return the best feasible (cutoff, passes saved, error count), preferring lower error and then stricter cutoffs
+    when savings tie. The first candidate, a rule that never fires, is always feasible."""
     most = saved[feasible].max()
     ties = np.flatnonzero(feasible & (saved == most))
-    k = ties[np.argmin(false[ties])]
-    return float(cuts[k]), int(saved[k]), int(false[k])
+    k = ties[np.argmin(errors[ties])]
+    return float(cuts[k]), int(saved[k]), int(errors[k])
 
 
 def best_done(grids, rate=DONE_RATE):
     """Step 1, done alone: (cut, passes saved, false done stops)."""
     return _best(*sweep_done(tuple(grids), rate))
+
+
+def best_done_by_accuracy(grids, rate=DONE_RATE):
+    """Maximize done-only passes saved subject to a net accuracy loss cap in every setting.
+
+    Return the cutoff, passes saved and net correct answers lost. Net loss is answers lost minus answers gained.
+    """
+    sweeps = [(grid.runs, *sweep_done_tradeoff([grid])) for grid in grids]
+    cuts = np.unique(np.concatenate([local_cuts for _, local_cuts, _, _ in sweeps]))[::-1]
+    saved = np.zeros(len(cuts), dtype=np.int64)
+    lost = np.zeros_like(saved)
+    feasible = np.ones(len(cuts), dtype=bool)
+    for runs, local_cuts, local_saved, local_lost in sweeps:
+        # A cutoff between two local candidates has the same replay as the stricter candidate.
+        at = np.searchsorted(-local_cuts, -cuts, side='right') - 1
+        saved += local_saved[at]
+        lost += local_lost[at]
+        feasible &= local_lost[at] <= limit(runs, rate)
+    return _best(cuts, saved, lost, feasible)
 
 
 def best_doomed(grids, done_cut, rate=DOOMED_RATE):

@@ -1,6 +1,7 @@
 """CPU checks of stage 15 (part 2): the four ways' scores and cutoffs, argmax beside the 3 cases, the per-action
 cutoff search (p2_cutoffs) against brute force, and the one-signal baselines' per-action choice, on generated runs."""
 
+from itertools import product
 import unittest
 
 import numpy as np
@@ -205,6 +206,90 @@ class PerActionTests(unittest.TestCase):
         # All 100 runs are right now, so done alone may stop every one, and then doomed gets none.
         _, (result,), _ = cut.choose_per_action([grid])
         self.assertEqual((result['done']['flags'], result['doomed']['flags']), (100, 0))
+
+
+class AccuracyCutoffTests(unittest.TestCase):
+    def test_answers_gained_offset_answers_lost(self):
+        wrong = np.zeros((100, 3), dtype=bool)
+        wrong[:2, 1] = True
+        wrong[2, -1] = True
+        done = np.full_like(wrong, -np.inf, dtype=float)
+        done[:, 1] = 1.0
+        grid = RunGrid(3, 1.0, np.arange(1, 4), wrong, done, np.full_like(done, 2.0))
+        cutoff, saved, lost = cut.best_done_by_accuracy([grid])
+        result = cut.replay_actions(grid, cutoff, np.inf)
+        self.assertEqual((saved, lost), (100, 1))
+        self.assertEqual((result['correct_gained'], result['correct_lost']), (1, 2))
+        self.assertEqual(result['passes_saved'], saved)
+        self.assertEqual(result['doomed']['flags'], 0)
+
+    def test_a_gain_in_one_setting_cannot_offset_a_loss_in_another(self):
+        wrong = np.zeros((100, 2), dtype=bool)
+        wrong[:2, 0] = True
+        done = np.full_like(wrong, 2.0, dtype=float)
+        done[:2, 0] = 1.0
+        grids = [RunGrid(2, T, np.array([1, 2]), labels, done, np.full_like(done, -np.inf))
+                 for T, labels in ((0.5, wrong), (1.0, wrong[:, ::-1]))]
+        best = cut.best_done_by_accuracy(grids)
+        self.assertEqual(best, (np.nextafter(2.0, -np.inf), 196, 0))
+        too_loose = [cut.replay_actions(grid, np.nextafter(1.0, -np.inf), np.inf) for grid in grids]
+        self.assertEqual([r['full_correct'] - r['replay_correct'] for r in too_loose], [2, -2])
+
+    def test_joint_accuracy_search_matches_exhaustive_replay(self):
+        rng = np.random.default_rng(20261207)
+        for trial in range(36):
+            grids = []
+            for N, T, runs in ((3, 0.5, 8), (5, 1.0, 10)):
+                z = rng.integers(-3, 4, (runs, N, 2)).astype(float)
+                z[rng.random(z.shape) < 0.1] = -np.inf
+                wrong = rng.random((runs, N)) < 0.6
+                if trial % 3 == 0:  # no second chance to gain an answer on these trajectories
+                    wrong = np.logical_and.accumulate(wrong, axis=1)
+                grids.append(RunGrid(N, T, np.arange(1, N + 1), wrong, z[..., 0], z[..., 1]))
+            rate = (0, 1) if trial % 2 else (1, 4)
+            axes = []
+            for field in ('done_scores', 'doomed_scores'):
+                values = np.unique(np.concatenate([getattr(g, field).ravel() for g in grids]))
+                axes.append([np.inf, *np.nextafter(values[values > -np.inf], -np.inf)])
+            options = []
+            for cuts in product(*axes):
+                results = [replay(g, *cuts) for g in grids]
+                loss = [r['correct_lost'] - r['correct_gained'] for r in results]
+                if all(n <= cut.limit(g.runs, rate) for n, g in zip(loss, grids, strict=True)):
+                    options.append((sum(loss), -sum(r['passes_saved'] for r in results)))
+            done = cut.accuracy_candidates(grids, 'done_scores')
+            doomed = cut.accuracy_candidates(grids, 'doomed_scores')
+            cuts, saved, lost = cut.best_accuracy_pair(grids, done, doomed, rate)
+            self.assertEqual((lost, -saved), min(options))
+            tight = cut.tighten_accuracy_pair(grids, cuts)
+            for grid in grids:
+                before, after = replay(grid, *cuts), replay(grid, *tight)
+                for key in ('passes_saved', 'replay_correct', 'correct_lost', 'correct_gained'):
+                    self.assertEqual(before[key], after[key])
+
+
+class DoomedAccuracyTests(unittest.TestCase):
+    def test_only_doomed_stops_use_the_assumed_accuracy(self):
+        wrong = np.array([
+            [False, True, True],  # done wins a tie at pass 1 and returns a correct answer
+            [False, True, True],  # doomed at pass 1 on a correct answer
+            [True, True, False],  # doomed at pass 2 on a wrong answer that would recover
+            [True, True, False],  # no flag, reaches N and returns a correct answer
+            [True, False, True],  # doomed at N, so the answer changes under the assumption and no passes are saved
+        ])
+        done = np.zeros(wrong.shape)
+        doomed = np.zeros(wrong.shape)
+        done[0, 0] = 1.0
+        doomed[[0, 1, 2, 4], [0, 0, 1, 2]] = 1.0
+        grid = RunGrid(3, 0.1, np.arange(1, 4), wrong, done, doomed)
+        keep = cut.replay_actions(grid, 0.5, 0.5)
+        self.assertEqual((keep['replay_correct'], keep['passes_saved'], keep['doomed']['flags']), (3, 5, 3))
+        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([keep], [0, 1 / 3, 0.5, 1]),
+                                   [0.4, 0.6, 0.7, 1.0])
+
+        done_only = cut.replay_actions(grid, 0.5, np.inf)
+        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([done_only], [0, 1]), [0.6, 0.6])
+        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([keep, done_only], [0, 1]), [0.5, 0.8])
 
 
 class BaselineTests(unittest.TestCase):

@@ -423,6 +423,19 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 
 **Stage 16 scoring outcome (2026-12-07).** Job 35990183 scored 103 recordings (17,460 runs) in 9 min 50 s on one sciCORE CPU. The 37 shared recordings reproduced the Part 1 reference logits. All Stage 15 hashes, first-stop counts and held-out head areas passed the checks. The all-settings baseline on GSM8K B and C saved more passes and preserved more accuracy than the four Part 2 learned ways. Job 35995124 executed both reports in 40 min 4 s on one CPU. Combined's paired AUPRC intervals against the base route were above zero in 16 of 16 Sudoku, 15 of 16 Maze and 7 of 16 GSM8K comparisons on B. [Reference numbers](../RESEARCH_PLAN.md#8-reference-numbers)
 
+**Done-only report correction (2026-12-07).** Only a done flag stops the run. Net run-accuracy loss is correct answers lost minus correct answers gained, divided by all runs in the setting. `best_done_by_accuracy` in `lib/p2_cutoffs.py` sweeps the possible first done stops on A and chooses the cutoff with the most passes saved while net loss is at most one percentage point in every setting. Ties favor lower net loss and then a stricter cutoff. The two one-signal baselines choose their done signals under the same criterion. Part 1 AND and 3-case argmax use their original decisions for done.
+
+The analysis uses the existing out-of-fold scores and signals of A, then replays the saved scores and signals of B and C. The original B and C results were already available when the cutoffs were recalibrated. The [reference numbers](../RESEARCH_PLAN.md#8-reference-numbers) give the done-only replays.
+
+**Two first-stop assumptions (2026-12-07, Pablo's request).** The [decisions report](report.ipynb) pairs those done rules with the Stage 15 doomed rules on the saved B and C trajectories. Part 1 AND and 3-case argmax use their original rules. The first flag stops the run, done wins ties, and a flag at $N$ counts with zero passes saved.
+
+- The opening tables keep the recorded answer at either flag.
+- The three task figures assume a correct answer with probability $X$ at every doomed stop. Expected accuracy is the sum of the correct done returns, the correct unflagged returns at $N$, and $X$ times the doomed stops, divided by all runs. The same first stops determine pass savings in both cases. The Sudoku and Maze figures include B1–B3, and the GSM8K figure includes C.
+
+**Joint accuracy cutoffs (2026-12-07, Pablo's request).** `p2_accuracy` jointly chooses the two cutoffs using the saved out-of-fold scores on A. It minimizes net answers lost under the keep-answer replay, with a cap of one percentage point in each setting. Among equally accurate pairs it chooses the most passes saved. The single-signal policies select both signals from all ordered pairs of the 15 existing signals, either per setting or across settings. Part 1 AND and 3-case argmax serve as references.
+
+The search uses the prefix maxima at correctness changes to group cutoffs with the same run accuracy. It skips cutoffs that would stop too many runs before their first correct answer to offset with all possible gains. It tightens the chosen cutoffs to preserve early actions. The result is `data/p2/stage15_accuracy/thresholds.json`. The decisions report uses it for the replays and cutoffs, shows the keep-answer accuracies as colored horizontal lines in the $X$ plots, and varies each done cutoff with its doomed cutoff held fixed. The heads report marks the new AND and 3-case operating points.
+
 ## 6. Counts
 
 - **Recordings:** the 69 replayed, and 132 new.

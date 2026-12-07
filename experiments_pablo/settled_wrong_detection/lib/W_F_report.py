@@ -15,6 +15,7 @@ from sklearn.metrics import precision_recall_curve, roc_curve
 
 from . import baseline_rules as br
 from . import report
+from .p2_accuracy import accuracy_policies
 from .p2_decisions import cutoffs
 from .p2_evaluate import areas, labels_of, mask_of, outputs_of
 from .p2_heads import COMBINED, OPTIONS, RECURRENT, ROUTES, STAGE13, STAGE14
@@ -110,21 +111,25 @@ def curve_panels(heads, tests):
     return fig, axes
 
 
+def mark_operating_point(axes, y, positive, weight, color, marker):
+    tp = weight[positive & y].sum()
+    pred = weight[positive].sum()
+    recall = tp / weight[y].sum()
+    axes[1].scatter((pred - tp) / weight[~y].sum(), recall, s=26, marker=marker, color=color, zorder=4)
+    if pred:
+        axes[0].scatter(recall, tp / pred, s=26, marker=marker, color=color, zorder=4)
+
+
 def operating_points(axes, task, head, y, scores, weight, color):
-    """The strict inequalities used by the frozen AND policy, marked on each marginal head curve."""
+    """Mark the calibrated AND cutoffs on each marginal head curve."""
     if head not in ('W', 'F'):
         return
-    done, doomed = cutoffs(frozen_ways()[task]['ways']['and'])
+    done, doomed = cutoffs(accuracy_policies()[task]['ways']['and'])
     points = [(scores > doomed, '^')] if np.isfinite(doomed) else []
     if head == 'W' and np.isfinite(done):
         points.append((scores >= -done, 'o'))  # complement of the strict done decision
     for positive, marker in points:
-        tp = weight[positive & y].sum()
-        pred = weight[positive].sum()
-        recall = tp / weight[y].sum()
-        axes[1].scatter((pred - tp) / weight[~y].sum(), recall, s=26, marker=marker, color=color, zorder=4)
-        if pred:
-            axes[0].scatter(recall, tp / pred, s=26, marker=marker, color=color, zorder=4)
+        mark_operating_point(axes, y, positive, weight, color, marker)
 
 
 def plot_binary_curves(with_signal):
@@ -160,7 +165,7 @@ def plot_binary_curves(with_signal):
     if not with_signal:
         fig.legend(handles=[Line2D([], [], marker='o', color=INK2, linestyle='none', label='Done boundary on $W$'),
                             Line2D([], [], marker='^', color=INK2, linestyle='none', label='AND doomed boundary')],
-                   loc='outside upper center', ncols=2, title='Frozen operating points')
+                   loc='outside upper center', ncols=2, title='First-stop cutoffs selected on A')
     plt.show()
 
 
@@ -173,8 +178,9 @@ def pr_and_roc_curves_against_one_signal():
 
 
 def three_case_curves():
-    _, axes = curve_panels(CASE_TITLES, tuple(TASKS))
+    fig, axes = curve_panels(CASE_TITLES, tuple(TASKS))
     for i, task in enumerate(TASKS):
+        cuts = cutoffs(accuracy_policies()[task]['ways']['cases'])
         for split in SPLITS[task]:
             rows = evaluated_rows(task, split)
             scores = chosen_scores(task, rows, 'cases')
@@ -185,9 +191,15 @@ def three_case_curves():
                 draw_curves(panels, label, scores[:, k], rows['weight'], split, style)
                 panels[0].axhline(np.average(label, weights=rows['weight']), linestyle=':', linewidth=0.8,
                                   color=style['color'])
+                if k < len(cuts) and np.isfinite(cuts[k]):
+                    marker = ('o', '^')[k]
+                    mark_operating_point(panels, label, scores[:, k] > cuts[k], rows['weight'], style['color'], marker)
                 for ax in panels:
                     ax.set_title(f'{TASKS[task]} · {title}', loc='left', fontsize=9.5)
                     ax.legend(loc='best', fontsize=8)
+    fig.legend(handles=[Line2D([], [], marker='o', color=INK2, linestyle='none', label='Done boundary'),
+                        Line2D([], [], marker='^', color=INK2, linestyle='none', label='Doomed boundary')],
+               loc='outside upper center', ncols=2, title='3-case cutoffs selected on A')
     plt.show()
 
 

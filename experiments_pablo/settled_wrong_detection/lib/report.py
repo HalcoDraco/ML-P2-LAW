@@ -1,7 +1,7 @@
-"""Part 2 decision report, from the frozen Stage 16 scores and replays.
+"""Part 2 decision report, from the saved predictions on A, B and C.
 
-The notebook calls one function per view. The same score rows drive the
-per-pass decisions and the first-stop checks against the evaluation JSON.
+The notebook calls one function per view. The stopping analysis and decision
+diagnostics use the two cutoffs calibrated together for run accuracy on A.
 Shared plotting and bootstrap helpers also serve the two head reports.
 """
 
@@ -14,14 +14,17 @@ from IPython.display import Markdown, display
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
+from matplotlib.ticker import PercentFormatter
 from scipy.special import log_expit
 from sklearn.metrics import average_precision_score
 
 from . import baseline_rules as br
 from .evaluate_stopping import TASK_NAMES, THRESHOLDS as PART1_THRESHOLDS
+from .p2_accuracy import accuracy_policies
 from .p2_baselines import ALL, SETTING, baseline_runs
-from .p2_cutoffs import CASES as CASE_KEYS, FALSE_CASES, replay_actions
-from .p2_decisions import THRESHOLDS, argmax_scores, cutoffs, grids_of, way_scores
+from .p2_cutoffs import CASES as CASE_KEYS
+from .p2_cutoffs import FALSE_CASES, expected_accuracy_after_doomed, replay_actions
+from .p2_decisions import THRESHOLDS, WAYS, argmax_scores, cutoffs, grids_of, way_scores
 from .p2_evaluate import SPLITS, STAGE16, chosen_outputs, new_chunk_rows, read_split
 from .p2_rows import sha256
 from .replay_rules import sweep_done_tradeoff
@@ -53,7 +56,7 @@ CRITICAL, ZERO = '#d03b3b', '#f0efec'
 SEQUENTIAL = LinearSegmentedColormap.from_list(
     'blue', ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b']
 ).with_extremes(bad=ZERO)
-MACRO = {'f1': 'Macro F1 at frozen cutoffs', 'auprc': 'Macro AUPRC of case scores'}
+MACRO = {'f1': 'Macro F1 at cutoffs selected on A', 'auprc': 'Macro AUPRC of case scores'}
 
 INK, INK2, MUTED, GRID, AXIS, SURF = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#c3c2b7', '#fcfcfb'
 TITLE_FONT = dict(size=13, weight='bold')  # a figure's title, set as its legend's title so the two never overlap
@@ -276,6 +279,10 @@ def frozen_ways():
     return json.loads(THRESHOLDS.read_text())
 
 
+def frozen_heads(task):
+    return {head: choice for way in frozen_ways()[task]['ways'].values() for head, choice in way['heads'].items()}
+
+
 @cache
 def stage16_results():
     path = STAGE16 / 'results.json'
@@ -357,18 +364,16 @@ def setup():
     """Apply the existing report style and verify the evaluation's frozen choices."""
     plt.rcParams.update(STYLE)
     stage16_results()
+    accuracy_policies()
     for method in BASELINES:
         baseline_results(method)
 
 
-def saved_replays(task, split, fresh=False):
+def reference_replays(task, split, fresh=False):
     entry = stage16_results()[task][split]
     suffix = '_B1_B3' if fresh else ''
-    methods = entry[f'ways{suffix}'] | {'part1_reference': entry[f'part1_reference{suffix}']}
-    for method in BASELINES:
-        _, baseline = baseline_results(method)
-        methods[method] = baseline['tasks' + suffix][task][split]
-    return {method: methods[method]['settings'] for method in METHODS}
+    return {'argmax': entry[f'ways{suffix}']['argmax']['settings'],
+            'part1_reference': entry[f'part1_reference{suffix}']['settings']}
 
 
 def case_scores(outputs, method):
@@ -398,14 +403,12 @@ def percentile_margin(reference, weight, values, cutoff):
 
 def baseline_scores(task, split, method):
     """Raw decision scores and percentile margins for the baseline's case rankings."""
-    choices, _ = baseline_results(method)
-    choice = choices[task]
     rows, train = evaluated_rows(task, split), training_rows(task)
     test_q, train_q = signal_rows(task, split), signal_rows(task, 'A')
     scores = np.empty((len(rows['W']), 2))
     margins = np.empty_like(scores)
     thresholds = np.empty_like(scores)
-    entries = choice['settings'] if method == 'baseline_setting' else [choice]
+    entries = accuracy_policies()[task]['baselines'][method]
     for entry in entries:
         if method == 'baseline_setting':
             N, T = entry['N'], entry['T']
@@ -422,12 +425,17 @@ def baseline_scores(task, split, method):
     return scores, thresholds, np.column_stack((margins, -margins.max(axis=1)))
 
 
-def replays_from_scores(rows, action_scores, action_cutoffs, keep=slice(None)):
+def grids_from_scores(rows, action_scores, keep=slice(None)):
     index = {key: rows[key][keep] for key in ('problem_id', 'pass_s', 'N', 'T')}
     y = (rows[key][keep] for key in ('W', 'F', 'weight'))
-    grids = grids_of(index, *y, *action_scores[keep].T)
+    return grids_of(index, *y, *action_scores[keep].T)
+
+
+def replays_from_scores(rows, action_scores, action_cutoffs, keep=slice(None)):
+    grids = grids_from_scores(rows, action_scores, keep)
     thresholds = action_cutoffs[keep]
-    return [replay_actions(grid, *thresholds[np.flatnonzero((index['N'] == grid.N) & (index['T'] == grid.T))[0]])
+    N, T = rows['N'][keep], rows['T'][keep]
+    return [replay_actions(grid, *thresholds[np.flatnonzero((N == grid.N) & (T == grid.T))[0]])
             for grid in grids]
 
 
@@ -435,11 +443,8 @@ def replays_from_scores(rows, action_scores, action_cutoffs, keep=slice(None)):
 def case_rows(task, split):
     """Scores, frozen decisions and checked replays on the pass grid."""
     rows = evaluated_rows(task, split)
-    ways = frozen_ways()[task]['ways']
-    selected = {}
-    for entry in ways.values():
-        selected.update(entry['heads'])
-    outputs = chosen_outputs(rows, selected)
+    ways = accuracy_policies()[task]['ways'] | {'argmax': frozen_ways()[task]['ways']['argmax']}
+    outputs = chosen_outputs(rows, frozen_heads(task))
     part1 = read_split(STAGE16 / f'{task}_{split}_part1.npz')
     if (part1['stage15_sha256'].item() != rows['stage15_sha256'].item()
             or part1['stage7_sha256'].item() != sha256(PART1_THRESHOLDS)):
@@ -447,9 +452,9 @@ def case_rows(task, split):
     prior = json.loads(PART1_THRESHOLDS.read_text())[task]
     prior_outputs = dict(W=part1['logits'][:, :1], F=part1['logits'][:, 1:])
     raw, cuts, scores, decisions = {}, {}, {}, {}
-    expected = saved_replays(task, split)
+    expected = reference_replays(task, split)
     fresh = new_chunk_rows(rows) if (task, split) in NEW_TESTS else None
-    expected_fresh = saved_replays(task, split, fresh=True) if fresh is not None else None
+    expected_fresh = reference_replays(task, split, fresh=True) if fresh is not None else None
     for method in METHODS:
         if method in BASELINES:
             raw[method], cuts[method], scores[method] = baseline_scores(task, split, method)
@@ -462,48 +467,109 @@ def case_rows(task, split):
             cuts[method] = np.broadcast_to(cutoffs(entry), raw[method].shape)
         fired = raw[method] > cuts[method]
         decisions[method] = np.where(fired[:, 0], 0, np.where(fired[:, 1], 1, 2))
-        if replays_from_scores(rows, raw[method], cuts[method]) != expected[method]:
-            raise ValueError(f'{task} {split} {method}: replay does not match stage 16')
-        if fresh is not None and replays_from_scores(rows, raw[method], cuts[method], fresh) != expected_fresh[method]:
-            raise ValueError(f'{task} {method}: B1–B3 replay does not match stage 16')
+        if method in expected:
+            if replays_from_scores(rows, raw[method], cuts[method]) != expected[method]:
+                raise ValueError(f'{task} {split} {method}: reference replay does not match stage 16')
+            if fresh is not None and replays_from_scores(rows, raw[method], cuts[method], fresh) != expected_fresh[method]:
+                raise ValueError(f'{task} {method}: B1–B3 reference replay does not match stage 16')
     return rows, raw, cuts, scores, decisions
+
+
+def net_loss(row):
+    return row['full_correct'] - row['replay_correct']
+
+
+@cache
+def first_stop_replays(task, split, fresh=False):
+    """Replay the first flag at the cutoffs calibrated for run accuracy."""
+    rows, raw, cuts, _, _ = case_rows(task, split)
+    keep = new_chunk_rows(rows) if fresh else slice(None)
+    return {method: replays_from_scores(rows, raw[method], cuts[method], keep) for method in METHODS}
 
 
 def totals(settings):
     keys = ('runs', 'budgeted_passes', 'passes_saved', 'full_correct', 'replay_correct', 'correct_gained', 'correct_lost')
-    out = {key: sum(row[key] for row in settings) for key in keys}
-    for rule in RULES:
-        for field in ('flags', 'false_positives'):
-            out[f'{rule}_{field}'] = sum(row[rule][field] for row in settings)
-    out['within'] = sum(all(row[rule]['false_positives'] <= row['limits'][rule] for rule in RULES) for row in settings)
-    return out
+    return {key: sum(row[key] for row in settings) for key in keys}
 
 
-def replay_table(tests, fresh=False):
+def accuracy_table(tests, fresh=False):
     blocks = []
     for task, split in tests:
         lines = []
-        for method, settings in saved_replays(task, split, fresh).items():
+        for method, settings in first_stop_replays(task, split, fresh).items():
             t = totals(settings)
             runs = t['runs']
-            errors = [f"{t[f'{r}_false_positives']:,}/{t[f'{r}_flags']:,} ({t[f'{r}_false_positives'] / runs:.1%})"
-                      for r in RULES]
+            doomed = sum(row['doomed']['flags'] for row in settings)
             lines.append([METHODS[method], f"{t['passes_saved'] / t['budgeted_passes']:.1%}",
                           f"{t['full_correct'] / runs:.1%} → {t['replay_correct'] / runs:.1%}",
-                          f"+{t['correct_gained']:,} / −{t['correct_lost']:,}", *errors, f"{t['within']}/{len(settings)}"])
+                          f"{-100 * net_loss(t) / runs:+.2f}", f"+{t['correct_gained']:,} / −{t['correct_lost']:,}",
+                          f'{doomed:,}'])
         label = 'B1–B3' if fresh else split
         blocks.append(f'**{TASKS[task]} {label} · {runs:,} runs**\n\n' + table(
-            ['Rule', 'Passes saved', 'Full → replay accuracy', 'Correct gained / lost',
-             'False done / flags (% of runs)', 'False doomed / flags (% of runs)', 'Settings within both limits'], lines))
+            ['Rule', 'Passes saved', 'Full → first-stop accuracy', 'Δ accuracy (pp)',
+             'Correct gained / lost', 'Doomed stops'], lines))
     display(Markdown('\n\n'.join(blocks)))
 
 
 def test_results():
-    replay_table(TESTS)
+    accuracy_table(TESTS)
+
+
+def gsm8k_shared_baseline():
+    """Show where the one cutoff pair saves passes on GSM8K."""
+    split_b = first_stop_replays('gsm8k', 'B')['baseline_all']
+    split_c = first_stop_replays('gsm8k', 'C')['baseline_all']
+    lines = []
+    for row_b, row_c in zip(split_b, split_c, strict=True):
+        N, T = row_b['N'], row_b['T']
+        if (N, T) != (row_c['N'], row_c['T']):
+            raise ValueError('GSM8K B and C have different settings')
+        rows = (row_b, row_c)
+        saved = [f"{row['passes_saved'] / row['budgeted_passes']:.1%}" for row in rows]
+        early_done = ' · '.join(f"{row['done']['early']}/{row['runs']}" for row in rows)
+        lost = ' / '.join(str(row['correct_lost']) for row in rows)
+        lines.append([N, f'{T:g}', *saved, early_done, lost])
+    display(Markdown(table(['$N$', '$T$', 'Passes saved B', 'Passes saved C', 'Done before $N$ (B · C)',
+                            'Correct lost (B / C)'], lines, align='rrrrrr')))
 
 
 def fresh_test_results():
-    replay_table(NEW_TESTS, fresh=True)
+    accuracy_table(NEW_TESTS, fresh=True)
+
+
+def doomed_accuracy_figure(task):
+    """Accuracy for each policy as X goes from zero to one, with the table's same first stops."""
+    panels = [(split, False) for split in SPLITS[task]]
+    if (task, 'B') in NEW_TESTS:
+        panels.append(('B', True))
+    fig, axes = plt.subplots(1, len(panels), figsize=(12.2, 5.1), sharey=True, layout='constrained', squeeze=False)
+    fractions = np.array([0.0, 1.0])
+    styles = METHOD_STYLES | {'product': METHOD_STYLES['product'] | {'linestyle': (0, (4, 2))}}
+    for ax, (split, fresh) in zip(axes[0], panels, strict=True):
+        replays = first_stop_replays(task, split, fresh)
+        full = totals(replays['and'])
+        runs = full['runs']
+        ax.axhline(full['full_correct'] / runs, color=INK, linestyle='-.', linewidth=1.25, label='Full-run accuracy')
+        for method, settings in replays.items():
+            keep_accuracy = sum(row['replay_correct'] for row in settings) / runs
+            ax.axhline(keep_accuracy, color=styles[method]['color'], linestyle='--', linewidth=1, alpha=0.55)
+            ax.plot(fractions, expected_accuracy_after_doomed(settings, fractions),
+                    label=METHODS[method], linewidth=1.8, **styles[method])
+        label = 'B1–B3' if fresh else split
+        ax.set_title(f'{label} · {runs:,} runs', loc='left')
+        ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 5))
+        ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax = axes[0, 0]
+    lower, upper = ax.get_ylim()
+    ax.set_ylim(max(0, lower), min(1, upper))
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(Line2D([], [], color=INK2, linestyle='--', linewidth=1, alpha=0.55))
+    labels.append('Keep flagged answer (rule colors)')
+    fig.legend(handles, labels, loc='outside upper center', ncols=3, title=TASKS[task], title_fontproperties=TITLE_FONT)
+    fig.supxlabel('Doomed stops that return a correct answer, $X$', color=INK2)
+    fig.supylabel('Expected run accuracy', color=INK2)
+    plt.show()
 
 
 def confusion_matrix(case, decision, weight=None):
@@ -522,13 +588,13 @@ def first_stop_matrix(settings):
 def confusion_figure(first_stop):
     all_counts = {}
     for test in TESTS:
-        rows, _, _, _, decisions = case_rows(*test)
-        replays = saved_replays(*test)
-        all_counts[test] = {
-            method: first_stop_matrix(replays[method]) if first_stop else
-            confusion_matrix(rows['cases_label'], decisions[method], rows['weight'])
-            for method in METHODS
-        }
+        if first_stop:
+            all_counts[test] = {method: first_stop_matrix(settings)
+                                for method, settings in first_stop_replays(*test).items()}
+        else:
+            rows, _, _, _, decisions = case_rows(*test)
+            all_counts[test] = {method: confusion_matrix(rows['cases_label'], decisions[method], rows['weight'])
+                                for method in METHODS}
     norm = Normalize(0, 1)
     fig, axes = plt.subplots(len(METHODS), len(TESTS), figsize=(13.5, 17), layout='constrained')
     for i, method in enumerate(METHODS):
@@ -643,89 +709,109 @@ def macro_by_n_and_t(metric):
     macro_plot(metric, ('N', 'T'))
 
 
+@cache
 def done_tradeoff(task, split, method):
-    rows, raw, cuts, _, _ = case_rows(task, split)
-    index = {key: rows[key] for key in ('problem_id', 'pass_s', 'N', 'T')}
-    grids = list(grids_of(index, rows['W'], rows['F'], rows['weight'], *raw[method].T))
-    cutoff = cuts[method][0, 0]
-    cut, saved, lost = sweep_done_tradeoff(grids)
-    at = np.flatnonzero(cut >= cutoff)[-1]
-    full = totals([replay_actions(grid, cutoff, np.inf) for grid in grids])
-    if (saved[at], lost[at]) != (full['passes_saved'], full['full_correct'] - full['replay_correct']):
-        raise ValueError(f'{task} {split} {method}: done sweep differs from the replay at the frozen cutoff')
+    rows, raw, thresholds, _, _ = case_rows(task, split)
+    grids = list(grids_from_scores(rows, raw[method]))
+    done_cut, doomed_cut = thresholds[method][0]
+    cut, saved, lost = sweep_done_tradeoff(grids, doomed_cut)
+    at = np.flatnonzero(cut >= done_cut)[-1]
+    full = totals(first_stop_replays(task, split)[method])
+    if (saved[at], lost[at]) != (full['passes_saved'], net_loss(full)):
+        raise ValueError(f'{task} {split} {method}: done sweep differs from the replay at the cutoff chosen on A')
     return 100 * (full['full_correct'] - lost) / full['full_correct'], 100 * saved / full['budgeted_passes'], at
 
 
 def accuracy_preserved_as_the_done_cutoff_varies():
     fig, axes = plt.subplots(2, len(TESTS), figsize=(14.5, 6.6), layout='constrained', sharex='row', sharey=True)
-    methods = {'and': '$W$ head', 'cases': '3 cases'}
     for (task, split), (full, detail) in zip(TESTS, axes.T, strict=True):
-        means = []
-        for method, label in methods.items():
+        means = {}
+        for method in WAYS:
             preserved, saved, at = done_tradeoff(task, split, method)
             targets, best = savings_frontier(preserved, saved)
             window = np.r_[95, targets[(targets > 95) & (targets < 100)], 100]
-            window_best = best[np.searchsorted(targets, window)]
-            means.append(np.dot(np.diff(window), window_best[1:]) / 5)
-            color = METHOD_STYLES[method]['color']
+            indices = np.searchsorted(targets, window)
+            window_best = np.r_[best, np.nan][indices]
+            mean = np.dot(np.diff(window), window_best[1:]) / 5
+            means[method] = f'{mean:.1f}%' if np.isfinite(mean) else '—'
+            style = METHOD_STYLES[method]
+            if method == 'product':
+                style = style | {'linestyle': (0, (4, 2))}
             for ax, x, y in ((full, targets, best), (detail, window, window_best)):
-                ax.step(x, y, where='pre', color=color, linewidth=1.6, label=label)
-                ax.scatter(preserved[at], saved[at], marker='^', s=34, facecolor=SURF, edgecolor=color, zorder=3)
+                ax.step(x, y, where='pre', linewidth=1.6, label=METHODS[method], **style)
+                ax.scatter(preserved[at], saved[at], marker='^', s=34, facecolor=SURF, edgecolor=style['color'], zorder=3)
         full.set_title(f'{TASKS[task]} {split}', loc='left')
-        detail.set_title(f'95–100% mean savings\n$W$: {means[0]:.1f}%   3 cases: {means[1]:.1f}%', loc='left', fontsize=9)
+        detail.set_title(f"95–100% mean savings\nAND {means['and']} · Product {means['product']}\n"
+                         f"Chain {means['chain']} · 3 cases {means['cases']}", loc='left', fontsize=9)
     axes[0, 0].set(ylim=(-3, 103), yticks=[0, 25, 50, 75, 100])
     axes[1, 0].set(xlim=(95, 100), xticks=np.arange(95, 101))
     fig.supxlabel('Run accuracy preserved (% of full-run accuracy)', color=INK2)
     fig.supylabel('Passes saved (% of full pass budget)', color=INK2)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     handles.append(Line2D([], [], marker='^', color=MUTED, markerfacecolor=SURF, linestyle='none'))
-    fig.legend(handles, labels + ['Done cutoff frozen on A'], loc='outside upper center', ncols=3,
-               title='Passes saved with done alone', title_fontproperties=TITLE_FONT)
+    fig.legend(handles, labels + ['Done cutoff selected on A'], loc='outside upper center', ncols=3,
+               title='Passes saved while varying done', title_fontproperties=TITLE_FONT)
     plt.show()
 
 
-def frozen_thresholds():
-    rows = []
-    prior = json.loads(PART1_THRESHOLDS.read_text())
-    for task, frozen in frozen_ways().items():
-        entries = {key: val for key, val in frozen['ways'].items() if key != 'argmax'}
-        entries['part1_reference'] = prior[task]
-        for method, value in entries.items():
-            done = value['tau_W']
-            doomed = value.get('tau_D', value.get('theta'))
-            done_text = 'Off' if done is None else f'{done:.7g}'
-            doomed_text = 'Off' if doomed is None else f'{doomed:.7g}'
-            rows.append([TASKS[task], METHODS[method], done_text, doomed_text])
-    display(Markdown(table(['Task', 'Rule', '$\\tau_W$', '$\\tau_D$ or $\\theta$'], rows, align='llrr')))
+def sweep_at_full_accuracy():
+    lines = []
+    for task, split in TESTS:
+        line = [f'{TASKS[task]} {split}']
+        for method in WAYS:
+            preserved, saved, _ = done_tradeoff(task, split, method)
+            within = saved[preserved >= 100]
+            line.append(f'{within.max():.1f}%' if within.size else '—')
+        lines.append(line)
+    display(Markdown(table(['Split', *[METHODS[method] for method in WAYS]], lines)))
+
+
+def accuracy_thresholds():
+    lines = []
+    for task, policy in accuracy_policies().items():
+        groups = {method: [entry] for method, entry in policy['ways'].items()} | policy['baselines']
+        for method, entries in groups.items():
+            settings = [row for entry in entries for row in entry['replay_A']]
+            t = totals(settings)
+            worst = max(100 * net_loss(row) / row['runs'] for row in settings)
+            if method in BASELINES:
+                thresholds = ['By signal', 'By signal']
+            else:
+                entry, = entries
+                values = entry['tau_W'], entry.get('tau_D', entry.get('theta'))
+                thresholds = ['Off' if value is None else f'{value:.7g}' for value in values]
+            lines.append([TASKS[task], METHODS[method], *thresholds, f"{t['passes_saved'] / t['budgeted_passes']:.1%}",
+                          f"{-100 * net_loss(t) / t['runs']:+.2f}", f'{worst:.2f}'])
+    display(Markdown(table(['Task', 'Rule', '$\\tau_W$', '$\\tau_D$ or $\\theta$', 'Passes saved on A',
+                            'Δ accuracy on A (pp)', 'Worst loss on A (pp)'], lines, align='llrrrrr')))
 
 
 def counts_by_setting():
     blocks = []
     for task, split in TESTS:
         lines = []
-        for method, settings in saved_replays(task, split).items():
+        for method, settings in first_stop_replays(task, split).items():
             for entry in settings:
-                flags = []
-                for rule in RULES:
-                    false = entry[rule]['false_positives']
-                    count = f'**{false}**' if false > entry['limits'][rule] else str(false)
-                    flags.append(f"{entry[rule]['flags']} ({count})")
+                flags = [f"{entry[rule]['flags']} ({entry[rule]['false_positives']})" for rule in RULES]
+                loss = net_loss(entry)
+                delta = f'{-loss:+d}'
+                if loss > entry['limits']['done']:
+                    delta = f'**{delta}**'
                 lines.append([METHODS[method], entry['N'], f"{entry['T']:g}", entry['runs'],
-                              f"{entry['passes_saved'] / entry['budgeted_passes']:.1%}", *flags,
-                              f"{entry['replay_correct'] - entry['full_correct']:+d}"])
+                              f"{entry['passes_saved'] / entry['budgeted_passes']:.1%}", *flags, delta])
         blocks.append(f'**{TASKS[task]} {split}**\n\n' + table(
             ['Rule', '$N$', '$T$', 'Runs', 'Passes saved', 'Done flags (false)', 'Doomed flags (false)', 'Δ correct'],
             lines))
     display(Markdown('<details>\n<summary>First-stop counts by setting</summary>\n\n'
-                     'Bold counts exceed the Part 2 limits.\n\n' + '\n\n'.join(blocks) + '\n\n</details>'))
+                     'Bold accuracy changes exceed the one-percentage-point loss cap used on A.\n\n'
+                     + '\n\n'.join(blocks) + '\n\n</details>'))
 
 
 def baseline_by_setting():
     blocks = []
     for method in BASELINES:
-        choices, _ = baseline_results(method)
-        for task, choice in choices.items():
-            entries = choice['settings'] if method == 'baseline_setting' else [choice]
+        for task, policy in accuracy_policies().items():
+            entries = policy['baselines'][method]
             lines = [
                 [entry.get('N', 'All'), f"{entry['T']:g}" if 'T' in entry else 'All',
                  br.signal_label(entry['done_signal']), entry['done_threshold'],
@@ -735,5 +821,5 @@ def baseline_by_setting():
             blocks.append(f'**{TASKS[task]} · {METHODS[method]}**\n\n' + table(
                 ['$N$', '$T$', 'Done signal', 'Done cutoff', 'Doomed signal', 'Doomed cutoff'], lines,
                 align='rrllll'))
-    display(Markdown('<details>\n<summary>Frozen single-signal choices</summary>\n\n' +
+    display(Markdown('<details>\n<summary>Calibrated single-signal choices</summary>\n\n' +
                      '\n\n'.join(blocks) + '\n\n</details>'))

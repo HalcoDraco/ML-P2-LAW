@@ -12,17 +12,20 @@ class ReplayTests(unittest.TestCase):
     def test_done_tradeoff_matches_replay_with_accuracy_gains_and_losses(self):
         wrong = np.array([[1, 0, 1, 1], [1, 1, 0, 0], [0, 1, 0, 1], [1, 1, 1, 1]], dtype=bool)
         scores = np.array([[1, 4, 5, 0], [2, 2, 5, 6], [0, 1, 2, 3], [-np.inf] * 4])
-        grids = [RunGrid(8, 1, np.array([1, 2, 4, 8]), wrong, scores, np.full(wrong.shape, 100.0)),
+        doomed = np.array([[0, 1, 2, 3], [0, 0, 3, 1], [1, 0, 2, 3], [0, 0, 0, 3]])
+        grids = [RunGrid(8, 1, np.array([1, 2, 4, 8]), wrong, scores, doomed),
                  RunGrid(5, 1, np.array([1, 3, 5]), np.array([[1, 0, 0], [0, 1, 1]], dtype=bool),
                          np.array([[3., 4., 5.], [1., 2., 4.]]), np.full((2, 3), 100.0))]
         cuts, saved, lost = sweep_done_tradeoff(grids)
         np.testing.assert_array_equal(cuts, np.r_[np.inf, np.nextafter(np.arange(6., -1., -1.), -np.inf)])
         self.assertLess(lost.min(), 0)
         self.assertGreater(lost.max(), 0)
-        for cutoff, passes, net in zip(cuts, saved, lost, strict=True):
-            out = [replay(grid, cutoff, np.inf) for grid in grids]
-            self.assertEqual(passes, sum(r['passes_saved'] for r in out))
-            self.assertEqual(net, sum(r['correct_lost'] - r['correct_gained'] for r in out))
+        for doomed_cut in (np.inf, 0.5, 2.5):
+            cuts, saved, lost = sweep_done_tradeoff(grids, doomed_cut)
+            for cutoff, passes, net in zip(cuts, saved, lost, strict=True):
+                out = [replay(grid, cutoff, doomed_cut) for grid in grids]
+                self.assertEqual(passes, sum(r['passes_saved'] for r in out))
+                self.assertEqual(net, sum(r['correct_lost'] - r['correct_gained'] for r in out))
 
     def test_joint_search_matches_brute_force_with_ties_and_competing_stops(self):
         rng = np.random.default_rng(7923)
