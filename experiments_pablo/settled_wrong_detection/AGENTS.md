@@ -83,8 +83,8 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_rows.py` | Part 2's rows of A, B or C: the 42 signals, Route A's nine vectors, Route B's features, the four heads' labels, run weights, and the folds of `data/p2/folds.json` |
 | `lib/p2_models.py` | Part 2's model families: focal loss and its map back, LightGBM (its own objective off, focal on), logistic regression on L-BFGS with implicit standardization, PCA, the GRU |
 | `lib/p2_heads.py` | Part 2, stages 13 and 14: every configuration's complexity and CV on A, the pair fits for stacking, the choice per head, the refits on all of A, and the scoring of new rows |
-| `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A, and argmax beside the 3 cases |
-| `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A, tested on B and C |
+| `lib/p2_decisions.py` | Part 2, stage 15: the four ways' cutoffs on A, and argmax beside the 3 cases; frozen in `data/p2/stage15/thresholds.json` on 2026-12-06 |
+| `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-06), tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16: B and C scored once with every refit, the ways and argmax replayed, part 1's reference on all of B, the heads' metrics |
 | `lib/test_p2_*.py` | Part 2's 29 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (and the baseline) |
 
@@ -103,7 +103,7 @@ On sciCORE, in this order. Each starts only when Pablo approves it, and ends wit
 | 6 | **Fits on A** for heads $W$ and $F$: the signals model, Route A and its variant, Route B and Combined, chosen by cross-validation; the best route per head | CPU job `35507616` | done 2026-12-04, 5.67 CPU-h |
 | 7 | **Thresholds**: replay the runs of A to choose $\tau_W$ and $\tau_D$ | CPU job `35513626` | done 2026-12-04, 0.052 CPU-h jointly with stage 8 |
 | 8 | **Test, once**, on B and C: ROC curves of both heads, the done and doomed rules per setting, and a short report | same job | done 2026-12-04 |
-| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); stages 12, 13 and 14 done 2026-12-06 (2.62 GPU-h, 415.4 CPU-h); stage 15 waits for Pablo's go |
+| 9–16 | **Part 2** (proposed 2026-12-05): review, code, per-slot models, third recordings, complexity, fits on A, cutoffs on A, test once. [Stages](SKETCH_P2.md#stages) · [Details](PLAN_P2.md#5-design-stage-by-stage) · [Code and commands](#part-2-code-and-commands) | sciCORE | stages 9 and 10 done 2026-12-05; stage 11 done 2026-12-06 (jobs `35625944`, `35645456`: log-loss and B+s only, refit with weight decay); stages 12, 13 and 14 done 2026-12-06 (2.62 GPU-h, 415.4 CPU-h); stage 15 done 2026-12-06 on the login CPU (0.57 CPU-h, no job); stage 16 waits for Pablo's go |
 
 For stage 6, Route A with PCA and Route B use fixed L2 regularization ($C = 1$) for both heads. The full-vector Route A variant chooses $C$ separately for each head by cross-validation on A. Fit the logistic-regression input scaling on the training problems in each fold. [Model design](SKETCH.md#models)
 
@@ -199,7 +199,35 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Chosen per head** (lowest CV log-loss of 20): Sudoku $W$ Combined A, $F$ Combined A (focal), $F \mid W$ Combined B+s, 3 cases Signals; Maze $W$, $F$ Recurrent on Signals, $F \mid W$ Combined B+s, 3 cases Recurrent on Signals (focal); GSM8K Recurrent on full-vector Route A for all four ($W$ and $F \mid W$ focal). The runner-up is within 0.5 SE for 9 of 12 heads. GSM8K (same A as part 1): $W$ 0.375 against part 1's 0.385, $F$ 0.611 against 0.612.
   - **Outputs:** `data/p2/stage14/<task>/selected.json` and `models.joblib`, all 80 configurations per task refit on all of A at their chosen complexity, for stage 16.
   - **Checks:** `data/p2/stage14_check.py` (login CPU, 4 min): selections, hashes and parameters match stage 13, every logistic refit converged, in-sample log-loss within 0.905–1.059 of stage 13's training loss. Before the jobs, `models.joblib` reloaded from disk scored the tests' synthetic task identically. Nothing of B or C read.
-  - **Next:** stage 15, cutoffs on A (`p2_decisions`, `p2_baselines`, login node, < 1 CPU-h), after Pablo's go. [Outcome](PLAN_P2.md#511-stage-14-choosing-and-refits-cpu)
+  - Stage 15 followed the same evening (next bullet). [Outcome](PLAN_P2.md#511-stage-14-choosing-and-refits-cpu)
+- **Part 2, stage 15, cutoffs on A, done on the login CPU (2026-12-06, Pablo's go).** No Slurm job and no cost: `p2_decisions` 6 min 30 s and `p2_baselines` 27 min, one thread each, side by side; 0.57 CPU-h with the check.
+  - **Frozen before B and C are read** (nothing of B or C was read):
+    - `data/p2/stage15/thresholds.json` (sha256 `c1dad308…`): each way's heads, score cutoffs, cutoffs in probability units and replay of A by setting, argmax's replay, and the hashes of stages 13 and 14 and of part 1's stage 7 thresholds.
+    - `data/p2/baseline_setting/choices.json` (`7169f124…`) and `data/p2/baseline_all/choices.json` (`3b07fcb9…`).
+    - Part 1's 15 signals for the 66 new recordings of A, added to `data/baseline/signals/`; part 1's 69 files are unchanged.
+  - **The ways on A** (out-of-fold heads of stage 13 at stage 14's choice; runs 11,000, 5,500 and 640; flags with the false ones in parentheses):
+
+    | Task | Way | Done when | Doomed when | Passes saved | Done | Doomed | Correct answers lost |
+    |---|---|---|---|---:|---:|---:|---:|
+    | Sudoku | AND | $p(W) < 0.0903$ | $\min\{p(W), p(F)\} > 0.9322$ | 96.9% | 10,272 (60) | 716 (42) | 96 |
+    | Sudoku | Product | same | $p(W)\,p(F) > 0.9318$ | 96.9% | 10,275 (60) | 712 (39) | 93 |
+    | Sudoku | Chain | same | $p(W)\,p(F \mid W) > 0.9314$ | 96.7% | 10,279 (60) | 699 (35) | 89 |
+    | Sudoku | 3 cases | $p(\text{right now}) > 0.9104$ | $p(\text{wrong, ends wrong}) > 0.9465$ | 96.6% | 10,287 (75) | 688 (28) | 96 |
+    | Maze | AND | $p(W) < 0.0488$ | $\min > 0.8300$ | 30.9% | 1,586 (55) | 220 (47) | 38 |
+    | Maze | Product | same | $> 0.7873$ | 30.4% | 1,586 (55) | 196 (47) | 37 |
+    | Maze | Chain | same | $> 0.7635$ | 30.9% | 1,586 (55) | 223 (36) | 24 |
+    | Maze | 3 cases | $> 0.9462$ | $> 0.7571$ | 26.4% | 1,326 (45) | 172 (42) | 26 |
+    | GSM8K | AND | $p(W) < 0.0834$ | $\min > 0.8104$ | 10.4% | 38 (4) | 25 (5) | 7 |
+    | GSM8K | Product | same | $> 0.8079$ | 10.4% | 38 (4) | 25 (5) | 7 |
+    | GSM8K | Chain | same | $> 0.9003$ | 10.4% | 38 (4) | 24 (3) | 4 |
+    | GSM8K | 3 cases | $> 0.8650$ | $> 0.8712$ | 8.5% | 45 (2) | 12 (3) | 1 |
+
+    - Every way meets the 1% limit in every setting; the false decisions are 0.25–1.00% of the runs per rule (1.00%: Maze's done, 55 runs). False flags make at most 1.7 points of the passes saved (Maze AND).
+    - Part 1's AND on part 1's A: 96.9, 45.9 and 12.1% (Sudoku and Maze: A0 only, a quarter of part 2's A, so not comparable; GSM8K: the same A, where part 2's AND saves 10.4% with 4 false done and 5 false doomed against part 1's 2 and 5).
+  - **Argmax beside the 3 cases** (reported only): 97.8, 98.5 and 97.3% of passes saved, but false done 3.7, 12.5 and 4.8% and false doomed 4.5, 6.4 and 34.8% of the runs, over the limit in every setting; 839, 541 and 236 correct answers lost.
+  - **Baselines on A** (passes saved): per setting 93.3, 3.2 and 5.8% (GSM8K identical to part 1's choices, as its A is unchanged); for all settings 91.7, 1.2 and 1.3%, with done at max JS ≤ 1.42 × 10⁻⁴, min log-gap ≥ 140.3 and max entropy ≤ 2.7 × 10⁻²⁶, and doomed at mean TV ≥ 0.971, mean TV ≥ 0.875 and max top-1 surprisal ≥ 2.617. Their doomed flags are often false: 109 of 174, 55 of 130 and 5 of 32 per setting; 86 of 103, 53 of 64 and 1 of 10 for all settings.
+  - **Check** (`data/p2/stage15_check.py`, login CPU, 75 s; `stage15_check.json` and `.log`): a per-run replay written for the check reproduces every saved result of A (4 ways, argmax, both baselines, every setting); every way and baseline within the 1% limit; no neighboring pair of candidate cutoffs saves more within the limit; the cutoffs in probability units decide like the score cutoffs except on rows sitting on a cutoff; the 66 new recordings of A recompute to their cached signals; no signal file exists for the new recordings of B; part 1's cache unchanged.
+  - **Next:** stage 16, test once on B and C (`p2_baselines --test`, `p2_evaluate`; a CPU job, Sudoku's B has 240,000 rows), after Pablo's go, with the form of the reports his choice (PLAN_P2.md §5.13). `p2_evaluate`'s docstring still says 104 configurations per task, the count before stage 11 dropped B−s; the code scores the 80 of `models.joblib`. [Outcome](PLAN_P2.md#512-stage-15-cutoffs-on-a-cpu)
 
 ## Recording and reading the data
 
@@ -512,7 +540,7 @@ Stage 10, code (2026-12-05, Pablo's go). The design is in [SKETCH_P2.md](SKETCH_
 - **Stages 13 and 14** run one job per task, with forked worker processes of one thread each (`p2_heads` refuses several workers otherwise). Each unit of work is saved in `parts/` as it finishes, so a stopped job resumes where it was.
 - **Stage 12 has an optional pilot** (`p2_recordings --pilot`, 8 problems × 8 passes, as part 1's stage 2), into `data/p2/pilot/`.
 
-**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage14_check.py` with its `.json` and `.log` (stage 14's check on the login CPU, local to the sciCORE checkout), `stage15/thresholds.json`, `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`), `stage16/` (`<task>_<split>.npz`, `results.json`).
+**Outputs, all under `data/p2/`:** `route_b_comparison/` (stage 11's comparison of versions and losses, job `35625944`), `route_b_models/` (stage 11's kept bundles, B+s with log-loss and weight decay, `training.json`, `choice.md`, then `loss.json`), `stage11_fit_check.py` and `stage11_reg_check.py` with their `.json` and `.log` (the over- and underfitting check and the check of the refit), `stage11_check.py` with its `.json` and `.log` (stage 11's check on the login CPU, local to the sciCORE checkout like part 1's postflight scripts), `replays/` and `recordings/` (stage 12), `stage12_verification.json`, `folds.json` (written by the first stage 13 run), `stage13/<task>/` (`cv.json`, `oof.npz`, `parts/`), `stage14/<task>/` (`selected.json`, `models.joblib`, `parts/`), `stage14_check.py` with its `.json` and `.log` (stage 14's check on the login CPU, local to the sciCORE checkout), `stage15/` (`thresholds.json`, and `run.log`, the log of `p2_decisions`), `baseline_setting/` and `baseline_all/` (`choices.json`, then `results.json`; `baseline_all/run.log` is the log of `p2_baselines`'s choice on A), `stage15_check.py` with its `.json` and `.log` (stage 15's check on the login CPU, local to the sciCORE checkout), `stage16/` (`<task>_<split>.npz`, `results.json`). Stage 15 also added part 1's 15 signals of the 66 new recordings of A to part 1's cache, `data/baseline/signals/`; stage 16's `--test` adds those of B.
 
 **Where the plan's pieces are:**
 
@@ -580,9 +608,14 @@ sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job
   .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_heads --task sudoku --refit --workers 8
 PYTHONPATH=$PWD OMP_NUM_THREADS=4 .venv/bin/python -u experiments_pablo/settled_wrong_detection/data/p2/stage14_check.py
 
-# Stage 15 (login node): the ways' cutoffs and both baselines, before B and C are read
-.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_decisions
-.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines
+# Stage 15 (login node, one thread each; run side by side on 2026-12-06: 6 min 30 s and 27 min): the ways' cutoffs and
+# both baselines, before B and C are read, then the check (75 s) -> data/p2/stage15_check.json. p2_baselines refuses to
+# run over its frozen choices; p2_decisions rewrites thresholds.json from stages 13 and 14 without asking, so do not
+# rerun it (stage 16's archives record that file's hash and stop if it changes)
+# (the run's logs: data/p2/stage15/run.log and data/p2/baseline_all/run.log)
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_decisions
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.p2_baselines
+PYTHONPATH=$PWD OMP_NUM_THREADS=1 .venv/bin/python -u experiments_pablo/settled_wrong_detection/data/p2/stage15_check.py
 
 # Stage 16: test once (CPU job)
 .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.p2_baselines --test
