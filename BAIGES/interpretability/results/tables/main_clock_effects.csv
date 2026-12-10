@@ -1,0 +1,4 @@
+task,kind,budget,comparison,clock,n,blocks,effect_pp,low_pp,high_pp,p,a_correct,b_correct,a_only,b_only,holm_p
+math,unrelated,64,restart_minus_hold_reuse,paired_clocks,500,250,25.2,21.4,29.2,6.162975822039155e-33,133,7,128,2,8.504906634414034e-31
+sudoku,unrelated,64,restart_minus_hold_reuse,paired_clocks,500,250,11.6,8.6,14.6,5.440092820663267e-15,478,420,59,1,6.038503030936226e-13
+maze,unrelated,64,restart_minus_hold_reuse,paired_clocks,500,250,9.8,7.000000000000001,12.8,1.233502189279534e-11,488,439,51,2,1.2705072549579201e-09

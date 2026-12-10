@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "task": "sudoku",
+  "count": 1000,
+  "steps": 64,
+  "seed": 202612010,
+  "batch_size": 16,
+  "temperature": 1.0,
+  "checkpoint_sha256": "00741c372ccc86dac802b0e9c437fc728b608eb80072ac3827194176f7fc59dd",
+  "cases_sha256": "0c7b6285fd3bde5ac5a33826da8f2c581c3479febcb6d28a9a96d91820b8d59c",
+  "width": 512,
+  "points": [
+    "middle",
+    "last"
+  ],
+  "coordinate_projection": null,
+  "initial_eighth_excluded": true,
+  "centering_controls": [
+    "raw_motion",
+    "vector_global_removed",
+    "vector_fluctuation"
+  ],
+  "replication_count": 128,
+  "selection": "First 1000 frozen geometry inputs; no outcome filtering",
+  "worker_sha256": "314b1b596adb31db7f76a688b36463d6d86b22f41ce49a7ae9d7d6f337fe29e5",
+  "torch": "2.7.1+cu128",
+  "cuda": "12.8"
+}

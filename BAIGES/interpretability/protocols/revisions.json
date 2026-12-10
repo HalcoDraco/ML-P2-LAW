@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "seed": 20261208,
+  "target": 500,
+  "source_steps": 64,
+  "stable_last": 3,
+  "budgets": [8, 16, 32, 64],
+  "temperature": 1.0,
+  "decoder": "argmax",
+  "eps": 0.00001,
+  "math_max_prompt": 300,
+  "sudoku_candidate_limit": 1600,
+  "bootstrap_replicates": 2000,
+  "selection": "First correct, last-three-token-stable originals in frozen input order; revised predictions never select sources. Exhaustion is reported as a shortfall.",
+  "clock": "restart uses a complete native grid for each budget; hold repeats the actual final model-input t of the source, with one 64-pass trajectory and prefix readouts",
+  "scope": "Conditional adaptation from correct stable states; not autonomous error repair, standard benchmark accuracy, or matched total compute from scratch.",
+  "storage": "Private Scratch retains exact original carry anchors and compressed branch records; Home retains code, data manifests, progress and compact tables. No automatic deletion."
+}

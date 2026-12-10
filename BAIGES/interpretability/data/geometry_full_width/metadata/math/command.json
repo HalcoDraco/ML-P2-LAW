@@ -1,0 +1,20 @@
+[
+  "/home/baiges/topoformer-experiments/alignment-20261207-164259/.venv/bin/python",
+  "-u",
+  "-m",
+  "BAIGES.interpretability.geometry.full_width",
+  "--task",
+  "math",
+  "--checkpoint",
+  "/home/baiges/topoformer-experiments/alignment-20261207-164259/source/assets/math.ckpt",
+  "--cases",
+  "/home/baiges/topoformer-experiments/dynamics-20261130-175703/reports/math/cases.jsonl",
+  "--output",
+  "/home/baiges/topoformer-experiments/full-width-20261208-194255/results/math",
+  "--scratch",
+  "/scratch/baiges/topoformer-experiments/full-width-20261208-194255/math",
+  "--count",
+  "1000",
+  "--batch-size",
+  "4"
+]

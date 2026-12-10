@@ -1,0 +1,32 @@
+{
+  "checkpoint_sha256": "00741c372ccc86dac802b0e9c437fc728b608eb80072ac3827194176f7fc59dd",
+  "device": "cpu",
+  "task": "sudoku",
+  "examples": 1,
+  "passes": 4,
+  "exact_fields": [
+    "features",
+    "initial_tokens",
+    "layer_features",
+    "layer_steps",
+    "position_relative",
+    "prefix_lengths",
+    "probability_metrics",
+    "projected",
+    "projection",
+    "scalars",
+    "times",
+    "tokens",
+    "tracked_positions",
+    "vector_coherence"
+  ],
+  "max_absolute_difference": 0,
+  "scoring_matches": true,
+  "scope": "Port equivalence against the original study collector, not a new experimental result",
+  "ported_modules_sha256": {
+    "native.py": "4690158bb79b1a6a30a79f3602138a0bd28fccc6b25ea3d39207e1069fbd4724",
+    "runtime.py": "85a10cf31f3d7ea82a280b9a700bde7cbd4cf691728b5ed002dbd11e64a7c020",
+    "geometry/collect.py": "0713da49615a10feef309439d44b6131cc1c5cce42027660fbdc44f056ec4b0f",
+    "geometry/measure.py": "969aebd2c7c8b14513b4f234fc81bfd41c3a1fc25354c296269ff0ec88ab6d59"
+  }
+}

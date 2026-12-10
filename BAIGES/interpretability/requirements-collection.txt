@@ -1,0 +1,7 @@
+# Add inside a private environment that already has the cluster's PyTorch/CUDA.
+# Do not reinstall torch or replace CUDA libraries. Historical versions are in protocols/.
+omegaconf>=2.3,<3
+einops>=0.8,<1
+tokenizers>=0.21,<1
+huggingface_hub>=0.28,<2
+datasets>=3,<5

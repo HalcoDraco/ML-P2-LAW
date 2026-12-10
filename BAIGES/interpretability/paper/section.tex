@@ -1,0 +1,86 @@
+% Integrable report section, with generated figures and numerical tables.
+{\Large\bfseries Internal structure and adaptability\par}
+\vspace{4pt}
+How does LAW organize its internal states, and does a solved state help when the problem changes?
+
+\begin{minipage}{\textwidth}
+\includegraphics[width=\linewidth]{latent_geometry.pdf}
+\captionof{figure}{(a,b) Similarity of internal updates between cells, averaged by relative position. Self-pairs are omitted. (c) Effective dimension across layers of the final pass, followed by the next-pass state.}
+\label{interp:geometry}
+\end{minipage}\par
+
+\begin{multicols}{2}
+\studysection{1. Coordination across cells}
+At block 4 of 8, we track vectors $h_{s,i}$ for cell $i$ at pass $s$.
+From increments $\Delta h_{s,i}=h_{s+1,i}-h_{s,i}$, we remove shared motion across
+cells and each cell's mean motion, obtaining $u_{s,i}$. Update similarity is
+\begin{equation}
+R_{ij}=\frac{\sum_s u_{s,i}^{\top}u_{s,j}}
+{\sqrt{\sum_s\|u_{s,i}\|^2}\sqrt{\sum_s\|u_{s,j}\|^2}}.
+\label{interp:motion}
+\end{equation}
+Figure~\ref{interp:geometry}a,b averages similarities by offset within each problem,
+then across 1,000 problems per task. Every measured cell is a reference;
+$(0,1)$ denotes horizontal neighbors.
+
+Sudoku updates align along rows and columns. Maze alignment peaks locally.
+The geometry of these coordinated changes follows the spatial organization of
+each task. Task relations enter only the interpretation of the measured maps.
+
+\studysection{2. From token mixtures to internal features}
+For the same 1,000 problems per task, we follow eight sampled answer positions
+each through the final pass: 8,000 vectors per layer. Widths stay 768 for TinyGSM,
+512 for Sudoku and 256 for Maze.
+
+PCA orders directions by variance $\lambda_1\geq\lambda_2\geq\cdots$.
+The number explaining 90\% is
+\begin{equation}
+d_{90}=\min\!\left\{k:\textstyle\sum_{j=1}^{k}\lambda_j\geq0.9\sum_j\lambda_j\right\}.
+\label{interp:dimension}
+\end{equation}
+Input, internal peak and feedback give
+$\SudokuInputDim\!\to\!\SudokuPeakDim\!\to\!\SudokuCarryDim$ for Sudoku,
+and $\MazeInputDim\!\to\!\MazePeakDim\!\to\!\MazeCarryDim$ for Maze.
+TinyGSM reaches an internal minimum,
+$\MathInputDim\!\to\!\MathMinDim\!\to\!\MathCarryDim$ (Fig.~\ref{interp:geometry}c).
+
+LAW feeds back $c=\sum_k p_kE_k$, with $\sum_kp_k=1$.
+Mixtures of $K$ embeddings occupy at most $K-1$ affine dimensions.
+The leading eight Sudoku components and single Maze component capture over
+99.99\% of feedback variance, consistent with nine digits and two path/empty labels.
+
+We hypothesize that grid layers distinguish contexts sharing an output symbol.
+TinyGSM's internal decrease may reflect shared features across varied code tokens.
+These profiles describe variance across problems and positions.
+
+\columnbreak
+\studysection{3. Revising a solved problem}
+For each task, we revise 500 different problems solved after 64 passes with
+identical output tokens over the last three. The new prompt stays fixed.
+We keep the response state or reset it randomly, restarting $t$ in both cases.
+Each budget is a separate run of 8, 16, 32 or 64 extra passes.
+
+\begin{minipage}{\linewidth}
+\includegraphics[width=\linewidth]{revision_main.pdf}
+\captionof{figure}{GSM8K revision study. Revised problems solved (\%) after keeping or resetting the response state. Both conditions restart $t$.}
+\label{interp:revision_curves}
+\end{minipage}\par
+
+GSM8K provides the math sources and replacement questions; GSM-Plus supplies
+number edits and answer-preserving rewordings (Fig.~\ref{interp:revision_curves}).
+
+For number edits, keeping the state solves 86.6\% versus 53.0\% after 8 passes.
+The gap falls to three points at 64 passes. Rewording preserves the answer,
+yet gives 47.0\% versus 79.6\%. New questions give 26.6\% versus 93.4\%
+at 64 passes.
+
+Local Sudoku edits favor keeping the state (100\% versus 96.8\% at 64 passes),
+while Maze gaps are small.
+
+Refinement may depend on how well the old response structure fits the new prompt.
+Reusing structure helps number edits, yet can destabilize valid solutions after
+rewording. Keeping the old answer would be correct there, implicating revision itself.
+
+Tables~\ref{interp:full_revision}--\ref{interp:full_dimensions} provide clock
+controls, math budget effects and layer dimensions, respectively.
+\end{multicols}

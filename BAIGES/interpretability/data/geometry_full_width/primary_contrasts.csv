@@ -1,0 +1,5 @@
+task,point,source,metric,relation,split,n,mean,ci_low,ci_high,matched_pairs,p,holm_p
+math,block_06,full_width,vector_fluctuation,same_identifier_exact_token_pair,confirmation_new,338,0.0150814447903737,-0.024641730059812447,0.05510054720229867,1115,0.4547545245475452,0.4547545245475452
+maze,block_04,full_width,vector_fluctuation,connected_vs_disconnected_exact_token_pair,confirmation_new,870,0.011482033130267043,0.010855783126661647,0.012099178602574744,517188,9.999000099990002e-05,0.00039996000399960006
+maze,block_04,full_width,vector_fluctuation,direct_vs_detour_exact_token_pair,confirmation_new,872,0.02367247958610814,0.023155329381573893,0.024201519720912546,873563,9.999000099990002e-05,0.00039996000399960006
+sudoku,block_04,full_width,vector_fluctuation,row_exact_distance_token_pair,confirmation_new,872,0.15987525422354576,0.15838645178197977,0.16143264087673198,13962,9.999000099990002e-05,0.00039996000399960006

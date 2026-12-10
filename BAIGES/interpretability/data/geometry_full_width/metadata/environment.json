@@ -1,0 +1,6 @@
+{
+  "python": "/home/baiges/topoformer-experiments/alignment-20261207-164259/.venv/bin/python",
+  "tokenizer": "/home/baiges/topoformer-experiments/alignment-20261207-164259/source/experiments_pablo/.cache/huggingface/hub/models--HuggingFaceTB--SmolLM-135M/snapshots/1d461723eec654e65efdc40cf49301c89c0c92f4/tokenizer.json",
+  "torch": "2.7.1+cu128",
+  "torch_file": "/opt/conda/lib/python3.11/site-packages/torch/__init__.py"
+}
