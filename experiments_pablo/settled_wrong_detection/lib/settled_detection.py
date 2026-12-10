@@ -13,12 +13,16 @@ The learned rules (Pablo's re-choice of 2026-12-10, from the heads' saved output
 - 3 cases: stop when the 3-case head's p(wrong now, ends right) < cutoff, one output of that head.
 - OR rule: stop when p(W) < cutoff 1 (done) or p(W) p(F) > cutoff 2 (doomed). Heads W and F.
 A single-cutoff rule is a done score with doomed off (-inf scores, never above a cutoff). Each head can come from any
-of its 20 configurations (stage 13: 10 routes, log-loss or focal), so a task has 400, 20 and 400 combinations. Every
-combination's exact staircase on A (stage 13's out-of-fold outputs; below) gives its curve on A, and the combination
-whose curve has the largest area above 95% on A (area_above, as in the figure) is kept, ties to the first in route
-order (combination_areas). Its cutoffs are those of its staircase, and B and C replay its refits (stage 14's, scored
-at stage 16). The four ways with stage 14's heads, this report's rules until then, are kept with that version of the
-report in data/p2/settled_detection/four_ways_2026-12-10/.
+of its 20 configurations (stage 13: 10 routes, log-loss or focal), so a task has 400, 20 and 400 combinations. The
+combination kept is the one with the largest area above 95% (area_above, as in the figure) cross-validated over A's 5
+folds (Pablo's request of 2026-12-10, late evening; cv_points, combination_areas), ties to the first in route order:
+for each fold, the cutoffs are chosen on the other 4 folds (stage 13's out-of-fold outputs) at every target as below,
+tightened there, and replayed on the fold; at each target the 5 held-out folds are pooled into one point. Targets
+under CV_LOWEST (85%) of the training folds' correct answers are left out, since they keep far less than 95% (main()
+checks the lowest target's). The kept combination's cutoffs are then chosen on all of A, and B and C replay its
+refits (stage 14's, scored at stage 16). Until then (2026-12-10 evening, git commit 9c80fcd) the combination was
+chosen by the area of its staircase on all of A, in sample; the four ways with stage 14's heads, this report's rules
+before that, are kept with that version of the report in data/p2/settled_detection/four_ways_2026-12-10/.
 
 For each target, a share of A's correct answers at N, a rule's cutoffs are chosen together on A to save the most
 passes while keeping at least that share, pooled over A's settings; ties go to more correct answers on A. Every target
@@ -88,9 +92,12 @@ CRITERION = ('The first flag stops the run and keeps its answer. For each target
              'pooled over the settings of A, the cutoffs (and a baseline its two signals) are chosen together on A to '
              'save the most passes; ties go to more correct answers on A. Each choice is tightened to the strictest '
              'cutoffs with the same stops on A.')
+CV_LOWEST = 85  # %: the lowest target, of the training folds' correct answers at N, replayed on a held-out fold
 HEADS_CRITERION = ('A learned rule reads each of its heads from any of the 20 configurations of stage 13 (route and '
-                   'option); of all combinations, the one whose staircase on A (out-of-fold outputs) has the largest '
-                   'area above 95% of accuracy preserved, ties to the first in route order.')
+                   'option); of all combinations, the one with the largest area above 95% of accuracy preserved, '
+                   "cross-validated over A's 5 folds (stage 13's, out-of-fold outputs): cutoffs chosen on 4 folds at "
+                   f'every target from {CV_LOWEST}% of their correct answers up, tightened, replayed on the fifth, '
+                   'pooled over the folds at each target; ties to the first in route order.')
 OFF = -1  # a learned rule's signal index: the rule reads its heads, not a signal
 
 
@@ -398,11 +405,105 @@ def area_of(correct, saved, ends):
     return float(area_above(x, y))
 
 
+def first_hits(scores, cuts):
+    """Each run's first grid pass with a score above each cutoff, the number of grid passes when none: (cuts, runs).
+    The first pass whose score exceeds a cutoff is the first where the score's running maximum does, so one sorted
+    search per run serves every cutoff."""
+    if np.isnan(scores).any():
+        raise ValueError('a score is NaN')
+    if np.isneginf(scores).all():  # a flag that is off (the single-cutoff rules' doomed) never fires
+        return np.full((len(cuts), len(scores)), scores.shape[1], dtype=np.int64)
+    running = np.maximum.accumulate(scores, axis=1)
+    hits = np.empty((len(cuts), len(scores)), dtype=np.int64)
+    for r, values in enumerate(running):
+        hits[:, r] = np.searchsorted(values, cuts, 'right')
+    return hits
+
+
+def subset(grids, keep):
+    """The grids' runs where keep (one boolean array per grid) holds."""
+    return [RunGrid(g.N, g.T, g.passes, g.wrong[m], g.done_scores[m], g.doomed_scores[m])
+            for g, m in zip(grids, keep, strict=True)]
+
+
+def tightened_many(grids, done_cuts, doomed_cuts):
+    """tighten_accuracy_pair for many pairs of cutoffs at once: each flag just below its lowest score at a stop it
+    makes before the last grid pass (done wins a tie), or never (inf) when it makes none."""
+    low = np.full((2, len(done_cuts)), np.inf)
+    used = np.zeros((2, len(done_cuts)), dtype=bool)
+    for g in grids:
+        done, doomed = first_hits(g.done_scores, done_cuts), first_hits(g.doomed_scores, doomed_cuts)
+        last, runs = len(g.passes) - 1, np.arange(g.runs)
+        for k, (hit, scores, use) in enumerate(((done, g.done_scores, (done <= doomed) & (done < last)),
+                                                (doomed, g.doomed_scores, (doomed < done) & (doomed < last)))):
+            if not use.any():
+                continue
+            value = scores[runs, np.minimum(hit, last)]
+            low[k] = np.minimum(low[k], np.where(use, value, np.inf).min(axis=1, initial=np.inf))
+            used[k] |= use.any(axis=1)
+    return tuple(np.where(used[k], np.nextafter(low[k], -np.inf), np.inf) for k in (0, 1))
+
+
+def replayed_many(grids, done_cuts, doomed_cuts):
+    """Correct answers and passes saved over the grids' runs at each pair of cutoffs (replay's, vectorized)."""
+    correct = saved = 0
+    for g in grids:
+        stop = stop_passes(g, done_cuts, doomed_cuts)
+        correct = correct + (~g.wrong[np.arange(g.runs), stop]).sum(axis=1)
+        saved = saved + (g.N - g.passes[stop]).sum(axis=1)
+    return correct, saved
+
+
+def run_folds(task):
+    """Each setting's fold of every run of A: stage 13's folds, by problem (data/p2/folds.json)."""
+    settings, rows, _ = score_rows(task, 'A')
+    folds = [rows['fold'][at] for _, at in settings]
+    if any((f != f[:, :1]).any() or (f < 0).any() for f in folds):
+        raise ValueError(f'{task}: a run of A without one fold')
+    return [f[:, 0] for f in folds]
+
+
+def cv_points(grids, folds, lowest=CV_LOWEST):
+    """A rule's cross-validated curve on A: (correct answers, passes saved) pooled over the held-out folds, one point
+    per target from the highest down, and A's correct answers at N.
+
+    For each fold, the corners of the staircase of the other folds' runs keeping at least `lowest` % of their correct
+    answers at N are tightened on those runs (tighten_accuracy_pair) and replayed on the fold. The targets are every
+    such corner's share of its training runs' correct answers at N. At each target, each fold takes the corner of its
+    own staircase that saves the most passes with at least that share (none: no pass saved), and its held-out
+    correct answers and passes saved are summed over the folds. Shares are compared exactly, as integers."""
+    parts = []
+    for k in np.unique(np.concatenate(folds)):
+        train, test = subset(grids, [f != k for f in folds]), subset(grids, [f == k for f in folds])
+        full = sum(int((~g.wrong[:, -1]).sum()) for g in train)
+        if full == 0 or not any(g.runs for g in test):
+            raise ValueError(f'fold {k}: no correct answer to train on, or no run held out')
+        cuts, a, b, correct, saved = pair_staircase(train)  # most correct answers first
+        keep = 100 * correct >= lowest * full
+        held = replayed_many(test, *tightened_many(train, cuts[0][a[keep]], cuts[1][b[keep]]))
+        never = (sum(int((~g.wrong[:, -1]).sum()) for g in test), 0)
+        parts.append((correct[keep].astype(np.int64), full, *(np.r_[n, h] for n, h in zip(never, held, strict=True))))
+    targets = [(c, full) for correct, full, _, _ in parts for c in correct]
+    targets = sorted(targets, key=lambda t: -t[0] / t[1])  # ties are equal shares: the same choices
+    c_t, full_t = (np.array(v, dtype=np.int64) for v in zip(*targets))
+    pooled_correct = pooled_saved = 0
+    for correct, full, held_correct, held_saved in parts:
+        need = -((-c_t * full) // full_t)  # the fewest correct answers of this fold's runs meeting each share
+        pick = np.searchsorted(-correct, -need, 'right')  # corners meeting it; 0: none, the run is never stopped
+        pooled_correct = pooled_correct + held_correct[pick]
+        pooled_saved = pooled_saved + held_saved[pick]
+    return pooled_correct, pooled_saved, sum(int(held_correct[0]) for _, _, held_correct, _ in parts)
+
+
 def combination_area(task, rule, combination):
-    """The area above FLOOR on A of one combination's staircase."""
+    """One combination's area above FLOOR on A, cross-validated over A's folds (cv_points), and the accuracy preserved
+    (%) at its lowest target, which must stay under FLOOR for the targets left out not to matter."""
     settings = score_rows(task, 'A')[0]
-    cuts, a, b, correct, saved = pair_staircase(model_grids(task, 'A', rule, combination))
-    return area_of(correct, saved, ends_of(settings))
+    correct, saved, full = cv_points(model_grids(task, 'A', rule, combination), run_folds(task))
+    ends = ends_of(settings)
+    if full != ends['full']:
+        raise RuntimeError(f'{task}: the held-out folds do not cover A')
+    return area_of(correct, saved, ends), 100 * correct[-1] / full
 
 
 def _area_job(job):
@@ -410,17 +511,19 @@ def _area_job(job):
 
 
 def combination_areas(task, rule, workers=1):
-    """Every combination of a learned rule's heads, (combinations, heads, 2) as (route, option), and its area above
-    FLOOR on A. With several workers, the score rows are loaded first and the worker processes fork with them."""
+    """Every combination of a learned rule's heads, (combinations, heads, 2) as (route, option), its cross-validated
+    area above FLOOR on A and the accuracy preserved at its lowest target. With several workers, the score rows are
+    loaded first and the worker processes fork with them."""
     combinations = list(product(CONFIGS, repeat=len(LEARNED[rule])))
     jobs = [(task, rule, c) for c in combinations]
     score_rows(task, 'A')
     if workers > 1:
         with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context('fork')) as pool:
-            areas = list(pool.map(_area_job, jobs, chunksize=4))
+            results = list(pool.map(_area_job, jobs, chunksize=4))
     else:
-        areas = [_area_job(job) for job in jobs]
-    return np.array(combinations, dtype=np.int64), np.array(areas)
+        results = [_area_job(job) for job in jobs]
+    areas, lowest = (np.array(v) for v in zip(*results))
+    return np.array(combinations, dtype=np.int64), areas, lowest
 
 
 def choose_shared(task, model, combination=None):
@@ -486,30 +589,34 @@ def main(workers=1):
         settings, _, _ = score_rows(task, 'A')
         ends = ends_of(settings)
         info = dict(inputs=inputs_hash(task), settings=[[g.N, g.T] for g, _ in settings],
-                    full_correct=ends['full'], budget=ends['budget'], seconds={}, area_on_A={})
+                    full_correct=ends['full'], budget=ends['budget'], seconds={}, area_on_A={}, cv_area_on_A={},
+                    cv_lowest_accuracy={})
         for model in MODELS:
             start = time.time()
             chosen = ''
             if model in LEARNED:
-                combinations, areas = combination_areas(task, model, workers)
+                combinations, areas, lowest = combination_areas(task, model, workers)
+                if lowest.max() >= FLOOR:  # a target left out could then reach the area
+                    raise RuntimeError(f'{task} {model}: accuracy preserved {lowest.max():.2f}% at the lowest target')
                 best = int(np.argmax(areas))  # the first of the largest
                 combination = tuple(tuple(int(v) for v in c) for c in combinations[best])
                 out = choose_shared(task, model, combination) | dict(
-                    combinations=combinations, areas=areas, chosen=combinations[best])
-                chosen = f'; {len(areas)} combinations, chose {describe_combination(model, combination)}'
+                    combinations=combinations, cv_areas=areas, cv_lowest=lowest, chosen=combinations[best])
+                info['cv_area_on_A'][model] = float(areas[best])
+                info['cv_lowest_accuracy'][model] = float(lowest.max())
+                chosen = (f'; {len(areas)} combinations, chose {describe_combination(model, combination)}, '
+                          f'cross-validated {areas[best]:.2f} (at most {lowest.max():.1f}% kept at the lowest target)')
             elif model == 'baseline_setting':
                 out = choose_per_setting(task)
             else:
                 out = choose_shared(task, model)
             info['seconds'][model] = round(time.time() - start, 1)
             info['area_on_A'][model] = area_of(out['correct'], out['saved'], ends)
-            if model in LEARNED and not np.isclose(info['area_on_A'][model], areas[best], rtol=0, atol=1e-9):
-                raise RuntimeError(f'{task} {model}: the chosen staircase differs from the combination search')
             for key, value in out.items():
                 arrays[f'{task}/{model}/{key}'] = value
             keep = out['correct'] >= info['full_correct']
             saved = out['saved'][keep].max() / info['budget'] if keep.any() else 0.0
-            print(f'{task} {model}: {len(out["correct"])} corners on A, area above {FLOOR}% '
+            print(f'{task} {model}: {len(out["correct"])} corners on A, area above {FLOOR}% in sample '
                   f'{info["area_on_A"][model]:.2f}, {saved:.1%} of passes saved at full accuracy{chosen} '
                   f'({info["seconds"][model]} s)', flush=True)
         meta['tasks'][task] = info
@@ -558,16 +665,9 @@ def chosen_combination(task, rule):
 
 
 def stop_passes(grid, done_cuts, doomed_cuts):
-    """Each run's stop (grid pass index) at each pair of cutoffs, (pairs, runs): the first pass whose score exceeds
-    its cutoff is the first where the score's running maximum does, so one sorted search per run serves every pair."""
-    if np.isnan(grid.done_scores).any() or np.isnan(grid.doomed_scores).any():
-        raise ValueError('a score is NaN')
-    done_max = np.maximum.accumulate(grid.done_scores, axis=1)
-    doomed_max = np.maximum.accumulate(grid.doomed_scores, axis=1)
-    stop = np.empty((len(done_cuts), grid.runs), dtype=np.int64)
-    for r in range(grid.runs):
-        stop[:, r] = np.minimum(np.searchsorted(done_max[r], done_cuts, 'right'),
-                                np.searchsorted(doomed_max[r], doomed_cuts, 'right'))
+    """Each run's stop (grid pass index) at each pair of cutoffs, (pairs, runs): the earlier of its flags' first hits
+    (first_hits), at most the last grid pass."""
+    stop = np.minimum(first_hits(grid.done_scores, done_cuts), first_hits(grid.doomed_scores, doomed_cuts))
     return np.minimum(stop, len(grid.passes) - 1)
 
 
@@ -853,9 +953,9 @@ def area_on_A(task, rule):
 
 
 def chosen_on_A():
-    """A table: per task and rule, the learned rules' heads chosen on A and every rule's area above FLOOR on A
-    (in-sample), with, for the learned rules, the area on A of stage 14's heads (the lowest CV log-loss per head) and
-    its rank among the combinations."""
+    """A table: per task and rule, the learned rules' heads chosen on A, their area above FLOOR on A cross-validated
+    over A's folds (the criterion), and every rule's area above FLOOR on A in sample, with, for the learned rules, the
+    cross-validated area of stage 14's heads (the lowest CV log-loss per head) and its rank among the combinations."""
     import pandas as pd
     from .W_F_report import LOSS_NAMES, NAMES
 
@@ -864,25 +964,30 @@ def chosen_on_A():
     for task in meta['tasks']:
         frozen = rp.frozen_heads(task)
         for rule in RULES:
-            row = {'Heads chosen on A': '–', f'Area above {FLOOR}% on A': f'{area_on_A(task, rule):.1f}',
-                   "With stage 14's heads": '–'}
+            row = {'Heads chosen on A': '–', 'Cross-validated': '–', 'In sample': f'{area_on_A(task, rule):.1f}',
+                   "Stage 14's heads, cross-validated": '–'}
             if rule in LEARNED:
                 heads = LEARNED[rule]
-                combinations, areas = arrays[f'{task}/{rule}/combinations'], arrays[f'{task}/{rule}/areas']
+                combinations, areas = arrays[f'{task}/{rule}/combinations'], arrays[f'{task}/{rule}/cv_areas']
                 row['Heads chosen on A'] = ' · '.join(
                     ('' if head == 'cases' else f'{HEAD_LABELS[head]}: ') + f'{NAMES[ROUTES[r]]}, '
                     f'{LOSS_NAMES[OPTIONS[o]].lower()}' for head, (r, o) in zip(heads, chosen_combination(task, rule)))
+                row['Cross-validated'] = f"{meta['tasks'][task]['cv_area_on_A'][rule]:.1f}"
                 stage14 = np.array([[ROUTES.index(frozen[h]['route']), OPTIONS.index(frozen[h]['option'])]
                                     for h in heads])
                 at = np.flatnonzero((combinations == stage14).all(axis=(1, 2)))[0]
-                row["With stage 14's heads"] = (f'{areas[at]:.1f} (rank {1 + int((areas > areas[at]).sum())} of '
-                                                f'{len(areas)})')
+                rank = 1 + int((areas > areas[at]).sum())
+                row["Stage 14's heads, cross-validated"] = f'{areas[at]:.1f} (rank {rank} of {len(areas)})'
             table[rp.TASKS[task], LABELS[rule]] = row
     frame = pd.DataFrame.from_dict(table, orient='index')
     frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Task', 'Rule'])
+    frame.columns = pd.MultiIndex.from_tuples(
+        [('', frame.columns[0]), *((f'Area above {FLOOR}% on A', c) for c in frame.columns[1:3]),
+         ('', frame.columns[3])])
     return frame.style.set_caption(
-        f'Chosen on A: each learned rule\'s heads, the combination with the largest area above {FLOOR}% on A, and '
-        f'every rule\'s area above {FLOOR}% on A (in-sample); for the learned rules also the area of stage 14\'s '
+        f"Chosen on A: each learned rule's heads, the combination with the largest area above {FLOOR}% cross-validated "
+        f"over A's 5 folds; every rule's area above {FLOOR}% on A, cross-validated (learned rules) and in sample (all "
+        f"rules, their cutoffs chosen on all of A); for the learned rules also the cross-validated area of stage 14's "
         f'heads (lowest CV log-loss per head) and its rank')
 
 

@@ -68,8 +68,8 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
 | `report.ipynb` | Decisions report, updated in place for Part 2 on 2026-12-07. First stops on B and C and on the new Sudoku and Maze chunks B1–B3. Shows the three cases for the four learned rules, argmax, Part 1 AND and both baselines, plus the done-only accuracy-preservation sweep and the cutoffs frozen on A. [Stage 16](#part-2-stage-16-test-once-and-reports) |
 | `W_F_report.ipynb` | Head report, updated in place for Part 2 on 2026-12-07. Precision–recall and ROC curves for $W$, $F$, $F \mid W$ and the 3-case head. Class balance, diagnostic areas by pass, clock and setting, ranks for the 20 configurations of each head, and paired differences on B. [Stage 16](#part-2-stage-16-test-once-and-reports) |
-| `settled_detection.ipynb` | Settled detection report (2026-12-09, Pablo's request): one figure, accuracy preserved against passes saved on B and C, one curve per rule, with a rule's cutoffs chosen together on A for every target share of A's correct answers. Since 2026-12-10 also fixed truncation and the oracle, 95% bands, the area above 95% in each legend, and a table at the targets 100, 99, 98 and 95% with intervals. Since the evening of 2026-12-10 (Pablo's re-choice) its learned rules are Chain ($p(W)(1-p(F\mid W)) <$ cutoff), 3 cases ($p(\text{wrong now, ends right}) <$ cutoff) and the OR rule ($p(W) <$ cutoff 1 or $p(W)p(F) >$ cutoff 2), each with its heads chosen on A by the area above 95% among every combination of configurations, and a first table gives those heads and every rule's area on A; the four ways with stage 14's heads, and that version of the notebook, are in `data/p2/settled_detection/four_ways_2026-12-10/`. [Method](#settled-detection-report) |
-| `lib/settled_detection.py` | The settled detection report's code: the exact joint cutoff search on A (`pair_staircase`, `search`, `combine_settings`), the learned rules' scores (`rule_scores`) and their heads' choice by the area above 95% on A (`combination_areas`, `area_of`), `main()` writing `data/p2/settled_detection/choices.npz`, and the notebook's `setup()`, tables and figure (`chosen_on_A()`; `summary()`: curves, bands, areas and target values per rule and test set; `truncation_choices()`, `oracle_options()`). [Method](#settled-detection-report) |
+| `settled_detection.ipynb` | Settled detection report (2026-12-09, Pablo's request): one figure, accuracy preserved against passes saved on B and C, one curve per rule, with a rule's cutoffs chosen together on A for every target share of A's correct answers. Since 2026-12-10 also fixed truncation and the oracle, 95% bands, the area above 95% in each legend, and a table at the targets 100, 99, 98 and 95% with intervals. Since the evening of 2026-12-10 (Pablo's re-choice) its learned rules are Chain ($p(W)(1-p(F\mid W)) <$ cutoff), 3 cases ($p(\text{wrong now, ends right}) <$ cutoff) and the OR rule ($p(W) <$ cutoff 1 or $p(W)p(F) >$ cutoff 2), each with its heads chosen on A among every combination of configurations, and a first table gives those heads and every rule's area on A. Since late that evening the heads are chosen by the area above 95% cross-validated over A's 5 folds (until then by the area on all of A, in sample: that version is in `data/p2/settled_detection/in_sample_2026-12-10/`); the four ways with stage 14's heads, and that version of the notebook, are in `data/p2/settled_detection/four_ways_2026-12-10/`. [Method](#settled-detection-report) |
+| `lib/settled_detection.py` | The settled detection report's code: the exact joint cutoff search on A (`pair_staircase`, `search`, `combine_settings`), the learned rules' scores (`rule_scores`) and their heads' choice by the area above 95% cross-validated over A's folds (`cv_points`, `combination_area`, `combination_areas`, with `tightened_many` and `replayed_many`, the vectorized tightening and replay), `main()` writing `data/p2/settled_detection/choices.npz`, and the notebook's `setup()`, tables and figure (`chosen_on_A()`; `summary()`: curves, bands, areas and target values per rule and test set; `truncation_choices()`, `oracle_options()`). [Method](#settled-detection-report) |
 | `lib/report.py` | Decisions report and shared chart functions. `case_rows()` checks every replay against the held-out results, on all tests and on B1–B3. `scores_by_snapshot()` evaluates the cases over passes, along the clock and at each setting. `done_tradeoff()` checks the two sweeps against the frozen cutoffs. |
 | `lib/W_F_report.py` | Head report. Loads the Stage 13 out-of-fold scores, the Stage 14 selections and the Stage 16 refit scores. Recomputes metrics, compares models with 2,000 whole-problem resamples, and draws the head diagnostics. |
 | `lib/product_rule.py` | The product rule (2026-12-05, Pablo's request): doomed when $p(W)\,p(F) > \theta$. Chooses the cutoffs on A with stage 7's search into `data/product_rule/threshold.json`, then replays B and C once into `data/product_rule/results.json`. [Details](#done-doomed-or-continue-and-the-product-rule) |
@@ -90,7 +90,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A by the per-action criterion (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-07; the first choice in `data/p2/stage15_joint/`), tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16. Scores B and C with all 240 refits and saves the aligned Part 1 reference logits. Writes the head metrics and first-stop results, also for B1–B3 alone. |
 | `lib/test_p2_*.py` | Part 2's 35 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (the ways, the per-action search against brute force, its replay by case, and the baselines' per-action choice) |
-| `lib/test_settled_detection.py` | 10 CPU tests of the settled detection report on generated runs: the pair search in both loop orders against every pair of cutoffs, the search over several pairs, the per-setting combination against every combination, the replay against `replay_actions`, the vectorized stops against first hits, the area above 95% (exact and against a fine sum), the band's first reach, the oracle against a brute-force dynamic program, with resampled weights, and (2026-12-10 evening) the learned rules' scores against their formulas and every combination's area on A against an exhaustive search over every cutoff |
+| `lib/test_settled_detection.py` | 11 CPU tests of the settled detection report on generated runs: the pair search in both loop orders against every pair of cutoffs, the search over several pairs, the per-setting combination against every combination, the replay against `replay_actions`, the vectorized stops against first hits, the area above 95% (exact and against a fine sum), the band's first reach, the oracle against a brute-force dynamic program, with resampled weights, (2026-12-10 evening) the learned rules' scores against their formulas, and (late evening) the vectorized tightening and replay against `tighten_accuracy_pair` and `replay` at every pair of cutoffs, and every combination's cross-validated area against a reference by loops (one by one tightening, replay and exact fractions), with targets from 85% and from 0% |
 
 ## Stages
 
@@ -255,6 +255,11 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Heads chosen** (in the notebook's first table): GSM8K Chain $W$ Route B+s focal, $F\mid W$ Combined B+s log-loss; 3 cases Route B+s log-loss. Maze Chain $W$ Combined A focal, $F\mid W$ Route B+s focal. Sudoku Chain $W$ Recurrent · Signals focal, $F\mid W$ Combined A focal. On A, stage 14's heads rank 349 of 400 for GSM8K's Chain (60.2 against 80.1).
   - **From A to B and C** the learned rules save more and keep less at each target (Maze Chain keeps 97.5% at the 99% target), and lose 14–27 points of area on GSM8K (one signal across settings 5–19).
   - [Method](#re-choice-of-2026-12-10-the-learned-rules-heads-chosen-on-a)
+- **Settled detection report: heads chosen by cross-validation on A (2026-12-10 late evening, Pablo's request).** No training, login CPU (4 worker processes, 50 min 36 s, 2.9 CPU-h), no Slurm job; 11 CPU tests pass; the notebook executes in 90 s. Each combination's area above 95% is cross-validated over A's 5 folds (cutoffs chosen on 4, replayed on the fifth, pooled at each target), the largest is kept, and its cutoffs are then chosen on all of A. All nine learned rules changed heads; baselines, truncation and oracle unchanged (identical arrays).
+  - **Area above 95%, B (C), in-sample choice → cross-validated choice:** GSM8K Chain 65.2 (53.4) → 74.9 (63.5), 3 cases 63.7 (61.4) → 73.2 (64.2), OR rule 45.7 (47.7) → 45.7 (46.5); Maze Chain 94.2 → 94.9, 3 cases 85.3 → 85.2, OR rule 90.9 → 91.0; Sudoku Chain 97.1 → 96.8, 3 cases 97.1 → 96.4, OR rule 96.5 → 96.3.
+  - **Paired differences** (95% interval): GSM8K Chain minus one signal across settings +3.5 [−8.1, +10.2] on B, +5.4 [−12.5, +23.7] on C; Chain minus fixed truncation +25.5 [+8.5, +32.7] on B (resolved, was not). Maze Chain minus one signal across settings +2.5 [+0.7, +4.9] (resolved, was not). Sudoku Chain minus it +0.6 [−0.1, +1.3] (was +0.9, resolved). Oracle minus the best rule: Sudoku 1.3, Maze 3.8, GSM8K 19.3 (28.5).
+  - **The cross-validated area on A predicts B**: GSM8K Chain 75.0 on A, 74.9 on B (in sample 80.1 → 65.2); except Maze 3 cases, 93.7 → 85.2.
+  - [Method](#heads-chosen-by-cross-validation-on-a-2026-12-10-late-evening)
 
 ## Recording and reading the data
 
@@ -809,7 +814,7 @@ Pablo's request, after the review of why the one-signal rules won on Maze and GS
 
 **Decisions** (listed to Pablo):
 - **Every combination**: each head from any of its 20 configurations (stage 13's 10 routes × log-loss or focal), independently of the others. The OR rule's $p(W)$ in its product is its done flag's $W$ head (stage 15's Product way with free heads). Scores are stage 13's out-of-fold outputs on A (`oof.npz`, all configurations), and stage 16's outputs of stage 14's refits on B and C (`score_rows`, which checks the routes, options and heads).
-- **Criterion: the area above 95% on A**, the figure's measure (`area_of`: `trace` and `area_above` on the combination's exact staircase on A, from no pass saved through its corners to every run stopped at its first grid pass; `combination_areas`). The largest wins; ties go to the first in route order (none occurred).
+- **Criterion: the area above 95% on A**, superseded the same night by its cross-validated version ([below](#heads-chosen-by-cross-validation-on-a-2026-12-10-late-evening)); the figure's measure (`area_of`: `trace` and `area_above` on the combination's exact staircase on A, from no pass saved through its corners to every run stopped at its first grid pass; `combination_areas`). The largest wins; ties go to the first in route order (none occurred).
 - **One combination per rule and task, for every target.** Its cutoffs are the corners of its staircase, tightened as before (`choose_shared` with the combination), and B and C replay its refits. `main()` checks that the chosen staircase gives the search's area.
 - **Baselines, truncation and oracle unchanged.** The baselines choose their pair of signals (and the per-setting one, per setting) at every target, so on A they have more freedom than the learned rules' one combination per task with one cutoff for all settings. Pablo expected them to be chosen "on the best signal and best threshold for that purpose only", and they are. The rerun reproduced their 36 arrays of the previous `choices.npz` exactly.
 - **The previous version is kept** in `data/p2/settled_detection/four_ways_2026-12-10/`: its notebook with outputs, module, tests, `choices.npz` and `run.log`. None of them had been committed, and git ignores that folder. The notebook's last link points to that copy.
@@ -845,3 +850,67 @@ Stage 14's heads under the same rules, on A:
 Also: every corner replays A unchanged after tightening; `setup()` replays A from the file; the baselines are identical to the previous file's.
 
 **Cost:** the choice took 19 min 19 s on the login CPU with 4 worker processes: 51 CPU-min, 1.9 GB peak per process. Sudoku's OR rule took 651 s (400 two-cutoff searches of 3–4 s each), and Sudoku's baselines 173 s and 156 s. The notebook executes in 91 s (1.75 GB). No Slurm job.
+
+### Heads chosen by cross-validation on A (2026-12-10, late evening)
+
+Pablo's request ("choose the models by cross-validation on A"), after the in-sample re-choice above lost 14–27 points of area from A to B and C on GSM8K. The area of a combination's staircase on all of A is read where its cutoffs were chosen, and the largest of 400 such areas is optimistic. Cross-validating the area measures how a combination's cutoffs carry over to other problems, as they must from A to B. Still no training.
+
+**The criterion** (`cv_points`, `combination_area`, `combination_areas`; `HEADS_CRITERION`):
+- **Folds:** stage 13's 5 folds of A, by problem (`data/p2/folds.json`; `rows['fold']`, constant within a run and across settings, checked in `run_folds`). The scores are stage 13's out-of-fold outputs, as before.
+- **For each fold:**
+  1. The staircase of the other 4 folds' runs (`pair_staircase`).
+  2. Its corners from `CV_LOWEST` = 85% of those runs' correct answers at $N$ up, tightened on those runs (`tightened_many`, the vectorized `tighten_accuracy_pair`).
+  3. Replayed on the fold (`replayed_many`).
+- **Pooled at each target:** the targets are every kept corner's share of its training runs' correct answers. At each target, each fold takes its own corner saving the most passes with at least that share (no corner: no pass saved). The 5 held-out results are summed into one point, with shares compared exactly as integers. The curve runs through these points from the highest target down, between the usual ends of A (`area_of`).
+- **Choice:** the largest cross-validated area above 95%, ties to the first in route order (none occurred; the runner-up is 0.002–0.03 below on Sudoku and Maze's single-cutoff rules, 0.07–1.1 on Maze's OR rule and GSM8K). The kept combination's cutoffs are then chosen on all of A (`choose_shared`), so B and C are replayed as before.
+
+**Decisions** (listed to Pablo):
+- **The cutoffs are tightened inside the cross-validation**, as in the final choice, so the held-out folds see the rule as it would be applied.
+- **The 5 held-out folds are pooled at each target**, like the test sets' curves (pooled over runs and settings), rather than averaging 5 per-fold areas: GSM8K's folds hold about 26 problems each.
+- **Targets under 85% are left out**, which halves the cost. Their held-out accuracy is far below 95%, so they cannot reach the area:
+  - `main()` stops if the lowest target keeps 95% or more on the held-out folds; the highest such value over all combinations was 87.0%.
+  - A check with every target (scratchpad, not in the module) gave the same areas within 4 × 10⁻¹⁴: GSM8K's 820 combinations, Maze's Chain and 3 cases (420) plus 60 of its OR rule, and Sudoku's 3 cases (20) plus 40 of its Chain and 6 of its OR rule.
+- **The baselines are unchanged**: their pair of signals is chosen at every target on all of A, as before. Cross-validating them was not asked for.
+- **The in-sample version is kept** in `data/p2/settled_detection/in_sample_2026-12-10/`: `choices.npz` (`6f121e53…`) and `run.log`, its notebook with outputs, and its module and tests (from commit `9c80fcd`). git ignores that folder.
+
+**Outputs:** `choices.npz` (sha256 `8c02c27a…`):
+- Per learned rule: `cv_areas` and `cv_lowest` (the held-out accuracy at the lowest target, per combination), replacing `areas`.
+- Its `meta` adds `cv_area_on_A` and `cv_lowest_accuracy` per task and rule.
+
+The notebook's first table gives the heads, the cross-validated and in-sample areas on A, and the cross-validated area and rank of stage 14's heads.
+
+**Heads chosen** (W, then F|W or F; route/option):
+
+| Task | Chain | 3 cases | OR rule |
+|---|---|---|---|
+| Sudoku | recurrent_signals/on, combined_a/off | recurrent_signals/off | combined_a/off, recurrent_signals/on |
+| Maze | combined_a/on, combined_b_plus/off | route_b_plus/on | signals/off, combined_a/on |
+| GSM8K | route_b_plus/off, combined_a/off | recurrent_signals/on | recurrent_signals/on, combined_b_plus/on |
+
+**On A** (area above 95%, cross-validated / in sample):
+
+| Rule | Sudoku | Maze | GSM8K |
+|---|---|---|---|
+| Chain | 97.2 / 97.3 | 94.4 / 94.6 | 75.0 / 78.6 |
+| 3 cases | 97.1 / 97.2 | 93.7 / 94.0 | 70.9 / 75.5 |
+| OR rule | 97.1 / 97.4 | 91.8 / 92.8 | 49.6 / 52.8 |
+
+Further results on A:
+- **The in-sample choices, cross-validated:**
+  - Sudoku: 97.11, 97.03, 97.01 (ranks 8, 8 and 56).
+  - Maze: 94.04, 93.69, 87.69 (ranks 21, 2 and 113).
+  - GSM8K: 71.19, 64.15, 44.66 (ranks 28, 12 and 6).
+- **Stage 14's heads, cross-validated:**
+  - Sudoku: 97.0 for every rule (ranks 33, 9 and 56).
+  - Maze: 93.9, 93.0, 78.6 (ranks 34, 8 and 240).
+  - GSM8K: 56.2, 54.5, 8.7 (ranks 290, 16 and 385).
+
+**On B and C:** see the status above and the notebook's Results. At the 100% target, GSM8K B's Chain saves 72.4% and keeps 99.45% (in sample: 79.3% and 98.07%). One signal across settings saves 44.4% and keeps 99.45%.
+
+**Checks:**
+- 11 CPU tests (7.7 s). The 2 new ones:
+  - `tightened_many` and `replayed_many` against `tighten_accuracy_pair` and `replay` at every pair of cutoffs on 10 generated cases;
+  - every rule's cross-validated area against a reference by loops: one-by-one tightening and replay, exact fractions, targets from 85% and from 0%, with the lowest target's accuracy. The generated runs settle on their final answer, so the areas differ (by more than 1 point) and the 85% cut leaves targets out.
+- Also: the baselines' 36 arrays are identical to the in-sample version's; `setup()` replays A from the file.
+
+**Cost:** 50 min 36 s on the login CPU with 4 worker processes: 2.9 CPU-h, 1.9 GB peak per process. Sudoku's OR rule took 37 min (5 two-cutoff searches of about 2.4 s per combination); a single-process check ran beside it. The notebook executes in 90 s (1.8 GB). No Slurm job.

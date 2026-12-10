@@ -1,5 +1,6 @@
 """CPU checks of settled_detection's search on generated runs: every pair of cutoffs tried by brute force."""
 
+from fractions import Fraction
 from itertools import product
 import unittest
 
@@ -7,7 +8,7 @@ import numpy as np
 from scipy.special import expit, log_softmax
 
 from . import settled_detection as sd
-from .p2_cutoffs import replay_actions
+from .p2_cutoffs import replay_actions, tighten_accuracy_pair
 from .p2_heads import OPTIONS, ROUTES
 from .p2_rows import BINARY_HEADS
 from .replay_rules import RunGrid, first_hit
@@ -59,30 +60,53 @@ def stair_most_saved(correct, saved, runs):
     return most_saved(np.c_[correct, saved], runs)
 
 
-def random_rows(rng, shapes=((3, 0.5, 4), (4, 1.0, 5))):
+def random_rows(rng, shapes=((3, 0.5, 4), (4, 1.0, 5)), folds=3):
     """Score rows of every configuration (logits, and the 3 cases' log-probabilities) for generated runs, with each
-    setting's grid and rows (settled_detection.layout's form)."""
-    settings, start = [], 0
+    setting's grid and rows (settled_detection.layout's form), and a fold per run (every fold in every setting). A run
+    is right or wrong at random until a random pass, then settles on its final answer, right for about 3 in 4."""
+    settings, start, fold = [], 0, []
     for N, T, runs in shapes:
-        wrong = rng.random((runs, N)) < 0.5
+        wrong = rng.random((runs, N)) < 0.5  # until each run settles on its final answer, mostly right
+        settled = np.arange(N) >= rng.integers(0, N + 1, (runs, 1))
+        wrong = np.where(settled, (rng.random((runs, 1)) < 0.25), wrong)
         at = start + np.arange(runs * N).reshape(runs, N)
         settings.append((RunGrid(N, T, np.arange(1, N + 1), wrong, None, None), at))
+        fold.append(np.repeat(rng.permutation(np.arange(runs) % folds), N))
         start += runs * N
     shape = (start, len(ROUTES), len(OPTIONS), 3)
-    rows = dict(W=np.concatenate([g.wrong.ravel() for g, _ in settings]).astype(float),
+    rows = dict(W=np.concatenate([g.wrong.ravel() for g, _ in settings]).astype(float), fold=np.concatenate(fold),
                 binary=rng.normal(0, 2, shape), cases=log_softmax(rng.normal(0, 2, shape), axis=-1))
     return settings, rows
 
 
-def exhaustive_area(grids, ends):
-    """The area above the floor of a rule's curve on these runs, from every pair of cutoffs (exhaustive): the most
-    passes saved for each number of correct answers, through its corners."""
-    points = exhaustive(grids)
-    runs = sum(g.runs for g in grids)
-    best = most_saved(points, runs)
-    k = np.flatnonzero(best >= 0)
-    corners = k[sd.staircase(k, best[k])]
-    return sd.area_of(corners, best[corners], ends)
+def reference_cv_area(grids, folds, ends, lowest):
+    """The cross-validated area above the floor by loops: each fold's corners from pair_staircase on the other folds
+    (tested against every pair of cutoffs above), kept from `lowest` % of their correct answers up, tightened one by
+    one (tighten_accuracy_pair) and replayed on the fold (replay); at each share, as exact fractions, each fold's
+    corner saving the most passes on its training runs with at least that share, summed over the folds."""
+    parts = []
+    for k in sorted(set(np.concatenate(folds))):
+        train = [RunGrid(g.N, g.T, g.passes, g.wrong[f != k], g.done_scores[f != k], g.doomed_scores[f != k])
+                 for g, f in zip(grids, folds)]
+        test = [RunGrid(g.N, g.T, g.passes, g.wrong[f == k], g.done_scores[f == k], g.doomed_scores[f == k])
+                for g, f in zip(grids, folds)]
+        full = sum(int((~g.wrong[:, -1]).sum()) for g in train)
+        cuts, a, b, correct, saved = sd.pair_staircase(train)
+        corners = []
+        for i in range(len(a)):
+            share = Fraction(int(correct[i]), full)
+            if 100 * share >= lowest:
+                tight = tighten_accuracy_pair(train, (cuts[0][a[i]], cuts[1][b[i]]))
+                corners.append((share, int(saved[i]), tuple(np.sum([sd.replay(g, *tight) for g in test], axis=0))))
+        parts.append((corners, (sum(int((~g.wrong[:, -1]).sum()) for g in test), 0)))
+    shares = sorted({share for corners, _ in parts for share, _, _ in corners}, reverse=True)
+    correct, saved = [], []
+    for t in shares:
+        points = [max(((s, p) for share, s, p in corners if share >= t), default=(-1, never))[1]
+                  for corners, never in parts]
+        correct.append(sum(p[0] for p in points))
+        saved.append(sum(p[1] for p in points))
+    return sd.area_of(correct, saved, ends)
 
 
 class SearchTests(unittest.TestCase):
@@ -241,9 +265,22 @@ class LearnedRuleTests(unittest.TestCase):
         for t in between(product_, (0.1, 0.5, 0.9)):
             np.testing.assert_array_equal(doomed > np.log(t), product_ > t)
 
-    def test_combination_areas_against_exhaustive_search(self):
+    def test_tightened_many_matches_tighten_accuracy_pair(self):
+        rng = np.random.default_rng(23)
+        for _ in range(10):
+            grids = random_grids(rng)
+            pairs = list(product(every_cutoff(grids, 'done_scores'), every_cutoff(grids, 'doomed_scores')))
+            done, doomed = (np.array(v) for v in zip(*pairs))
+            got = sd.tightened_many(grids, done, doomed)
+            for i, pair in enumerate(pairs):
+                self.assertEqual((got[0][i], got[1][i]), tighten_accuracy_pair(grids, pair))
+            correct, saved = sd.replayed_many(grids, done, doomed)
+            for i, pair in enumerate(pairs):
+                self.assertEqual((correct[i], saved[i]), tuple(np.sum([sd.replay(g, *pair) for g in grids], axis=0)))
+
+    def test_cross_validated_areas_against_a_reference(self):
         rng = np.random.default_rng(19)
-        settings, rows = random_rows(rng)
+        settings, rows = random_rows(rng, shapes=((4, 0.5, 30), (6, 1.0, 36)))
         ends = sd.ends_of(settings)
         flat = [RunGrid(g.N, g.T, g.passes, g.wrong, np.zeros(g.wrong.shape), np.zeros(g.wrong.shape))
                 for g, _ in settings]  # the curve's ends: no stop, and every run stopped at its first pass
@@ -253,13 +290,25 @@ class LearnedRuleTests(unittest.TestCase):
         score_rows = sd.score_rows
         sd.score_rows = lambda task, split: (settings, rows, None)
         try:
+            folds = sd.run_folds('generated')
+            for f, (g, at) in zip(folds, settings):
+                np.testing.assert_array_equal(f, rows['fold'][at[:, 0]])
             for rule, heads in sd.LEARNED.items():
-                combinations, areas = sd.combination_areas('generated', rule)
+                combinations, areas, lowest = sd.combination_areas('generated', rule)
                 expected = list(product(sd.CONFIGS, repeat=len(heads)))
                 np.testing.assert_array_equal(combinations, np.array(expected))
+                self.assertGreater(np.ptp(areas), 1)  # the runs tell the combinations apart
+                dropped = 0
                 for i in (*rng.choice(len(expected), 3, replace=False), int(np.argmax(areas))):
                     grids = sd.grids_with(settings, *sd.rule_scores(rows, rule, expected[i]))
-                    self.assertAlmostEqual(areas[i], exhaustive_area(grids, ends), places=9)
+                    self.assertAlmostEqual(areas[i], reference_cv_area(grids, folds, ends, sd.CV_LOWEST), places=9)
+                    correct, saved, full = sd.cv_points(grids, folds, lowest=0)  # every target
+                    self.assertEqual(full, ends['full'])
+                    self.assertAlmostEqual(sd.area_of(correct, saved, ends), reference_cv_area(grids, folds, ends, 0),
+                                           places=9)
+                    self.assertAlmostEqual(lowest[i], 100 * sd.cv_points(grids, folds)[0][-1] / ends['full'])
+                    dropped += len(correct) - len(sd.cv_points(grids, folds)[0])
+                self.assertGreater(dropped, 0)  # CV_LOWEST leaves targets out
         finally:
             sd.score_rows = score_rows
 
