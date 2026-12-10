@@ -1,0 +1,11 @@
+{
+  "task": "math",
+  "seed": 202612010,
+  "selection": "inputs only; no model outcomes",
+  "dataset": "TinyGSM/TinyGSM",
+  "revision": "5049a7840fa546985eaae4c698d5daf6fdf7b47d",
+  "reference_warning": "Executable synthetic references may be semantically incorrect",
+  "rejected_inputs": 3,
+  "count": 10000,
+  "sha256": "59d840e439bee97d27bdc4ff1ee8a65ed46f78b98657eb3c798c7f8d5443d627"
+}

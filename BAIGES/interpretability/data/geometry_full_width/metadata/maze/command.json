@@ -1,0 +1,20 @@
+[
+  "/home/baiges/topoformer-experiments/alignment-20261207-164259/.venv/bin/python",
+  "-u",
+  "-m",
+  "BAIGES.interpretability.geometry.full_width",
+  "--task",
+  "maze",
+  "--checkpoint",
+  "/home/baiges/topoformer-experiments/alignment-20261207-164259/source/assets/maze.ckpt",
+  "--cases",
+  "/home/baiges/topoformer-experiments/dynamics-20261130-175703/reports/maze/cases.jsonl",
+  "--output",
+  "/home/baiges/topoformer-experiments/full-width-20261208-194255/results/maze",
+  "--scratch",
+  "/scratch/baiges/topoformer-experiments/full-width-20261208-194255/maze",
+  "--count",
+  "1000",
+  "--batch-size",
+  "8"
+]

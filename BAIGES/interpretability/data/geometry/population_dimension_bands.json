@@ -1,0 +1,24 @@
+{
+  "method": "Problem-cluster bootstrap with each readout's original PCA axes held fixed",
+  "interpretation": "Pointwise 95% resampling ranges, not population-rank confidence intervals",
+  "seed": 20261209,
+  "replicates": 5000,
+  "normalization": "raw",
+  "sampling": "All sampled positions of a problem share a bootstrap weight; recenter each replicate",
+  "axes": "Keep the empirical descending PCA order; do not refit or reorder in replicates",
+  "dense_checks": 272,
+  "source_files": {
+    "math_final_layer_cka_inputs.npz": {
+      "sha256": "6949712affdba34c58a7947852a4976a49c8afa14f1a242a7d0979a74f860cf4",
+      "bytes": 20638837
+    },
+    "sudoku_final_layer_cka_inputs.npz": {
+      "sha256": "2f90d216e1bdde2e45c55b92b46a0290fbd5ce86689e7c50e8199e6ebe0645ad",
+      "bytes": 8794179
+    },
+    "maze_final_layer_cka_inputs.npz": {
+      "sha256": "362727bb4a5599968951a66623441e11b07dc8e6bd4255f815ade18c3d9a4441",
+      "bytes": 4336523
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "study": "Exact-coordinate spatial coordination replacement",
+  "inputs_per_task": 1000,
+  "new_confirmation_per_task": 872,
+  "coordinate_projection": null,
+  "requested_resources_per_task": {
+    "gpus": 1,
+    "node_pool": "a100-40g",
+    "cpus": 4,
+    "host_ram": "32G"
+  },
+  "tasks": {
+    "math": {
+      "width": 768,
+      "steps": 64,
+      "seed": 202612010,
+      "checkpoint_sha256": "25078246336f72bfaaa8e02ab3848444bcd1d6a6a8f5fde7ce6f1cd89526106d",
+      "cases_sha256": "59d840e439bee97d27bdc4ff1ee8a65ed46f78b98657eb3c798c7f8d5443d627",
+      "process_wall_seconds": 520.6950278282166,
+      "exit_code": 0
+    },
+    "sudoku": {
+      "width": 512,
+      "steps": 64,
+      "seed": 202612010,
+      "checkpoint_sha256": "00741c372ccc86dac802b0e9c437fc728b608eb80072ac3827194176f7fc59dd",
+      "cases_sha256": "0c7b6285fd3bde5ac5a33826da8f2c581c3479febcb6d28a9a96d91820b8d59c",
+      "process_wall_seconds": 687.0720825195312,
+      "exit_code": 0
+    },
+    "maze": {
+      "width": 256,
+      "steps": 128,
+      "seed": 202612010,
+      "checkpoint_sha256": "6c29eb5160fdc2fa9b28446f93bcf379029490fb136914c51ceccc8eb8b0c43f",
+      "cases_sha256": "da4d9987c93c06d1b9cc3b17f3efda1b9b2d9aa12374572efc00f70e58d588ca",
+      "process_wall_seconds": 466.48484539985657,
+      "exit_code": 0
+    }
+  },
+  "summed_process_gpu_hours": 0.4650699877076679,
+  "timing_scope": "GPU worker-process wall time; excludes staging, queueing, postprocessing and container startup"
+}

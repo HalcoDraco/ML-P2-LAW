@@ -1,0 +1,7 @@
+task,point,median_near_span
+math,incoming_carry,0.5781192183494568
+math,middle,0.0937491059303283
+sudoku,incoming_carry,0.3515589833259582
+sudoku,middle,0.0312496572732925
+maze,incoming_carry,0.1562484353780746
+maze,middle,0.0312497019767761

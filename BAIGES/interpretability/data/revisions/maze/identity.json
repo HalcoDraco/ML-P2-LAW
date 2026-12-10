@@ -1,0 +1,8 @@
+{
+  "protocol_sha256": "8c8dbc9abca67f992aad821041f186446059955c6256eba1eb4c861edaaf97a8",
+  "cases_sha256": "33bfd78df6b7e61aff715f9a112d8cafa4ebbe1e646ce8dece8e227ff994c9c6",
+  "checkpoint_sha256": "6c29eb5160fdc2fa9b28446f93bcf379029490fb136914c51ceccc8eb8b0c43f",
+  "batch_size": 32,
+  "worker_sha256": "04f23386290e58658e597c930aff7cd8c40f555dcc898bfbc47584213410f12a",
+  "sampler_sha256": "af322afb18d846c3631605a330b421beb95162d13f27552f65e0f41cd8f7457b"
+}

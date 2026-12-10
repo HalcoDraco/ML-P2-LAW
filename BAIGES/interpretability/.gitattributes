@@ -1,0 +1,2 @@
+# Evidence hashes require the original bytes on every platform.
+data/** -text

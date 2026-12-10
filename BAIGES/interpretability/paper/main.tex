@@ -1,0 +1,39 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath,microtype,graphicx,booktabs,multicol,caption,fancyhdr}
+\usepackage{xcolor,array}
+\usepackage[margin=19mm,top=19.5mm,bottom=18mm]{geometry}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={LAW: Internal Structure and Adaptability},pdfauthor={Roger Baiges Trilla, Pablo González Monfort, Jacobo Romero Díaz, Andrea Miele (supervisor)},pdfsubject={CS-433 interpretability contribution}}
+\setlength{\heavyrulewidth}{.55pt}
+\setlength{\lightrulewidth}{.3pt}
+\setlength{\columnsep}{7mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\multicolsep}{4pt}
+\raggedcolumns
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=4pt,justification=raggedright,singlelinecheck=false,hypcap=false}
+\newcommand{\studysection}[1]{\par\vspace{6pt}{\normalsize\bfseries #1\par}\vspace{2pt}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[C]{\fontsize{9}{11}\selectfont
+  \begin{tabular}{@{}c@{}}
+  Roger Baiges Trilla\quad Pablo González Monfort\quad Jacobo Romero Díaz\\
+  EPFL CS-433 ML4Science\quad Supervisor: Andrea Miele
+  \end{tabular}}
+\fancyfoot[R]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{.25pt}
+\setlength{\headheight}{25pt}\setlength{\headsep}{3mm}
+\graphicspath{{../results/figures/}}
+\input{numbers}
+\begin{document}
+\fontsize{10.3}{12.1}\selectfont
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\input{section}
+\clearpage
+\input{appendix}
+\end{document}

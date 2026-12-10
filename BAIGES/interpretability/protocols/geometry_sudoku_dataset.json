@@ -1,0 +1,10 @@
+{
+  "task": "sudoku",
+  "seed": 202612010,
+  "selection": "inputs only; no model outcomes",
+  "generator": "lab fill order + independent MRV uniqueness",
+  "requested_clues": 30,
+  "retains_higher_clue_count_when_removal_exhausted": true,
+  "count": 10000,
+  "sha256": "0c7b6285fd3bde5ac5a33826da8f2c581c3479febcb6d28a9a96d91820b8d59c"
+}

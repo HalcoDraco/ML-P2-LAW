@@ -1,0 +1,17 @@
+{
+  "figure": "latent_geometry",
+  "spatial_pairs": "all offsets, not a selected central token",
+  "normalization": {
+    "min": -0.075,
+    "max": 0.3,
+    "palette": "Blues",
+    "shared_scale": true
+  },
+  "sources": [
+    "data/geometry_full_width/spatial_summary.csv",
+    "data/population_dimensions"
+  ],
+  "chart_titles": false,
+  "coordinate_projection": null,
+  "confidence": "1000 inputs per spatial map; 872 new confirmation inputs; dimension bands are fixed-axis problem-bootstrap sensitivity ranges, not population-rank confidence intervals"
+}
