@@ -430,11 +430,11 @@ The analysis uses the existing out-of-fold scores and signals of A, then replays
 **Two first-stop assumptions (2026-12-07, Pablo's request).** The [decisions report](report.ipynb) pairs those done rules with the Stage 15 doomed rules on the saved B and C trajectories. Part 1 AND and 3-case argmax use their original rules. The first flag stops the run, done wins ties, and a flag at $N$ counts with zero passes saved.
 
 - The opening tables keep the recorded answer at either flag.
-- The three task figures assume a correct answer with probability $X$ at every doomed stop. Expected accuracy is the sum of the correct done returns, the correct unflagged returns at $N$, and $X$ times the doomed stops, divided by all runs. The same first stops determine pass savings in both cases. The Sudoku and Maze figures include B1–B3, and the GSM8K figure includes C.
+- The three task figures of expected accuracy with a correct answer with probability $X$ at every doomed stop were removed from the report on 2026-12-11 (Pablo's request): that probability does not depend on the recorded answer, which is unrealistic.
 
 **Joint accuracy cutoffs (2026-12-07, Pablo's request).** `p2_accuracy` jointly chooses the two cutoffs using the saved out-of-fold scores on A. It minimizes net answers lost under the keep-answer replay, with a cap of one percentage point in each setting. Among equally accurate pairs it chooses the most passes saved. The single-signal policies select both signals from all ordered pairs of the 15 existing signals, either per setting or across settings. Part 1 AND and 3-case argmax serve as references.
 
-The search uses the prefix maxima at correctness changes to group cutoffs with the same run accuracy. It skips cutoffs that would stop too many runs before their first correct answer to offset with all possible gains. It tightens the chosen cutoffs to preserve early actions. The result is `data/p2/stage15_accuracy/thresholds.json`. The decisions report uses it for the replays and cutoffs, shows the keep-answer accuracies as colored horizontal lines in the $X$ plots, and varies each done cutoff with its doomed cutoff held fixed. The heads report marks the new AND and 3-case operating points.
+The search uses the prefix maxima at correctness changes to group cutoffs with the same run accuracy. It skips cutoffs that would stop too many runs before their first correct answer to offset with all possible gains. It tightens the chosen cutoffs to preserve early actions. The result is `data/p2/stage15_accuracy/thresholds.json`. The decisions report uses it for the replays and cutoffs and varies each done cutoff with its doomed cutoff held fixed. The heads report marks the new AND and 3-case operating points.
 
 ## 6. Counts
 

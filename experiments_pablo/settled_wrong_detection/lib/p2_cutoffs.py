@@ -80,16 +80,6 @@ def replay_actions(grid, done_cut, doomed_cut, rates=RATES):
     return out
 
 
-def expected_accuracy_after_doomed(replays, correct_fraction):
-    """Expected accuracy if each doomed stop returns a correct answer with probability `correct_fraction`."""
-    runs = fixed_correct = doomed = 0
-    for row in replays:
-        runs += row['runs']
-        fixed_correct += row['done']['right_now'] + row['continue']['ends_right']
-        doomed += row['doomed']['flags']
-    return (fixed_correct + np.asarray(correct_fraction) * doomed) / runs
-
-
 def accuracy_candidates(grids, score_field):
     """Cutoffs and their first hits for the keep-answer replay, from strict to loose.
 

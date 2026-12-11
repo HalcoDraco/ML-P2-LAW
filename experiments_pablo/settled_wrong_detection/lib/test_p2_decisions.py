@@ -268,30 +268,6 @@ class AccuracyCutoffTests(unittest.TestCase):
                     self.assertEqual(before[key], after[key])
 
 
-class DoomedAccuracyTests(unittest.TestCase):
-    def test_only_doomed_stops_use_the_assumed_accuracy(self):
-        wrong = np.array([
-            [False, True, True],  # done wins a tie at pass 1 and returns a correct answer
-            [False, True, True],  # doomed at pass 1 on a correct answer
-            [True, True, False],  # doomed at pass 2 on a wrong answer that would recover
-            [True, True, False],  # no flag, reaches N and returns a correct answer
-            [True, False, True],  # doomed at N, so the answer changes under the assumption and no passes are saved
-        ])
-        done = np.zeros(wrong.shape)
-        doomed = np.zeros(wrong.shape)
-        done[0, 0] = 1.0
-        doomed[[0, 1, 2, 4], [0, 0, 1, 2]] = 1.0
-        grid = RunGrid(3, 0.1, np.arange(1, 4), wrong, done, doomed)
-        keep = cut.replay_actions(grid, 0.5, 0.5)
-        self.assertEqual((keep['replay_correct'], keep['passes_saved'], keep['doomed']['flags']), (3, 5, 3))
-        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([keep], [0, 1 / 3, 0.5, 1]),
-                                   [0.4, 0.6, 0.7, 1.0])
-
-        done_only = cut.replay_actions(grid, 0.5, np.inf)
-        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([done_only], [0, 1]), [0.6, 0.6])
-        np.testing.assert_allclose(cut.expected_accuracy_after_doomed([keep, done_only], [0, 1]), [0.5, 0.8])
-
-
 class BaselineTests(unittest.TestCase):
     def groups(self, with_two):
         """Generated settings where signal 4 settles exactly when right now, signal 2 (if with_two) unless wrong now

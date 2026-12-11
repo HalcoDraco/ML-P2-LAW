@@ -23,7 +23,7 @@ from .evaluate_stopping import TASK_NAMES, THRESHOLDS as PART1_THRESHOLDS
 from .p2_accuracy import accuracy_policies
 from .p2_baselines import ALL, SETTING, baseline_runs
 from .p2_cutoffs import CASES as CASE_KEYS
-from .p2_cutoffs import FALSE_CASES, expected_accuracy_after_doomed, replay_actions
+from .p2_cutoffs import FALSE_CASES, replay_actions
 from .p2_decisions import THRESHOLDS, WAYS, argmax_scores, cutoffs, grids_of, way_scores
 from .p2_evaluate import SPLITS, STAGE16, chosen_outputs, new_chunk_rows, read_split
 from .p2_rows import sha256
@@ -535,41 +535,6 @@ def gsm8k_shared_baseline():
 
 def fresh_test_results():
     accuracy_table(NEW_TESTS, fresh=True)
-
-
-def doomed_accuracy_figure(task):
-    """Accuracy for each policy as X goes from zero to one, with the table's same first stops."""
-    panels = [(split, False) for split in SPLITS[task]]
-    if (task, 'B') in NEW_TESTS:
-        panels.append(('B', True))
-    fig, axes = plt.subplots(1, len(panels), figsize=(12.2, 5.1), sharey=True, layout='constrained', squeeze=False)
-    fractions = np.array([0.0, 1.0])
-    styles = METHOD_STYLES | {'product': METHOD_STYLES['product'] | {'linestyle': (0, (4, 2))}}
-    for ax, (split, fresh) in zip(axes[0], panels, strict=True):
-        replays = first_stop_replays(task, split, fresh)
-        full = totals(replays['and'])
-        runs = full['runs']
-        ax.axhline(full['full_correct'] / runs, color=INK, linestyle='-.', linewidth=1.25, label='Full-run accuracy')
-        for method, settings in replays.items():
-            keep_accuracy = sum(row['replay_correct'] for row in settings) / runs
-            ax.axhline(keep_accuracy, color=styles[method]['color'], linestyle='--', linewidth=1, alpha=0.55)
-            ax.plot(fractions, expected_accuracy_after_doomed(settings, fractions),
-                    label=METHODS[method], linewidth=1.8, **styles[method])
-        label = 'B1–B3' if fresh else split
-        ax.set_title(f'{label} · {runs:,} runs', loc='left')
-        ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 5))
-        ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-        ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    ax = axes[0, 0]
-    lower, upper = ax.get_ylim()
-    ax.set_ylim(max(0, lower), min(1, upper))
-    handles, labels = ax.get_legend_handles_labels()
-    handles.append(Line2D([], [], color=INK2, linestyle='--', linewidth=1, alpha=0.55))
-    labels.append('Keep flagged answer (rule colors)')
-    fig.legend(handles, labels, loc='outside upper center', ncols=3, title=TASKS[task], title_fontproperties=TITLE_FONT)
-    fig.supxlabel('Doomed stops that return a correct answer, $X$', color=INK2)
-    fig.supylabel('Expected run accuracy', color=INK2)
-    plt.show()
 
 
 def confusion_matrix(case, decision, weight=None):
