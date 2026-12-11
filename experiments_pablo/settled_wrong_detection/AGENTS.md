@@ -2,6 +2,8 @@
 
 Pablo's study, started 2026-12-03. **It replaces [`../learned_detection/`](../learned_detection/)**, because Pablo does not like how that study was done. Read this file first whenever you work in this folder, then [SKETCH.md](SKETCH.md), the design. For part 2 (proposed 2026-12-05), also read [SKETCH_P2.md](SKETCH_P2.md), Pablo's short design, and [PLAN_P2.md](PLAN_P2.md), its details for agents. The repo's rules ([../../AGENTS.md](../../AGENTS.md)) and Pablo's ([../AGENTS.md](../AGENTS.md): notebook, plan, clusters) still apply.
 
+**The settled detection report is finished (2026-12-10, Pablo's statement).** `settled_detection.ipynb` and its code (`lib/settled_detection.py`, `lib/test_settled_detection.py`, `data/p2/settled_detection/`) are closed. From now on, an instruction about this folder concerns the normal experiment (the stages, `report.ipynb`, `W_F_report.ipynb` and their code), not the settled detection report, unless Pablo explicitly names that report. Do not change it as a side effect of other work.
+
 **Wording.**
 - In this repo a *pass* is one pass of $f_\theta$ during sampling. When Pablo asks to work "pass by pass", he means **stage by stage**, through the stages listed at the end of this file.
 - **Use terms Pablo has already used or agreed on.** Use plain descriptions in messages and reports for labels that appear only in the sketch, notation or instructions for agents. If a label is needed, define it in plain words the first time it appears.
@@ -48,7 +50,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 
 ## Files
 
-**Only the Markdown files and the notebooks (four since 2026-12-09) stay at this folder's root; all the code is in `lib/`** (2026-12-05, Pablo's request). Each notebook keeps its text in Markdown cells and its code in the module of the same name in `lib/`: one setup cell imports the module and calls its `setup()`, then each code cell is one line that calls one function, which draws one table or figure. Change a table or figure in the module, never in the notebook, then restart the kernel or re-execute the notebook. The modules import each other relatively, as the package `experiments_pablo.settled_wrong_detection.lib`. Commands, jobs and notebook entries before 2026-12-05 13:45 ran them from this folder's root, as `experiments_pablo.settled_wrong_detection.<module>` and `experiments_pablo/settled_wrong_detection/run_recordings.py`.
+**Only the Markdown files and the notebooks (four since 2026-12-09, five since 2026-12-11) stay at this folder's root; all the code is in `lib/`** (2026-12-05, Pablo's request). Each notebook keeps its text in Markdown cells and its code in the module of the same name in `lib/`: one setup cell imports the module and calls its `setup()`, then each code cell is one line that calls one function, which draws one table or figure. Change a table or figure in the module, never in the notebook, then restart the kernel or re-execute the notebook. The modules import each other relatively, as the package `experiments_pablo.settled_wrong_detection.lib`. Commands, jobs and notebook entries before 2026-12-05 13:45 ran them from this folder's root, as `experiments_pablo.settled_wrong_detection.<module>` and `experiments_pablo/settled_wrong_detection/run_recordings.py`.
 
 | File | What |
 |---|---|
@@ -81,7 +83,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/test_baseline_rules.py` | Checks the baseline's score orientation, each rule's search against brute force, and its thresholds in the signals' units |
 | `lib/p2_route_b.py` | Part 2, stage 11: the per-slot models. The comparison fitted B+s and B−s, each with focal loss and log-loss (72 fits, job `35625944`); the kept models, B+s with log-loss, were refit with a weight-decay grid chosen inside each fit (`--versions plus --losses logloss --weight-decays 1e-4 0.1 1 10 --max-epochs 48`, job `35645456`). Held-out AUPRC and AUROC in `training.json` and `choice.md`; `--choose` records the loss. [Part 2's code](#part-2-code-and-commands) |
 | `lib/p2_recordings.py` | Part 2, stage 12: the queue of the 69 replays (mode `third`) and the 132 new recordings (mode `first_v2`), with `--pilot` |
-| `lib/p2_postflight.py` | Part 2, stage 12's CPU check of both kinds of recording, and the dashboard refresh |
+| `lib/p2_postflight.py` | Part 2, stage 12's CPU check of both kinds of recording, and the dashboard refresh. Since 2026-12-11 `verify_new` also checks GSM8K's new recordings (their problem ids are `gsm8k_test_index`, not `dataset_index`) |
 | `lib/p2_rows.py` | Part 2's rows of A, B or C: the 42 signals, Route A's nine vectors, Route B's features, the four heads' labels, run weights, and the folds of `data/p2/folds.json` |
 | `lib/p2_models.py` | Part 2's model families: focal loss and its map back, LightGBM (its own objective off, focal on), logistic regression on L-BFGS with implicit standardization, PCA, the GRU |
 | `lib/p2_heads.py` | Part 2, stages 13 and 14: every configuration's complexity and CV on A, the pair fits for stacking, the choice per head, the refits on all of A, and the scoring of new rows |
@@ -90,6 +92,10 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A by the per-action criterion (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-07; the first choice in `data/p2/stage15_joint/`), tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16. Scores B and C with all 240 refits and saves the aligned Part 1 reference logits. Writes the head metrics and first-stop results, also for B1–B3 alone. |
 | `lib/test_p2_*.py` | Part 2's 35 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (the ways, the per-action search against brute force, its replay by case, and the baselines' per-action choice) |
+| `reset_policies.ipynb` | Resetting doomed runs, the report (2026-12-11): each policy's accuracy minus the full run's and its passes on B and C, one mark per rule with its 95% interval; the table of accuracy and passes; the runs reset by their case at the doomed flag and how many end right after each policy; policy 3 at each setting; the keep-answer cutoffs' table; the results. Executes in 17 s on the login CPU. [Method](#resetting-doomed-runs) |
+| `lib/reset_policies.py` | Resetting doomed runs (2026-12-10, Pablo's request): the selection of the runs flagged doomed on B and C (`--select`, frozen in `data/p2/resets/selection.json`), the fresh runs' scores from stage 14's refits (checked against stage 16's archive on recorded runs), Pablo's three policies and the references replayed per run, and `data/p2/resets/results.json`; and the report's `setup()` (which replays every total again and checks it against `results.json`) and its tables and figures. [Method](#resetting-doomed-runs) |
+| `lib/reset_runs.py` | The fresh runs of the reset policies: the queue of 160 recordings (5 replicas of every selected run, seeds 401–405, recorded like stage 12's new recordings), `--check` and `--dashboard` |
+| `lib/test_reset_policies.py` | 6 CPU tests of the reset policies on generated runs: every policy against a pass-by-pass simulation, the references against `replay_actions`, policy 1 and 2's special cases, the 5-reset limit, the replicas' stacking and the summary |
 | `lib/test_settled_detection.py` | 11 CPU tests of the settled detection report on generated runs: the pair search in both loop orders against every pair of cutoffs, the search over several pairs, the per-setting combination against every combination, the replay against `replay_actions`, the vectorized stops against first hits, the area above 95% (exact and against a fine sum), the band's first reach, the oracle against a brute-force dynamic program, with resampled weights, (2026-12-10 evening) the learned rules' scores against their formulas, and (late evening) the vectorized tightening and replay against `tighten_accuracy_pair` and `replay` at every pair of cutoffs, and every combination's cross-validated area against a reference by loops (one by one tightening, replay and exact fractions), with targets from 85% and from 0% |
 
 ## Stages
@@ -260,6 +266,11 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Paired differences** (95% interval): GSM8K Chain minus one signal across settings +3.5 [−8.1, +10.2] on B, +5.4 [−12.5, +23.7] on C; Chain minus fixed truncation +25.5 [+8.5, +32.7] on B (resolved, was not). Maze Chain minus one signal across settings +2.5 [+0.7, +4.9] (resolved, was not). Sudoku Chain minus it +0.6 [−0.1, +1.3] (was +0.9, resolved). Oracle minus the best rule: Sudoku 1.3, Maze 3.8, GSM8K 19.3 (28.5).
   - **The cross-validated area on A predicts B**: GSM8K Chain 75.0 on A, 74.9 on B (in sample 80.1 → 65.2); except Maze 3 cases, 93.7 → 85.2.
   - [Method](#heads-chosen-by-cross-validation-on-a-2026-12-10-late-evening)
+- **Resetting doomed runs (2026-12-10 and 11, Pablo's request), done; the dashboard refresh waits for his confirmation of a CPU job.** Three policies for a run flagged doomed (reset: new noise, $t = 1$, passes from 0): (1) run the fresh run to the end, (2) done may stop it, (3) done stops it and doomed resets it again, up to 5 resets. Measured on B and C for the four learned rules at stage 15's per-action cutoffs (and the decisions report's keep-answer cutoffs), from 5 fresh runs of each flagged run (GPU job `36241331`, 3.13 GPU-h; the CPU job `36241332` failed on GSM8K's problem ids, fixed, and its work redone on the login CPU). Report `reset_policies.ipynb`.
+  - **Accuracy:** a reset beats stopping at the doomed flag everywhere (+2.0 to +17.9 points, resolved) and letting the doomed run continue on Sudoku (+0.8 to +1.8, resolved), barely on GSM8K (+0.4 to +1.7), not on Maze (−0.1 to +0.2). Against the full run only Sudoku's policy 3 is level or above (+0.3 to +0.5, not resolved), with 6.2–6.3% of the passes; at $T = 0.1$ it is +1.8 to +3.2, resolved. Maze stays 0.7–1.6 points below the full run, GSM8K 0.2–2.1.
+  - **Passes** (% of the full runs'): policy 1 Sudoku 10.0–11.2, Maze 16.1–21.1, GSM8K 81.7–86.5 (done alone 6.9, 9.6, 80.7–84.0); policy 2 about done alone's; policy 3 6.2–6.3, 10.1–11.6, 85.6–94.1 (up to 133% at GSM8K's $N = 64$, $T = 1$).
+  - **Why:** fresh runs fix 24–40% of Sudoku's reset runs that would end wrong, 12–17% of Maze's and 8–15% of GSM8K's, and lose 9–13%, 6–10% and 18–45% of those that would end right. On GSM8K done never fires on the runs reset, so policies 1 and 2 are identical.
+  - [Method, decisions, commands, outcome](#resetting-doomed-runs)
 
 ## Recording and reading the data
 
@@ -914,3 +925,74 @@ Further results on A:
 - Also: the baselines' 36 arrays are identical to the in-sample version's; `setup()` replays A from the file.
 
 **Cost:** 50 min 36 s on the login CPU with 4 worker processes: 2.9 CPU-h, 1.9 GB peak per process. Sudoku's OR rule took 37 min (5 two-cutoff searches of about 2.4 s per combination); a single-process check ran beside it. The notebook executes in 90 s (1.8 GB). No Slurm job.
+
+## Resetting doomed runs
+
+Pablo's request of 2026-12-10, after the settled detection report was closed: define the action on a doomed run, starting with a reset, and measure whether accuracy rises or falls and how the passes change. A **reset** starts the run again: new initial noise $z$, $t = 1$ and the pass count back to 0, at the same problem, $N$ and $T$. His three policies:
+
+| Policy | After a doomed flag |
+|---|---|
+| 1, reset and run to the end (`reset_to_end`) | the fresh run makes all $N$ passes, never flagged again; its answer at $N$ is kept |
+| 2, reset, done allowed (`reset_done`) | done may stop the fresh run and keep its answer; doomed is ignored |
+| 3, up to 5 resets (`resets_up_to_5`) | done stops the fresh run, doomed resets it again, at most 5 resets in all |
+
+**Design** (`lib/reset_policies.py`; decisions listed to Pablo with the job request):
+- **Before the first reset** each rule runs the recorded run of B or C as stage 16 did: the first flag on the pass grid decides, done winning a tie; done stops the run and keeps its answer, doomed resets it, and a run with no flag keeps its answer at $N$. A doomed flag at the last pass also resets.
+- **Test sets B and C only**: the heads and cutoffs were chosen on A.
+- **Flags:** the four learned rules (AND, Product, Chain, 3 cases) at stage 15's per-action cutoffs (`data/p2/stage15/thresholds.json`, Pablo's criterion for acting on doomed runs), the main set. The decisions report's keep-answer cutoffs (`data/p2/stage15_accuracy/thresholds.json`) are also replayed: they flag few runs doomed (AND and Product: 0 on Sudoku and GSM8K), and their runs cost 2 recordings' worth more. The one-signal baselines are not included.
+- **Fresh runs, shared:** a fresh run depends only on the problem, the setting and its noise, not on the rule that flagged it. Every run that any rule flags doomed first, with either cutoff set, is recorded 5 times with new noise (the most policy 3 can use), once for all rules and policies. The fresh runs' flags come from stage 14's refits of the same heads and the same frozen cutoffs, as on B.
+- **Rotations:** a reset takes the fresh runs in turn, starting from fresh run $j$; each run's outcome is averaged over $j = 1, \dots, 5$, so every fresh run is the first reset once and policy 3 uses them in order.
+- **After the 5th reset** (policy 3) the fresh run behaves as in policy 2: done may stop it, doomed is ignored.
+- **Passes:** every pass made is counted, the recorded run's up to its flag and then the fresh runs', as a share of the full runs' passes ($\sum N$); it can exceed 100%.
+- **References:** the full run ($N$ passes), done alone (doomed ignored) and stopping at either flag with the answer kept (stage 16's replay, equal to it on every setting).
+- **Intervals:** 95% intervals over 2,000 resamples of whole problems (seed 20261210), with paired differences against each reference.
+
+**The selection** (`reset_policies --select`, login CPU, 6 s, frozen in `data/p2/resets/selection.json` on 2026-12-10 before any fresh run): runs flagged doomed first (per-action AND, Product, Chain, 3 cases; keep-answer the same):
+
+| Test set | Per-action | Keep-answer | Runs recorded again (per setting) |
+|---|---|---|---|
+| Sudoku B (11,000 runs) | 1,057, 1,057, 1,010, 1,117 | 0, 0, 0, 121 | 1,169 (54–222) |
+| Maze B (5,500) | 779, 866, 1,070, 1,153 | 11, 11, 51, 152 | 1,323 (104–134) |
+| GSM8K B (640) | 261, 278, 161, 140 | 0, 0, 27, 0 | 289 (55–63) |
+| GSM8K C (320) | 136, 146, 76, 73 | 0, 0, 10, 2 | 150 (24–34) |
+
+`--select` first checks that this replay of the recorded runs equals stage 16's saved per-action replay (every way and setting) and `replay_actions` with both cutoff sets.
+
+**The fresh recordings** (`lib/reset_runs.py`): one per task, test set, setting and replica $r$, with the selected problems in increasing order and seed $400 + r$ (401–405); 160 recordings (55 Sudoku, 55 Maze, 25 GSM8K B, 25 GSM8K C), 14,655 fresh runs, 1,779,360 problem-passes. Each is made like stage 12's new recordings (`ResetRecording` subclasses `p2_recordings.P2Recording`, mode `first_v2`): signals, correctness at every pass, Route A's nine vectors, Route B+s's features and part 1's Route B features, in `data/p2/resets/recordings/<model>/<B|C>_steps<N>_T<T>_n<n>_bs<b>_seed<400 + r>/`. GSM8K had never been recorded in this mode (stage 12 only replayed it); `test_p2_recorder` covers its variable prompt lengths with part 1's bundle on the CPU. `--check`: stage 12's `verify_new` on each, and every fresh run's initial tokens differ from its recorded run's and from the other replicas'. `--dashboard`: links `resets_<recording>` in `data/dashboard_recordings/`, then the incremental build.
+
+**Scoring path check** (`reset_policies --check-scoring`, login CPU, 12 s): loading recorded recordings through the fresh runs' path (`p2_rows.load_rows(..., srcs=...)`, an optional argument added for this) and scoring them with `p2_heads.score_configs` on the ways' heads reproduces stage 16's archive. The largest difference is 1.8 × 10⁻¹⁵ on Sudoku, and 1.9 × 10⁻⁶ on Maze and 1.3 × 10⁻⁶ on GSM8K (float32 recurrent heads). Every way's first flags are identical with both cutoff sets, on 2 recordings per test set. `evaluate()` reruns this check before scoring.
+
+**Commands** (from the repo root after `source scripts/scicore/env.sh`; each job needs Pablo's confirmation):
+
+```bash
+.venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.reset_policies --select     # done 2026-12-10
+.venv/bin/python experiments_pablo/settled_wrong_detection/lib/reset_runs.py [--commands]   # the queue, with status
+gpu_job=$(sbatch --parsable --account=boguno0000 --partition=a100 --qos=a100-6hours --nodelist=sga03 \
+  --job-name=law-sw-resets --gres=gpu:1 --cpus-per-task=16 --mem=96G --time=05:00:00 \
+  scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/reset_runs.py --run --per-gpu 3 --workers 4)
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job-name=law-sw-resets-eval \
+  --cpus-per-task=2 --mem=32G --time=04:00:00 --dependency="afterok:${gpu_job%%;*}" --kill-on-invalid-dep=yes \
+  scripts/scicore/cpu.sbatch bash -c '.venv/bin/python -u experiments_pablo/settled_wrong_detection/lib/reset_runs.py --check \
+  && .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_policies \
+  && .venv/bin/python -u experiments_pablo/settled_wrong_detection/lib/reset_runs.py --dashboard'
+OMP_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_reset_policies
+# 2026-12-11, after the CPU job failed and the fix: its first two steps on the login CPU (4 min 46 s and 3 min 48 s)
+.venv/bin/python -u experiments_pablo/settled_wrong_detection/lib/reset_runs.py --check
+OMP_NUM_THREADS=4 .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_policies \
+  > experiments_pablo/settled_wrong_detection/data/p2/resets/evaluate.log 2>&1
+# the report (17 s)
+cd experiments_pablo/settled_wrong_detection
+OMP_NUM_THREADS=2 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace reset_policies.ipynb
+```
+
+**Outputs** in `data/p2/resets/`: `selection.json`, `recordings/`, `queue.log`, `verification.json`, `scores/<task>_<split>.npz` (the fresh runs' rows and the ways' head outputs) and `results.json` (per task, test set, cutoff set, rule and policy: accuracy, passes, resets and the reset runs by their case at the flag, in total and by setting, with intervals and paired differences).
+
+**Jobs** (Pablo's go, 2026-12-10 22:46): GPU job `36241331` (`a100`, QoS `a100-6hours`, `sga03`, one A100, 16 CPUs, 96 GB, 5 h limit) ran from 23:03 to 02:11 (3 h 8 min, 3.13 GPU-h, 50.1 CPU-h, 0.727 CHF internal) and wrote all 160 recordings with no failure; GSM8K's recordings took 4.44 of the 5.82 h of summed recording time (sandbox scoring on the CPUs, at most 2 at a time), and the GPU was at 0% in 44% of the 5-s samples. CPU job `36241332` (`scicore-fast`, QoS `fast`, 2 CPUs) failed after 3 min 39 s in `--check` at the first GSM8K recording: `p2_postflight.verify_new` read the problem id from `dataset_index`, which only Sudoku's and Maze's `problems.jsonl` have (stage 12 had checked no new GSM8K recording). Logs `.cache/slurm/law-sw-resets-36241331.out` and `.cache/slurm/law-sw-resets-eval-36241332.out`.
+
+**Fixes** (2026-12-11, GSM8K only): `verify_new` reads `gsm8k_test_index` for GSM8K; `reset_runs.check` compares each problem's initial tokens over its own generated slots (`initial_tokens`), since GSM8K pads every recording to its longest generation with −1, so a fresh recording's width differs from its recorded one's (485 against 483).
+
+**Redone on the login CPU** (no job, 2026-12-11): `reset_runs.py --check` passed all 160 recordings in 4 min 46 s (1.4 GB; 14,655 distinct new starts, 23.3 GB, `verification.json`); `reset_policies` (the scoring check, then the scores and the policies) in 3 min 48 s (4.1 GB; log `data/p2/resets/evaluate.log`). Check outside the module (scratchpad): on the same problems, the fresh runs' $p(W)$ ranks $W$ as on the recorded runs (AUROC 0.999/0.999 Sudoku, 0.814/0.803 Maze, 0.831/0.841 and 0.857/0.877 GSM8K B and C, recorded/fresh), and done fires on none of the GSM8K runs reset, recorded or fresh, for every rule.
+
+**Report** `reset_policies.ipynb` (code in `lib/reset_policies.py`, 17 s; `setup()` replays every total again from the saved scores and stops unless it equals `results.json`'s): the figure of accuracy minus the full run's and passes, the table, the runs reset by case, policy 3 by setting, the keep-answer table and the results (summed up in the status above). Decisions: stopping at either flag is left out of the first figure (4.1–18.4 points below the full run, which would flatten the rest) and given in the table; the rules keep the reports' colors (the palette validator needs node, which the login node lacks).
+
+**Status:** done, except the dashboard refresh (`reset_runs.py --dashboard`): its incremental build of 160 recordings takes about 1 h on one CPU and writes about 19 GB to `dashboard/data/` (39 GB now; both scaled from the builds of stages 3, 5 and 12 by problems × passes: Sudoku and Maze 0.83 h and 16.6 GB, GSM8K 0.21 h and 2.8 GB), so it needs a CPU job, which waits for Pablo's confirmation. 30 CPU tests pass (`test_reset_policies`, `test_p2_decisions`, `test_p2_queue`, `test_replay_rules`, `test_p2_recorder`).

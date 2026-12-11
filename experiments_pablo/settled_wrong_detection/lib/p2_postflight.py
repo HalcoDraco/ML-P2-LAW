@@ -91,7 +91,8 @@ def verify_new(run):
     with (folder / 'problems.jsonl').open() as stream:
         problems = [json.loads(line) for line in stream]
     assert [row['problem'] for row in problems] == list(range(n))
-    assert [row['dataset_index'] for row in problems] == run.ids
+    key = 'gsm8k_test_index' if run.task == 'gsm8k' else 'dataset_index'  # the recorder's key of the problem's id
+    assert [row[key] for row in problems] == run.ids
     with np.load(folder / 'metrics.npz') as metrics, np.load(folder / 'step0.npz') as initial:
         gen_len = metrics['gen_len']
         assert gen_len.shape == (n,) and (gen_len > 0).all()

@@ -172,13 +172,15 @@ class Rows2:
         return [(np.flatnonzero(self.fold != f), np.flatnonzero(self.fold == f)) for f in range(N_FOLDS)]
 
 
-def load_rows(task, split, loss=None, route_a=True, route_b=True, folds=None):
-    """Read every source of a task and split. Route A's vectors take 4.4 GB on Sudoku's A."""
+def load_rows(task, split, loss=None, route_a=True, route_b=True, folds=None, srcs=None):
+    """Read every source of a task and split. Route A's vectors take 4.4 GB on Sudoku's A.
+
+    srcs: other recordings to read instead of the split's (Source objects, e.g. the fresh runs of resets.py)."""
     loss = loss or chosen_loss()
     if route_b and loss is None:
         raise ValueError('Route B needs the per-slot loss chosen at stage 11')
     versions = tuple(f'{version}_{loss}' for version in P2_ROUTE_B_VERSIONS)
-    srcs = sources(task, split, loss)
+    srcs = sources(task, split, loss) if srcs is None else srcs
     if not srcs:
         raise ValueError(f'{task} has no recordings in {split}')
     assignment = None
