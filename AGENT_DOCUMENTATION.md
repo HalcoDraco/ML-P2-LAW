@@ -806,7 +806,7 @@ Check `AllowQos` with `scontrol -o show partition <partition>` when choosing a p
 | Datasets against Pablo's machine and the lab | Sudoku: the first 128 validation solutions equal the ground truths of `runs/sudoku-hard/steps256_T1_n128_bs64_check-recorder` (128/128). Maze: all 1,000 validation mazes pass `maze_data.py --check` against the lab's released `results.json` |
 | The A100 against the RTX 2060, the lab's evaluation at the same settings, seed, batch and subset (runs/ in git) | GSM8K 16 × 32, $T = 0.1$, batch 4: **5/16** final programs identical, 6 against 8 correct. Sudoku 128 × 256, $T = 1$, batch 64: 123/128 grids identical, correctness the same on 128/128 (122 correct each). Maze 16 × 256, $T = 1$, batch 16: 16/16 identical (15 correct each) |
 
-**So recordings from the two machines must not be mixed in one comparison** (experiments_pablo/AGENTS.md, "One machine per comparison"). GSM8K diverges most: at $T = 0.1$ a different bf16 rounding of the logits changes which token wins near-ties, and a different token changes the rest of the program.
+**So recordings from the two machines must not be mixed in one comparison** (experiments_pablo/AGENTS.md, "One machine per comparison"). The rule covers machines with different hardware only: sciCORE's A100 40 GB nodes count as one machine, and a job need not be pinned to one node (Pablo, 2026-12-12). GSM8K diverges most: at $T = 0.1$ a different bf16 rounding of the logits changes which token wins near-ties, and a different token changes the rest of the program.
 
 ### 10.7 Troubleshooting on sciCORE
 

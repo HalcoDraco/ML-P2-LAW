@@ -1,7 +1,10 @@
 """Part 2 decision report, from the saved predictions on A, B and C.
 
 The notebook calls one function per view. The stopping analysis and decision
-diagnostics use the two cutoffs calibrated together for run accuracy on A.
+diagnostics use the cutoffs calibrated together for run accuracy on A.
+Since 2026-12-12 (Pablo's request) the AND rule has three: done p(W) < tau_1,
+doomed p(W) > tau_2 and p(F) > tau_3, from and_three_cutoffs; the other rules
+keep p2_accuracy's two, and part 1's reference its own.
 Shared plotting and bootstrap helpers also serve the two head reports.
 """
 
@@ -19,6 +22,7 @@ from scipy.special import log_expit
 from sklearn.metrics import average_precision_score
 
 from . import baseline_rules as br
+from .and_three_cutoffs import and_policies, doomed_score as and_doomed_score, score_cutoffs as and_score_cutoffs
 from .evaluate_stopping import TASK_NAMES, THRESHOLDS as PART1_THRESHOLDS
 from .p2_accuracy import accuracy_policies
 from .p2_baselines import ALL, SETTING, baseline_runs
@@ -365,6 +369,7 @@ def setup():
     plt.rcParams.update(STYLE)
     stage16_results()
     accuracy_policies()
+    and_policies()
     for method in BASELINES:
         baseline_results(method)
 
@@ -376,12 +381,17 @@ def reference_replays(task, split, fresh=False):
             'part1_reference': entry[f'part1_reference{suffix}']['settings']}
 
 
-def case_scores(outputs, method):
+def case_scores(outputs, method, and_cuts=None):
+    """Each row's done, doomed and continue scores. With and_cuts (c_1, c_2, c_3), the AND rule's three cutoffs in
+    logits, its doomed score is min(u_W - c_2, u_F - c_3), above 0 where it fires; without (part 1's reference),
+    min(u_W, u_F)."""
     if method in ('cases', 'argmax'):
         return outputs['cases']
     done, doomed = way_scores(outputs, method)
     u_W = outputs['W'][:, 0]
     if method == 'and':
+        if and_cuts is not None:
+            doomed = and_doomed_score(u_W, outputs['F'][:, 0], *and_cuts[1:])
         continuing = np.minimum(u_W, -outputs['F'][:, 0])
     else:
         final_head = 'F_given_W' if method == 'chain' else 'F'
@@ -461,10 +471,12 @@ def case_rows(task, split):
         else:
             source = prior_outputs if method == 'part1_reference' else outputs
             way = 'and' if method == 'part1_reference' else method
-            scores[method] = case_scores(source, way)
+            and_cuts = and_score_cutoffs(and_policies()[task]) if method == 'and' else None
+            scores[method] = case_scores(source, way, and_cuts)
             raw[method] = np.column_stack(argmax_scores(source)) if method == 'argmax' else scores[method][:, :2]
             entry = prior if method == 'part1_reference' else ways[method]
-            cuts[method] = np.broadcast_to(cutoffs(entry), raw[method].shape)
+            cuts[method] = np.broadcast_to((and_cuts[0], 0.0) if method == 'and' else cutoffs(entry),
+                                           raw[method].shape)
         fired = raw[method] > cuts[method]
         decisions[method] = np.where(fired[:, 0], 0, np.where(fired[:, 1], 1, 2))
         if method in expected:
@@ -734,7 +746,8 @@ def sweep_at_full_accuracy():
 def accuracy_thresholds():
     lines = []
     for task, policy in accuracy_policies().items():
-        groups = {method: [entry] for method, entry in policy['ways'].items()} | policy['baselines']
+        ways = policy['ways'] | {'and': and_policies()[task]}  # AND's three cutoffs (2026-12-12)
+        groups = {method: [entry] for method, entry in ways.items()} | policy['baselines']
         for method, entries in groups.items():
             settings = [row for entry in entries for row in entry['replay_A']]
             t = totals(settings)
@@ -743,12 +756,17 @@ def accuracy_thresholds():
                 thresholds = ['By signal', 'By signal']
             else:
                 entry, = entries
-                values = entry['tau_W'], entry.get('tau_D', entry.get('theta'))
-                thresholds = ['Off' if value is None else f'{value:.7g}' for value in values]
+                if method == 'and':
+                    values = [entry['tau_1']], [entry['tau_2'], entry['tau_3']]
+                else:
+                    values = [entry['tau_W']], [entry['theta']]
+                thresholds = ['Off' if None in group else ' and '.join(f'{value:.7g}' for value in group)
+                              for group in values]
             lines.append([TASKS[task], METHODS[method], *thresholds, f"{t['passes_saved'] / t['budgeted_passes']:.1%}",
                           f"{-100 * net_loss(t) / t['runs']:+.2f}", f'{worst:.2f}'])
-    display(Markdown(table(['Task', 'Rule', '$\\tau_W$', '$\\tau_D$ or $\\theta$', 'Passes saved on A',
-                            'Δ accuracy on A (pp)', 'Worst loss on A (pp)'], lines, align='llrrrrr')))
+    display(Markdown(table(['Task', 'Rule', 'Done: $\\tau_1$ or $\\tau_W$', 'Doomed: $\\tau_2$ and $\\tau_3$, or $\\theta$',
+                            'Passes saved on A', 'Δ accuracy on A (pp)', 'Worst loss on A (pp)'], lines,
+                     align='llrrrrr')))
 
 
 def counts_by_setting():

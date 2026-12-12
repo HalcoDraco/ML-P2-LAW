@@ -30,11 +30,12 @@ Four ways. Each head comes from its own best model, as in part 1.
 
 | Way | Done | Doomed |
 |---|---|---|
-| AND (part 1) | $p(W) < \tau_W$ | $\min\{p(W), p(F)\} > 1 - \tau_D$ |
+| AND | $p(W) < \tau_1$ | $p(W) > \tau_2$ and $p(F) > \tau_3$ |
 | Product (part 1) | $p(W) < \tau_W$ | $p(W)\,p(F) > \theta$ |
 | Chain | $p(W) < \tau_W$ | $p(W)\,p(F \mid W{=}1) > \theta$ |
 | 3 cases | $p(\text{right now}) > 1 - \tau_W$ | $p(\text{wrong now, ends wrong}) > \theta$ |
 
+- AND until 2026-12-12: part 1's rule, $p(W) < \tau_W$ and $\min\{p(W), p(F)\} > 1 - \tau_D$, one doomed cutoff ($\tau_2 = \tau_3$). Stage 15's cutoffs and the reset and heads reports keep it; the decisions report re-chose AND's three cutoffs on A on 2026-12-12.
 - Cutoffs: part 1's search on A (most passes saved, ≤ 1% false positives of each kind in every setting).
 - 3 cases: argmax is shown beside, as a reference only. It ignores the 1% limit: on A with part 1's heads, 4.5–17.9% false done and 3.9–21.1% false doomed.
 - Reference: part 1's chosen heads and AND rule, as frozen in part 1.

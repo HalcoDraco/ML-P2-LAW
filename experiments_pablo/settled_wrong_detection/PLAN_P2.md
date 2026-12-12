@@ -436,6 +436,8 @@ The analysis uses the existing out-of-fold scores and signals of A, then replays
 
 The search uses the prefix maxima at correctness changes to group cutoffs with the same run accuracy. It skips cutoffs that would stop too many runs before their first correct answer to offset with all possible gains. It tightens the chosen cutoffs to preserve early actions. The result is `data/p2/stage15_accuracy/thresholds.json`. The decisions report uses it for the replays and cutoffs and varies each done cutoff with its doomed cutoff held fixed. The heads report marks the new AND and 3-case operating points.
 
+**AND with three cutoffs (2026-12-12, Pablo's request).** In the decisions report only, the AND rule is done $p(W) < \tau_1$, doomed $p(W) > \tau_2$ and $p(F) > \tau_3$ (until then $\min\{p(W), p(F)\} > 1-\tau_D$). `and_three_cutoffs` chooses the three on A with the same criterion, exactly (every candidate $\tau_3$, then the exact pair search above), into `data/p2/and_three_cutoffs/thresholds.json`. `stage15_accuracy` keeps the one doomed cutoff for the reset and heads reports. [Details](AGENTS.md#and-with-three-cutoffs-in-the-decisions-report)
+
 ## 6. Counts
 
 - **Recordings:** the 69 replayed, and 132 new.
