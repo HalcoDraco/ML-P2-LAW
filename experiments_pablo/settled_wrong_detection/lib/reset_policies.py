@@ -28,9 +28,11 @@ differences over 2,000 resamples of the problems.
 
 The report, reset_policies.ipynb, calls setup() (the style, and results.json checked against a new replay of the saved
 scores) and one function per table or figure: accuracy_and_passes(), accuracy_and_passes_table(),
-reset_runs_by_case(), policy_3_by_setting(); then, for the cutoffs chosen for policy 2 (reset_cutoffs.py, 2026-12-11,
-whose results.json setup() checks too): policy_2_statistics(), policy_2_cutoffs(), policy_2_accuracy_and_passes(),
-policy_2_table(), policy_2_by_setting().
+reset_runs_by_case(). Not in the report since 2026-12-12 (Pablo's request), but kept: policy_3_by_setting(),
+accuracy_and_passes_table('keep_answer'), and for the cutoffs chosen for policy 2 (reset_cutoffs.py, 2026-12-11, whose
+results.json setup() still checks): policy_2_statistics(), policy_2_cutoffs(), policy_2_accuracy_and_passes(),
+policy_2_table(), policy_2_by_setting(). Since 2026-12-12 the report opens with one reset of every run of A
+(reset_runs_a.py, data/p2/resets_a/runs.npz): reset_by_ending() and reset_by_first_right().
 
 Run from the repo root (sciCORE, after `source scripts/scicore/env.sh`):
     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.reset_policies --select   # before the GPU job
@@ -858,6 +860,151 @@ def policy_2_by_setting():
 
     by_setting({test: rc.results()['tasks'][test[0]][test[1]] for test in TESTS}, 'reset_done',
                'Policy 2 at each setting, with the cutoffs chosen for it')
+
+
+# Report: one reset of every run of A (reset_runs_a.py, Pablo's request of 2026-12-12) -------------------------------
+
+FIRST_RIGHT_EDGES = 2.0 ** np.arange(-9, 1)  # bins of the first right pass over N: (0, 1/512], (1/512, 1/256], ..., (1/2, 1]
+MIN_BIN_RUNS = 20                            # a bin with fewer runs joins its sparser neighbour
+ENDS_WRONG_X = 2.0                           # where the runs that end wrong sit on the log axis, right of the bins
+ENDING = {False: ('Runs of A that end wrong', '#b1436a'), True: ('Runs of A that end right', '#55534e')}
+
+
+@cache
+def runs_of_a(path=None):
+    """Every run of A with its fresh run (reset_runs_a.py --check): {column: array}, one row per run."""
+    from .reset_runs_a import RUNS
+
+    path = Path(path) if path else RUNS
+    if not path.is_file():
+        raise FileNotFoundError(f'{path} is missing: record the fresh runs of A, then run reset_runs_a.py --check')
+    with np.load(path, allow_pickle=False) as data:
+        return {name: data[name] for name in data.files}
+
+
+def share_ending_right(fresh_right, group, problems, groups):
+    """Per group 0..groups-1: its runs, the share of them whose fresh run ends right, and that share's 95% interval
+    over DRAWS resamples of whole problems (a problem appears at every setting)."""
+    unique, index = np.unique(problems, return_inverse=True)
+    draws = np.random.default_rng(DRAW_SEED).multinomial(len(unique), np.full(len(unique), 1 / len(unique)),
+                                                         size=DRAWS)
+    runs, right = np.zeros((len(unique), groups)), np.zeros((len(unique), groups))
+    np.add.at(runs, (index, group), 1)
+    np.add.at(right, (index, group), fresh_right)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        drawn = (draws @ right) / (draws @ runs)
+        low, high = np.nanpercentile(drawn, [2.5, 97.5], axis=0)
+    return runs.sum(axis=0), right.sum(axis=0) / runs.sum(axis=0), low, high
+
+
+def first_right_bins(share, edges=FIRST_RIGHT_EDGES, min_runs=MIN_BIN_RUNS):
+    """Each run's bin of `share` (its first right pass over N, in (0, 1]) among (0, edges[0]], (edges[0], edges[1]],
+    ..., after merging every bin of fewer than min_runs runs into its sparser neighbour, the sparsest bin first:
+    the bin of each run (0..B-1, in increasing share) and each bin's bounds (low, high]."""
+    share = np.asarray(share, dtype=float)
+    if np.any(share <= 0) or np.any(share > edges[-1]):
+        raise ValueError(f'a share is outside (0, {edges[-1]:g}]')
+    fine = np.searchsorted(edges, share)  # share in (edges[j - 1], edges[j]] -> j
+    counts = np.bincount(fine, minlength=len(edges))
+    groups = [[j] for j in np.flatnonzero(counts)]
+    sizes = [int(counts[g[0]]) for g in groups]
+    while len(groups) > 1 and min(sizes) < min_runs:
+        k = int(np.argmin(sizes))
+        if k == 0 or (k < len(groups) - 1 and sizes[k + 1] < sizes[k - 1]):
+            m = k + 1
+        else:
+            m = k - 1
+        a, b = min(k, m), max(k, m)
+        groups[a:b + 1] = [groups[a] + groups[b]]
+        sizes[a:b + 1] = [sizes[a] + sizes[b]]
+    lookup = np.zeros(len(edges), dtype=int)
+    for g, members in enumerate(groups):
+        lookup[members[0]:members[-1] + 1] = g
+    bounds = [(0.0 if g[0] == 0 else float(edges[g[0] - 1]), float(edges[g[-1]])) for g in groups]
+    return lookup[fine], bounds
+
+
+def ending_marks(ax, x, value, low, high, color):
+    from . import report as rpt
+
+    ax.errorbar(x, 100 * value, yerr=[100 * (value - low), 100 * (high - value)], color=color,
+                markeredgecolor=rpt.SURF, zorder=3, **MARKS)
+
+
+def reset_by_ending():
+    """One figure: of the runs of A that end wrong (left) and that end right (right), the share whose fresh run ends
+    right, per task, with its 95% interval over problem resamples."""
+    import matplotlib.pyplot as plt
+
+    from . import report as rpt
+
+    data = runs_of_a()
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.9), sharey=True, layout='constrained')
+    stats = {}
+    for task in rpt.TASKS:
+        at = data['task'] == task
+        stats[task] = share_ending_right(data['fresh_ends_right'][at], data['ends_right'][at].astype(int),
+                                         data['problem'][at], 2)
+    for ax, ends in zip(axes, (False, True)):
+        title, color = ENDING[ends]
+        labels = []
+        for j, task in enumerate(rpt.TASKS):
+            runs, value, low, high = (v[int(ends)] for v in stats[task])
+            ax.bar(j, 100 * value, width=0.56, color=color, zorder=2)
+            ax.errorbar(j, 100 * value, yerr=[[100 * (value - low)], [100 * (high - value)]], color=rpt.INK,
+                        elinewidth=1.2, capsize=0, zorder=3)
+            ax.text(j, 100 * high + 1.5, f'{100 * value:.0f}%', ha='center', va='bottom', fontsize=10, color=rpt.INK)
+            labels.append(f'{rpt.TASKS[task]}\n{int(runs):,} runs')
+        ax.set_xticks(range(len(labels)), labels)
+        ax.set_xlim(-0.6, len(labels) - 0.4)
+        ax.set_title(title, loc='left')
+        ax.grid(axis='x', visible=False)
+    axes[0].set_ylim(0, 108)
+    axes[0].set_yticks(range(0, 101, 20))
+    axes[0].set_ylabel('Fresh run ends right (%)')
+    fig.suptitle('One reset of every run of A: how often the fresh run ends right', fontsize=13, fontweight='bold')
+    plt.show()
+
+
+def reset_by_first_right():
+    """One figure: the share of the runs of A whose fresh run ends right, by when the recorded run is first right
+    (its first right pass over N, in log2 bins of at least MIN_BIN_RUNS runs, each drawn at its runs' median), and
+    for the runs that end wrong (right of the bins); one panel per task, 95% intervals over problem resamples."""
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import NullLocator
+
+    from . import report as rpt
+
+    data = runs_of_a()
+    fig, axes = plt.subplots(1, len(rpt.TASKS), figsize=(13.5, 4.1), sharey=True, sharex=True, layout='constrained')
+    for ax, task in zip(axes, rpt.TASKS):
+        at = data['task'] == task
+        ends = data['ends_right'][at].astype(bool)
+        share = data['first_right'][at] / data['N'][at]
+        bins, bounds = first_right_bins(share[ends])
+        group = np.full(int(at.sum()), len(bounds))  # the runs that end wrong: the last group
+        group[ends] = bins
+        runs, value, low, high = share_ending_right(data['fresh_ends_right'][at], group, data['problem'][at],
+                                                    len(bounds) + 1)
+        x = np.array([np.median(share[ends][bins == b]) for b in range(len(bounds))])
+        ax.plot(x, 100 * value[:-1], color=ENDING[True][1], linewidth=2, zorder=2)
+        ending_marks(ax, x, value[:-1], low[:-1], high[:-1], ENDING[True][1])
+        ending_marks(ax, [ENDS_WRONG_X], value[-1:], low[-1:], high[-1:], ENDING[False][1])
+        ax.axvline(np.sqrt(ENDS_WRONG_X), color=rpt.AXIS, linewidth=1, linestyle=':', zorder=1)
+        ax.set_title(f'{rpt.TASKS[task]} · {int(at.sum()):,} runs', loc='left')
+    ax.set_xscale('log', base=2)
+    ax.set_xticks([2.0 ** -8, 2.0 ** -6, 2.0 ** -4, 2.0 ** -2, 1.0, ENDS_WRONG_X],
+                  ['1/256', '1/64', '1/16', '1/4', '1', 'Ends\nwrong'])
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlim(2.0 ** -9.3, ENDS_WRONG_X * 1.45)
+    axes[0].set_ylim(0, 105)
+    axes[0].set_yticks(range(0, 101, 20))
+    axes[0].set_ylabel('Fresh run ends right (%)')
+    fig.supxlabel('When the recorded run is first right: its first right pass over $N$ (log scale)', color=rpt.INK2,
+                  fontsize=10)
+    fig.suptitle('Fresh runs that end right, by when the recorded run is first right', fontsize=13,
+                 fontweight='bold')
+    plt.show()
 
 
 def main():
