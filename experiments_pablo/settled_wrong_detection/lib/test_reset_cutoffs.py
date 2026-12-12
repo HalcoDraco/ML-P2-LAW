@@ -104,7 +104,7 @@ class ResetCutoffTests(unittest.TestCase):
                     self.assertAlmostEqual(correct[i], rate[case[i]])
                     self.assertAlmostEqual(made[i], reference[1][i] + share[case[i]] * setting.N)
                     self.assertEqual(resets[i], 1)
-            # with every reset covered, policy 2 equals reset_policies' replay
+            # with every reset covered, policy 2 (policy 1 since 2026-12-12) equals reset_policies' replay
             full = rp.Setting(fresh.N, fresh.T, fresh.passes, setting.ids[np.argsort(setting.ids)],
                               rng.random((len(setting.ids), fresh.wrong.shape[1], len(setting.passes))) < 0.5,
                               {'and': tuple(rng.normal(size=(len(setting.ids), fresh.wrong.shape[1],

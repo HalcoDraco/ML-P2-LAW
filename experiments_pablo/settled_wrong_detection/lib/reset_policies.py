@@ -1,10 +1,15 @@
 """Acting on doomed runs: reset them, on the test sets B and C (Pablo's request of 2026-12-10).
 
 A reset starts a run again: new initial noise z, t = 1 and the pass count back to 0, at the same N and T. Pablo's
-three policies for a run flagged doomed:
-1. Reset and run to the end ('reset_to_end'): the fresh run makes all N passes with no flag; its answer at N is kept.
-2. Reset, done allowed ('reset_done'): done may stop the fresh run and keep its answer; doomed is ignored.
-3. Up to 5 resets ('resets_up_to_5'): done stops the fresh run, doomed resets it again; after the 5th reset, as 2.
+policies for a run flagged doomed, numbered since 2026-12-12 by the most resets they make (his renaming):
+- Policy 1 (full run), 'reset_to_end': one reset; the fresh run makes all N passes with no flag; its answer at N is
+  kept.
+- Policy k, k = 1..5 ('reset_done' for k = 1, 'resets_up_to_<k>' for k = 2..5): done stops a fresh run and keeps its
+  answer, doomed resets it again while fewer than k resets were made; after the k-th reset doomed is ignored and done
+  may still stop the fresh run. Policy 1 makes one reset.
+Until 2026-12-12 there were three, policies 1, 2 and 3: now policy 1 (full run), policy 1 and policy 5. Policies 2, 3
+and 4 are new. The keys are unchanged, so the results of 2026-12-11 (RESULTS_2026_12_11, under the old names) hold the
+same numbers under the same keys.
 Before the first reset every policy runs the recorded run of B or C with the way's two flags on the pass grid, as
 stage 16 did: the first flag decides, done winning a tie; done stops the run and keeps its answer, doomed resets it,
 and a run with no flag keeps its answer at N. A flag at the last pass counts (a doomed flag there resets the run).
@@ -24,15 +29,18 @@ Outputs in data/p2/resets/: selection.json (--select, on the login CPU before th
 the fresh runs' outputs of every head the ways use, after a check that this scoring path reproduces stage 16's archive
 on recorded runs (check_scoring); results.json, per task, test set, cutoff set, way and policy: accuracy, passes,
 resets and the runs reset by their case at the flag, in total and by setting, with 95% intervals and paired
-differences over 2,000 resamples of the problems.
+differences over 2,000 resamples of the problems. results_2026-12-11.json is the results.json of 2026-12-11 (the three
+policies, under their old names), kept byte for byte: the cutoffs chosen for policy 1 (reset_cutoffs.py, which called
+it policy 2) were chosen from it and check its hash.
 
 The report, reset_policies.ipynb, calls setup() (the style, and results.json checked against a new replay of the saved
-scores) and one function per table or figure: accuracy_and_passes(), accuracy_and_passes_table(),
-reset_runs_by_case(). Not in the report since 2026-12-12 (Pablo's request), but kept: policy_3_by_setting(),
-accuracy_and_passes_table('keep_answer'), and for the cutoffs chosen for policy 2 (reset_cutoffs.py, 2026-12-11, whose
-results.json setup() still checks): policy_2_statistics(), policy_2_cutoffs(), policy_2_accuracy_and_passes(),
-policy_2_table(), policy_2_by_setting(). Since 2026-12-12 the report opens with one reset of every run of A
-(reset_runs_a.py, data/p2/resets_a/runs.npz): reset_by_ending() and reset_by_first_right().
+scores) and one function per table or figure: accuracy_and_passes(), accuracy_table(), passes_table(),
+reset_runs_by_case(). Not in the report since 2026-12-12 (Pablo's request), but kept: policy_by_setting() (until the
+renaming policy_3_by_setting()), the tables with 'keep_answer', and for the cutoffs chosen for policy 1
+(reset_cutoffs.py, 2026-12-11, whose results.json setup() still checks): policy_1_statistics(), policy_1_cutoffs(),
+policy_1_accuracy_and_passes(), policy_1_table(), policy_1_by_setting() (until the renaming policy_2_*()). Since
+2026-12-12 the report opens with one reset of every run of A (reset_runs_a.py, data/p2/resets_a/runs.npz):
+reset_by_ending() and reset_by_first_right().
 
 Run from the repo root (sciCORE, after `source scripts/scicore/env.sh`):
     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.reset_policies --select   # before the GPU job
@@ -60,6 +68,7 @@ from .reset_runs import REPLICAS, RESETS, SEED_BASE, SELECTION, reset_recordings
 
 SCORES = RESETS / 'scores'
 RESULTS = RESETS / 'results.json'
+RESULTS_2026_12_11 = RESETS / 'results_2026-12-11.json'  # the three policies, old names; reset_cutoffs.py's input
 CUTSETS = {
     'per_action': "stage 15's per-action cutoffs (data/p2/stage15/thresholds.json): done stops at most 1% of each "
                   "setting's runs while wrong now and ending right; doomed flags at most 10% while right now or wrong "
@@ -68,16 +77,17 @@ CUTSETS = {
                    "fewest net answers lost when either flag stops the run and keeps its answer",
 }
 MAX_RESETS = 5
+UP_TO = {'reset_done': 1, **{f'resets_up_to_{k}': k for k in range(2, MAX_RESETS + 1)}}  # policy k: at most k resets
 POLICIES = {
     'full': 'Full run',
     'done_only': 'Done alone',
     'stop': 'Stop at either flag',
-    'reset_to_end': 'Policy 1: reset, run to the end',
-    'reset_done': 'Policy 2: reset, done allowed',
-    'resets_up_to_5': 'Policy 3: up to 5 resets',
+    'reset_to_end': 'Policy 1 (full run): one reset, the fresh run runs to the end',
+    'reset_done': 'Policy 1: one reset, done allowed',
+    **{key: f'Policy {k}: up to {k} resets' for key, k in UP_TO.items() if k > 1},
 }
-RESET_POLICIES = ('reset_to_end', 'reset_done', 'resets_up_to_5')
-CHAIN = {'reset_to_end': (False, 1), 'reset_done': (True, 1), 'resets_up_to_5': (True, MAX_RESETS)}  # done, resets
+RESET_POLICIES = ('reset_to_end', *UP_TO)
+CHAIN = {'reset_to_end': (False, 1), **{key: (True, k) for key, k in UP_TO.items()}}  # done allowed, most resets
 TESTS = tuple((task, split) for task in SPLITS for split in SPLITS[task])
 DRAWS, DRAW_SEED = 2000, 20261210
 TOLERANCE = 1e-5  # the largest difference allowed between this scoring path and stage 16's archive
@@ -506,19 +516,22 @@ def evaluate():
 
 # Report: reset_policies.ipynb ------------------------------------------------------------------------------------------
 
-SHOWN = ('done_only', 'reset_to_end', 'reset_done', 'resets_up_to_5')  # the first figure's; stop is in the table
-SHORT = {'full': 'Full run', 'done_only': 'Done alone', 'stop': 'Stop at either flag', 'reset_to_end': 'Policy 1',
-         'reset_done': 'Policy 2', 'resets_up_to_5': 'Policy 3'}
+SHOWN = ('done_only', 'reset_to_end', *UP_TO)  # the first figure's; stop is in the tables
+SHORT = {'full': 'Full run', 'done_only': 'Done alone', 'stop': 'Stop at either flag',
+         'reset_to_end': 'Policy 1 (full run)', **{key: f'Policy {k}' for key, k in UP_TO.items()}}
+TICKS = {'done_only': 'Done\nalone', 'reset_to_end': 'Policy 1\nfull run',
+         **{key: f'Policy\n{k}' for key, k in UP_TO.items()}}
 CUTSET_NAMES = {'per_action': "stage 15's per-action cutoffs", 'keep_answer': "the decisions report's keep-answer cutoffs"}
 MARKS = dict(marker='o', linestyle='', markersize=6.5, markeredgewidth=0.8, elinewidth=1.3, capsize=0)
 
 
 @cache
-def results():
-    """results.json, computed from this selection."""
-    data = json.loads(RESULTS.read_text())
+def results(path=RESULTS):
+    """results.json (or another results file of evaluate(), such as RESULTS_2026_12_11), computed from this
+    selection."""
+    data = json.loads(Path(path).read_text())
     if data['selection_sha256'] != sha256(SELECTION):
-        raise ValueError(f'{RESULTS}: computed from another selection')
+        raise ValueError(f'{path}: computed from another selection')
     return data
 
 
@@ -529,6 +542,8 @@ def check_results():
             for way in WAYS:
                 out, ids, budget, _, case = per_run(task, split, cutset, way)
                 total = results()['tasks'][task][split][cutset][way]['total']
+                if set(total) != set(out):
+                    raise ValueError(f'{task} {split} {cutset} {way}: {RESULTS} holds other policies')
                 for policy, (correct, made, resets) in out.items():
                     saved = total[policy]
                     if not (abs(correct.mean() - saved['accuracy']) < 1e-12
@@ -539,27 +554,31 @@ def check_results():
 
 
 def setup():
-    """The reports' style, and both results files checked against a new replay of the saved scores (about 30 s)."""
+    """The reports' style, and both results files checked against a new replay of the saved scores (about 1 min)."""
     import matplotlib.pyplot as plt
 
     from . import report
 
     plt.rcParams.update(report.STYLE)
     check_results()
-    check_policy_2_results()
+    check_policy_1_results()
 
 
-def rule_marks(ax, x, entries, key):
+def rule_marks(ax, x, entries, key, joined=None):
     """One mark per rule (offset) at each x, with its 95% interval: entries[way] lists results.json summaries, key is
-    'accuracy_minus_full' or 'passes', drawn in percent."""
+    'accuracy_minus_full' or 'passes', drawn in percent. joined: a mask of the x whose marks a thin line joins, one
+    line per rule."""
     from . import report as rpt
 
     offsets = (np.arange(len(WAYS)) - (len(WAYS) - 1) / 2) * 0.17
     for offset, way in zip(offsets, WAYS, strict=True):
+        color = rpt.METHOD_STYLES[way]['color']
         value = np.array([100 * e[key] for e in entries[way]])
         low, high = 100 * np.array([e[f'{key}_95'] for e in entries[way]]).T
-        ax.errorbar(x + offset, value, yerr=[value - low, high - value], color=rpt.METHOD_STYLES[way]['color'],
-                    markeredgecolor=rpt.SURF, **MARKS)
+        if joined is not None:
+            ax.plot((x + offset)[joined], value[joined], color=color, linewidth=1, alpha=0.6, zorder=1.5)
+        ax.errorbar(x + offset, value, yerr=[value - low, high - value], color=color, markeredgecolor=rpt.SURF,
+                    **MARKS)
 
 
 def full_run_line(ax, value, label=None):
@@ -586,39 +605,45 @@ def rule_legend(fig, title):
 
 
 def accuracy_and_passes(cutset='per_action'):
-    """One figure: per test set, each policy's accuracy minus the full run's (points) above and its passes (% of the
-    full runs') below, one mark per rule with its 95% interval over problem resamples. Stopping at either flag is
-    left out of it (far lower: its range is printed below the panels) and given in the table."""
+    """One figure: per test set, done alone's and each policy's accuracy minus the full run's (points) above and their
+    passes (% of the full runs') below, one mark per rule with its 95% interval over problem resamples; a thin line
+    per rule joins policies 1 to 5. Stopping at either flag is left out of it (far lower: its range is printed below
+    the panels) and given in the tables."""
     import matplotlib.pyplot as plt
 
     from . import report as rpt
 
-    fig, axes = plt.subplots(2, len(TESTS), figsize=(15, 6.6), layout='constrained', sharex=True)
+    fig, axes = plt.subplots(2, len(TESTS), figsize=(16, 6.8), layout='constrained', sharex=True)
     x = np.arange(len(SHOWN))
+    joined = np.isin(SHOWN, list(UP_TO))
     stop = []
     for (task, split), (top, bottom) in zip(TESTS, axes.T, strict=True):
         entry = results()['tasks'][task][split][cutset]
         totals = {way: [entry[way]['total'][p] for p in SHOWN] for way in WAYS}
-        rule_marks(top, x, totals, 'accuracy_minus_full')
-        rule_marks(bottom, x, totals, 'passes')
+        rule_marks(top, x, totals, 'accuracy_minus_full', joined)
+        rule_marks(bottom, x, totals, 'passes', joined)
         stop += [100 * entry[way]['total']['stop']['accuracy_minus_full'] for way in WAYS]
         full_run_line(top, 0)
+        if max(100 * e['passes_95'][1] for v in totals.values() for e in v) > 100:
+            full_run_line(bottom, 100, "full runs' passes")
         top.set_title(f'{rpt.TASKS[task]} {split}', loc='left')
-        bottom.set_xticks(x, [SHORT[p] for p in SHOWN])
+        bottom.set_xticks(x, [TICKS[p] for p in SHOWN], fontsize=8.5)
         bottom.set_xlim(-0.5, len(SHOWN) - 0.5)
     axes[0, 0].set_ylabel("Accuracy minus the full run's\n(points)")
     axes[1, 0].set_ylabel("Passes\n(% of the full runs')")
-    fig.supxlabel(f'Stopping at either flag and keeping the answer, not shown, is {-max(stop):.1f} to '
-                  f'{-min(stop):.1f} points below the full run (table below)', color=rpt.INK2, fontsize=9)
+    fig.supxlabel(f'Policy $k$ makes at most $k$ resets. Stopping at either flag and keeping the answer, not shown, is '
+                  f'{-max(stop):.1f} to {-min(stop):.1f} points below the full run (tables below)', color=rpt.INK2,
+                  fontsize=9)
     rule_legend(fig, f'Accuracy and passes of each policy on B and C, {CUTSET_NAMES[cutset]}')
     plt.show()
 
 
-def policy_3_by_setting(cutset='per_action'):
-    """One figure: policy 3 at each setting of each test set, its accuracy minus the full run's (points) above and
-    its passes (% of the full runs') below, one mark per rule with its 95% interval."""
-    by_setting({test: results()['tasks'][test[0]][test[1]][cutset] for test in TESTS}, 'resets_up_to_5',
-               f'Policy 3 (up to 5 resets) at each setting, {CUTSET_NAMES[cutset]}')
+def policy_by_setting(policy='resets_up_to_5', cutset='per_action'):
+    """One figure: a policy at each setting of each test set, its accuracy minus the full run's (points) above and
+    its passes (% of the full runs') below, one mark per rule with its 95% interval (policy_3_by_setting() until the
+    renaming of 2026-12-12, which drew policy 5)."""
+    by_setting({test: results()['tasks'][test[0]][test[1]][cutset] for test in TESTS}, policy,
+               f'{POLICIES[policy]}, at each setting, {CUTSET_NAMES[cutset]}')
 
 
 def by_setting(entries, policy, title):
@@ -652,9 +677,28 @@ def by_setting(entries, policy, title):
     plt.show()
 
 
-def accuracy_and_passes_table(cutset='per_action'):
-    """A table: per test set and rule, the runs reset, every policy's accuracy and passes, and policy 3's mean number
-    of resets per run reset."""
+def accuracy_table(cutset='per_action'):
+    """A table: per test set and rule, the runs reset and the accuracy of the references and of every policy."""
+    import pandas as pd
+
+    from . import report as rpt
+
+    table = {}
+    for task, split in TESTS:
+        for way in WAYS:
+            total = results()['tasks'][task][split][cutset][way]['total']
+            row = {'Runs reset': f"{total['full']['runs_reset']:,} of {total['full']['runs']:,}"}
+            row.update({SHORT[p]: f"{100 * total[p]['accuracy']:.2f}" for p in POLICIES})
+            table[f'{rpt.TASKS[task]} {split}', rpt.METHODS[way]] = row
+    frame = pd.DataFrame.from_dict(table, orient='index')
+    frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Test set', 'Rule'])
+    return frame.style.set_caption(f'The runs reset, and the accuracy (%) of the references and of each policy, '
+                                   f'{CUTSET_NAMES[cutset]}')
+
+
+def passes_table(cutset='per_action'):
+    """A table: per test set and rule, the passes of the references and of every policy, and policies 2 to 5's mean
+    number of resets per run reset."""
     import pandas as pd
 
     from . import report as rpt
@@ -664,23 +708,23 @@ def accuracy_and_passes_table(cutset='per_action'):
         for way in WAYS:
             total = results()['tasks'][task][split][cutset][way]['total']
             reset = total['full']['runs_reset']
-            row = {('Runs reset', ''): f"{reset:,} of {total['full']['runs']:,}"}
-            for policy in POLICIES:
-                row[SHORT[policy], 'Accuracy'] = f"{100 * total[policy]['accuracy']:.2f}"
-                if policy != 'full':
-                    row[SHORT[policy], 'Passes'] = f"{100 * total[policy]['passes']:.1f}"
-            row['Policy 3', 'Resets per run reset'] = f"{total['resets_up_to_5']['resets'] / reset:.2f}" if reset else '–'
+            row = {("Passes (% of the full runs')", SHORT[p]): f"{100 * total[p]['passes']:.1f}"
+                   for p in POLICIES if p != 'full'}
+            for key, k in UP_TO.items():
+                if k > 1:
+                    row['Resets per run reset', SHORT[key]] = f"{total[key]['resets'] / reset:.2f}" if reset else '–'
             table[f'{rpt.TASKS[task]} {split}', rpt.METHODS[way]] = row
     frame = pd.DataFrame.from_dict(table, orient='index')
     frame.columns = pd.MultiIndex.from_tuples(frame.columns)
     frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Test set', 'Rule'])
-    return frame.style.set_caption(f"Accuracy (%) and passes (% of the full runs') of each policy, {CUTSET_NAMES[cutset]}"
-                                   "; the full run makes 100% of the passes")
+    return frame.style.set_caption(f"Passes (% of the full runs') of the references and of each policy, and the mean "
+                                   f"number of resets per run reset, {CUTSET_NAMES[cutset]}; the full run makes 100% "
+                                   f"of the passes, policy 1 and policy 1 (full run) one reset per run reset")
 
 
 def reset_runs_by_case(cutset='per_action'):
     """A table: the runs reset, by their case at the doomed flag: how many, and the share that ends right if the run
-    continues (done alone) and after each policy's resets."""
+    continues (done alone) and after each policy's resets; one row per test set, rule and case."""
     import pandas as pd
 
     from . import report as rpt
@@ -689,30 +733,27 @@ def reset_runs_by_case(cutset='per_action'):
     for task, split in TESTS:
         for way in WAYS:
             total = results()['tasks'][task][split][cutset][way]['total']
-            row = {}
             for k, case in enumerate(CASES):
-                name = rpt.CASES[k].replace('\n', ' ')
                 runs = total['full']['reset_runs'][case]['runs']
-                row[name, 'Runs'] = runs
                 right = {'Done alone': total['full']['reset_runs'][case]['correct_if_continued'],
                          **{SHORT[p]: total[p]['reset_runs'][case]['correct_after'] for p in RESET_POLICIES}}
-                for label, value in right.items():
-                    row[name, label] = f'{100 * value / runs:.0f}' if runs else '–'
-            table[f'{rpt.TASKS[task]} {split}', rpt.METHODS[way]] = row
+                row = {'Runs reset': f'{runs:,}'}
+                row.update({label: f'{100 * value / runs:.0f}' if runs else '–' for label, value in right.items()})
+                table[f'{rpt.TASKS[task]} {split}', rpt.METHODS[way], rpt.CASES[k].replace('\n', ' ')] = row
     frame = pd.DataFrame.from_dict(table, orient='index')
-    frame.columns = pd.MultiIndex.from_tuples(frame.columns, names=['Case at the doomed flag', ''])
-    frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Test set', 'Rule'])
+    frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Test set', 'Rule', 'Case at the doomed flag'])
     return frame.style.set_caption(f'The runs reset, by their case at the doomed flag: how many, and the share (%) that '
                                    f'ends right if the run continues (done alone) and after each policy, '
                                    f'{CUTSET_NAMES[cutset]}')
 
 
-# Report: the cutoffs chosen for policy 2 (reset_cutoffs.py, 2026-12-11) ----------------------------------------------
+# Report: the cutoffs chosen for policy 1 (reset_cutoffs.py, 2026-12-11, which calls it policy 2) ----------------
 
-POLICY_2_SETS = {'per_action': "Stage 15's\nper-action", 'keep_answer': 'Keep-answer', 'new': 'New, chosen\nfor policy 2'}
+POLICY_1_SETS = {'per_action': "Stage 15's\nper-action", 'keep_answer': 'Keep-answer',
+                 'new': 'New, chosen\nfor policy 1'}
 
 
-def check_policy_2_results():
+def check_policy_1_results():
     """Replay the new cutoffs' policies on B and C again, and the statistics they were chosen with; stop unless every
     total equals data/p2/reset_cutoffs/'s."""
     from . import reset_cutoffs as rc
@@ -736,7 +777,7 @@ def check_policy_2_results():
                 raise ValueError(f'{task} {split} {way}: other runs without fresh runs than {rc.RESULTS}')
 
 
-def policy_2_statistics():
+def policy_1_statistics():
     """A table: the statistics the new cutoffs count a reset with on A, by the case at the doomed flag."""
     import pandas as pd
 
@@ -757,10 +798,10 @@ def policy_2_statistics():
     frame.index.name = 'Task'
     return frame.style.set_caption("A reset on A, as measured on B and C: the runs reset at stage 15's per-action cutoffs "
                                    "(the four rules, GSM8K's B and C together), the share that ended right under policy "
-                                   "2 and the passes of their fresh runs")
+                                   "1 and the passes of their fresh runs")
 
 
-def policy_2_cutoffs():
+def policy_1_cutoffs():
     """A table: each rule's new cutoffs next to stage 15's, and the expected replay of A at the new ones."""
     import pandas as pd
 
@@ -791,12 +832,12 @@ def policy_2_cutoffs():
     frame = pd.DataFrame.from_dict(table, orient='index')
     frame.columns = pd.MultiIndex.from_tuples(frame.columns)
     frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Task', 'Rule'])
-    return frame.style.set_caption('Cutoffs chosen on A for the highest accuracy under policy 2, beside stage 15\'s '
+    return frame.style.set_caption('Cutoffs chosen on A for the highest accuracy under policy 1, beside stage 15\'s '
                                    'per-action cutoffs; on A a reset counts its case\'s share above')
 
 
-def policy_2_accuracy_and_passes():
-    """One figure: per test set, policy 2's accuracy minus the full run's (points) above and its passes (% of the full
+def policy_1_accuracy_and_passes():
+    """One figure: per test set, policy 1's accuracy minus the full run's (points) above and its passes (% of the full
     runs') below with stage 15's per-action, the keep-answer and the new cutoffs, one mark per rule with its 95%
     interval over problem resamples."""
     import matplotlib.pyplot as plt
@@ -805,7 +846,7 @@ def policy_2_accuracy_and_passes():
     from . import reset_cutoffs as rc
 
     fig, axes = plt.subplots(2, len(TESTS), figsize=(15, 6.6), layout='constrained', sharex=True)
-    x = np.arange(len(POLICY_2_SETS))
+    x = np.arange(len(POLICY_1_SETS))
     for (task, split), (top, bottom) in zip(TESTS, axes.T, strict=True):
         old = results()['tasks'][task][split]
         new = rc.results()['tasks'][task][split]
@@ -815,18 +856,18 @@ def policy_2_accuracy_and_passes():
         rule_marks(bottom, x, totals, 'passes')
         full_run_line(top, 0)
         top.set_title(f'{rpt.TASKS[task]} {split}', loc='left')
-        bottom.set_xticks(x, list(POLICY_2_SETS.values()))
-        bottom.set_xlim(-0.5, len(POLICY_2_SETS) - 0.5)
+        bottom.set_xticks(x, list(POLICY_1_SETS.values()))
+        bottom.set_xlim(-0.5, len(POLICY_1_SETS) - 0.5)
     axes[0, 0].set_ylabel("Accuracy minus the full run's\n(points)")
     axes[1, 0].set_ylabel("Passes\n(% of the full runs')")
     fig.supxlabel('Cutoffs', color=rpt.INK2, fontsize=9)
-    rule_legend(fig, 'Policy 2 (reset, done allowed) on B and C with each set of cutoffs')
+    rule_legend(fig, 'Policy 1 (one reset, done allowed) on B and C with each set of cutoffs')
     plt.show()
 
 
-def policy_2_table():
+def policy_1_table():
     """A table: per test set and rule, the runs reset at the new cutoffs (and those without fresh runs), the accuracy
-    and passes of the full run, done alone, stopping at either flag and policy 2, and policy 2 minus the full run."""
+    and passes of the full run, done alone, stopping at either flag and policy 1, and policy 1 minus the full run."""
     import pandas as pd
 
     from . import report as rpt
@@ -844,8 +885,8 @@ def policy_2_table():
                 row[SHORT[policy], 'Accuracy'] = f"{100 * total[policy]['accuracy']:.2f}"
                 if policy != 'full':
                     row[SHORT[policy], 'Passes'] = f"{100 * total[policy]['passes']:.1f}"
-            row['Policy 2 minus the full run', 'Points'] = f"{100 * p2['accuracy_minus_full']:+.2f}"
-            row['Policy 2 minus the full run', '95% interval'] = f'[{low:+.2f}, {high:+.2f}]'
+            row['Policy 1 minus the full run', 'Points'] = f"{100 * p2['accuracy_minus_full']:+.2f}"
+            row['Policy 1 minus the full run', '95% interval'] = f'[{low:+.2f}, {high:+.2f}]'
             table[f'{rpt.TASKS[task]} {split}', rpt.METHODS[way]] = row
     frame = pd.DataFrame.from_dict(table, orient='index')
     frame.columns = pd.MultiIndex.from_tuples(frame.columns)
@@ -854,12 +895,12 @@ def policy_2_table():
                                    "without fresh runs counts its case's share and expected passes")
 
 
-def policy_2_by_setting():
-    """One figure: policy 2 at the new cutoffs at each setting, as policy_3_by_setting."""
+def policy_1_by_setting():
+    """One figure: policy 1 at the new cutoffs at each setting, as policy_by_setting()."""
     from . import reset_cutoffs as rc
 
     by_setting({test: rc.results()['tasks'][test[0]][test[1]] for test in TESTS}, 'reset_done',
-               'Policy 2 at each setting, with the cutoffs chosen for it')
+               'Policy 1 at each setting, with the cutoffs chosen for it')
 
 
 # Report: one reset of every run of A (reset_runs_a.py, Pablo's request of 2026-12-12) -------------------------------

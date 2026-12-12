@@ -96,7 +96,17 @@ class ResetPolicyTests(unittest.TestCase):
             full, _, _, _ = rp.outcomes(setting, None, 'and', cuts, 'full')
             self.assertEqual(replay['full_correct'], round(full.sum()))
 
-    def test_policy_1_ignores_the_fresh_flags_and_policy_2_ignores_doomed(self):
+    def test_policies_are_numbered_by_their_most_resets(self):
+        # Pablo's renaming of 2026-12-12: policy k makes at most k resets; policy 1 (full run) runs its fresh run to N
+        self.assertEqual(rp.CHAIN, {'reset_to_end': (False, 1), 'reset_done': (True, 1), 'resets_up_to_2': (True, 2),
+                                    'resets_up_to_3': (True, 3), 'resets_up_to_4': (True, 4),
+                                    'resets_up_to_5': (True, 5)})
+        self.assertEqual([rp.SHORT[p] for p in rp.RESET_POLICIES],
+                         ['Policy 1 (full run)', 'Policy 1', 'Policy 2', 'Policy 3', 'Policy 4', 'Policy 5'])
+        self.assertEqual(list(rp.POLICIES), ['full', 'done_only', 'stop', *rp.RESET_POLICIES])
+        self.assertEqual(rp.SHOWN, ('done_only', *rp.RESET_POLICIES))
+
+    def test_policy_1_full_run_ignores_the_fresh_flags_and_policy_1_ignores_doomed(self):
         rng = np.random.default_rng(5)
         setting, fresh = generated(rng, N=32, runs=40, fresh_share=1.0)
         cuts = (1.0, 0.5)
@@ -111,15 +121,16 @@ class ResetPolicyTests(unittest.TestCase):
         np.testing.assert_allclose(m1[reset] - setting.passes[rp.first_flags(setting, 'and', cuts)[1][reset]],
                                    setting.N)
         np.testing.assert_array_equal(r1[reset], 1)
-        # policy 2 equals policy 3 when the fresh runs never flag doomed
+        # policies 1 to 5 are equal when the fresh runs never flag doomed
         quiet = rp.Setting(fresh.N, fresh.T, fresh.passes, fresh.ids, fresh.wrong,
                            {'and': (fresh.scores['and'][0], np.full(fresh.wrong.shape, -np.inf))})
         c2, m2, r2, _ = rp.outcomes(setting, quiet, 'and', cuts, 'reset_done')
-        c3, m3, r3, _ = rp.outcomes(setting, quiet, 'and', cuts, 'resets_up_to_5')
-        np.testing.assert_allclose((c2, m2, r2), (c3, m3, r3))
+        for policy in ('resets_up_to_2', 'resets_up_to_3', 'resets_up_to_4', 'resets_up_to_5'):
+            c3, m3, r3, _ = rp.outcomes(setting, quiet, 'and', cuts, policy)
+            np.testing.assert_allclose((c2, m2, r2), (c3, m3, r3), err_msg=policy)
         self.assertEqual(K, len(fresh.passes))
 
-    def test_five_resets_at_most_and_the_last_fresh_run_runs_on(self):
+    def test_policy_k_makes_k_resets_at_most_and_its_last_fresh_run_runs_on(self):
         passes = pass_grid(16)
         K = len(passes)
         setting = rp.Setting(16, 1.0, passes, np.array([3]), np.ones((1, K), dtype=bool),
@@ -128,13 +139,37 @@ class ResetPolicyTests(unittest.TestCase):
         wrong[0, :, -1] = False  # every fresh run ends right if it runs on
         fresh = rp.Setting(16, 1.0, passes, np.array([3]), wrong,
                            {'and': (np.full((1, 5, K), -5.0), np.full((1, 5, K), 5.0))})  # always doomed at pass 1
-        correct, made, resets, case = rp.outcomes(setting, fresh, 'and', (0.0, 0.0), 'resets_up_to_5')
-        self.assertEqual(resets[0], 5)                      # 1 + 4 more, then no 6th
-        self.assertEqual(made[0], 1 + 4 * 1 + 16)           # flag at pass 1, four flagged fresh runs, the last to N
-        self.assertEqual(correct[0], 1.0)
-        self.assertEqual(case[0], 1)                        # wrong now and ends wrong
+        for policy, k in (('reset_to_end', 1), ('reset_done', 1), ('resets_up_to_2', 2), ('resets_up_to_3', 3),
+                          ('resets_up_to_4', 4), ('resets_up_to_5', 5)):
+            correct, made, resets, case = rp.outcomes(setting, fresh, 'and', (0.0, 0.0), policy)
+            self.assertEqual(resets[0], k, policy)                 # 1 + (k - 1) more, then no (k + 1)-th
+            self.assertEqual(made[0], 1 + (k - 1) * 1 + 16, policy)  # flag at pass 1, k - 1 flagged runs, the last to N
+            self.assertEqual(correct[0], 1.0, policy)
+            self.assertEqual(case[0], 1, policy)                   # wrong now and ends wrong
         correct, made, resets, _ = rp.outcomes(setting, fresh, 'and', (0.0, 0.0), 'stop')
         self.assertEqual((correct[0], made[0], resets[0]), (0.0, 1.0, 0.0))
+
+    def test_the_rotations_use_k_consecutive_fresh_runs(self):
+        # policy k from fresh run j uses fresh runs j, j + 1, ..., j + k - 1 (mod 5); each outcome is their mean
+        passes = pass_grid(8)
+        K = len(passes)
+        setting = rp.Setting(8, 1.0, passes, np.array([5]), np.ones((1, K), dtype=bool),
+                             {'and': (np.full((1, K), -5.0), np.full((1, K), 5.0))})  # doomed at the first pass
+        doomed = np.full((1, 5, K), -5.0)
+        doomed[0, [0, 1], 0] = 5.0                    # fresh runs 1 and 2 are flagged doomed at their first pass
+        wrong = np.ones((1, 5, K), dtype=bool)
+        wrong[0, 2, -1] = False                       # only fresh run 3 ends right
+        fresh = rp.Setting(8, 1.0, passes, np.array([5]), wrong, {'and': (np.full((1, 5, K), -5.0), doomed)})
+        expected = {  # (right, resets) from each start j = 0..4
+            'reset_done': [(0, 1), (0, 1), (1, 1), (0, 1), (0, 1)],
+            'resets_up_to_2': [(0, 2), (1, 2), (1, 1), (0, 1), (0, 1)],
+            'resets_up_to_3': [(1, 3), (1, 2), (1, 1), (0, 1), (0, 1)],
+            'resets_up_to_5': [(1, 3), (1, 2), (1, 1), (0, 1), (0, 1)],
+        }
+        for policy, runs in expected.items():
+            correct, _, resets, _ = rp.outcomes(setting, fresh, 'and', (0.0, 0.0), policy)
+            self.assertAlmostEqual(correct[0], np.mean([r for r, _ in runs]), msg=policy)
+            self.assertAlmostEqual(resets[0], np.mean([n for _, n in runs]), msg=policy)
 
     def test_settings_of_stacks_replicas_and_checks_their_problems(self):
         rng = np.random.default_rng(2)

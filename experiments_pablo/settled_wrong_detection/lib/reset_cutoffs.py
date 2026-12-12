@@ -1,5 +1,10 @@
 """Cutoffs for resetting doomed runs with policy 2 (Pablo's request of 2026-12-11), chosen on A for accuracy.
 
+Policy 2 here is policy 1 since 2026-12-12 (Pablo's renaming: a policy's number is the most resets it makes; see
+reset_policies.py). Its statistics come from the reset results of 2026-12-11, data/p2/resets/results_2026-12-11.json
+(RESULTS_2026_12_11, the results.json of that day, whose hash thresholds.json records); the results.json of 2026-12-12
+holds the same numbers under the same keys.
+
 Policy 2 (reset_policies.py): a doomed flag resets the run (new initial noise z, t = 1, passes from 0, same problem, N
 and T), and done may stop the fresh run and keep its answer; doomed is ignored after the reset. Before it, done stops
 the run and keeps its answer and a run with no flag keeps its answer at N; done wins a tie, and a doomed flag at the
@@ -57,7 +62,7 @@ from .replay_rules import first_hit
 RESET_CUTOFFS = P2 / 'reset_cutoffs'
 CHOICE = RESET_CUTOFFS / 'thresholds.json'
 RESULTS = RESET_CUTOFFS / 'results.json'
-POLICY = 'reset_done'          # policy 2
+POLICY = 'reset_done'          # policy 2, named policy 1 since 2026-12-12
 GATHERED_FROM = 'per_action'   # the cutoff set whose resets give the statistics
 TESTED = ('full', 'done_only', 'stop', POLICY)
 TIE = 1e-9                     # expected answers closer than this are equal
@@ -78,7 +83,7 @@ CRITERION = dict(
 def gathered():
     """Per task: the runs reset at the per-action cutoffs by their case at the flag (the four ways, B and C), how many
     ended right under policy 2, the share (RATE) and the mean share of N that their fresh runs made."""
-    saved = rp.results()['tasks']
+    saved = rp.results(rp.RESULTS_2026_12_11)['tasks']
     out = {}
     for task, splits in rp.SPLITS.items():
         runs, right, fresh, budget = (np.zeros(3) for _ in range(4))
@@ -92,7 +97,7 @@ def gathered():
                     at = case == k
                     if (at.sum() != total[name]['runs']
                             or abs(correct[at].sum() - total[name]['correct_after']) > 1e-9):
-                        raise ValueError(f'{task} {split} {way} {name}: differs from {rp.RESULTS}')
+                        raise ValueError(f'{task} {split} {way} {name}: differs from {rp.RESULTS_2026_12_11}')
                     runs[k] += at.sum()
                     right[k] += correct[at].sum()
                     fresh[k] += (made[at] - before[at]).sum()
@@ -293,7 +298,7 @@ def choose():
         request='Pablo, 2026-12-11: cutoffs for the models of report.ipynb that maximize accuracy when doomed runs '
                 'are reset with policy 2',
         criterion=CRITERION, gathered=stats,
-        inputs=dict(stage15=sha256(THRESHOLDS), resets_results=sha256(rp.RESULTS),
+        inputs=dict(stage15=sha256(THRESHOLDS), resets_results=sha256(rp.RESULTS_2026_12_11),
                     stage13={task: stage15[task]['stage13_sha256']['oof.npz'] for task in stage15}),
         tasks=tasks))
     print(f'Wrote {CHOICE}', flush=True)
@@ -304,7 +309,8 @@ def choose():
 @cache
 def choice():
     data = json.loads(CHOICE.read_text())
-    if data['inputs']['stage15'] != sha256(THRESHOLDS) or data['inputs']['resets_results'] != sha256(rp.RESULTS):
+    if (data['inputs']['stage15'] != sha256(THRESHOLDS)
+            or data['inputs']['resets_results'] != sha256(rp.RESULTS_2026_12_11)):
         raise ValueError(f'{CHOICE}: chosen from other inputs')
     return data
 
