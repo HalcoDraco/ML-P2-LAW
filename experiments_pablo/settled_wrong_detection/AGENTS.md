@@ -2,7 +2,7 @@
 
 Pablo's study, started 2026-12-03. **It replaces [`../learned_detection/`](../learned_detection/)**, because Pablo does not like how that study was done. Read this file first whenever you work in this folder, then [SKETCH.md](SKETCH.md), the design. For part 2 (proposed 2026-12-05), also read [SKETCH_P2.md](SKETCH_P2.md), Pablo's short design, and [PLAN_P2.md](PLAN_P2.md), its details for agents. The repo's rules ([../../AGENTS.md](../../AGENTS.md)) and Pablo's ([../AGENTS.md](../AGENTS.md): notebook, plan, clusters) still apply.
 
-**The settled detection report is finished (2026-12-10, Pablo's statement).** `settled_detection.ipynb` and its code (`lib/settled_detection.py`, `lib/test_settled_detection.py`, `data/p2/settled_detection/`) are closed. From now on, an instruction about this folder concerns the normal experiment (the stages, `report.ipynb`, `W_F_report.ipynb` and their code), not the settled detection report, unless Pablo explicitly names that report. Do not change it as a side effect of other work.
+**The settled detection report is finished (2026-12-10, Pablo's statement).** `settled_detection.ipynb` and its code (`lib/settled_detection.py`, `lib/test_settled_detection.py`, `data/p2/settled_detection/`) are closed. From now on, an instruction about this folder concerns the normal experiment (the stages, `report.ipynb`, `W_F_report.ipynb` and their code), not the settled detection report, unless Pablo explicitly names that report. Do not change it as a side effect of other work. On 2026-12-12 Pablo named it and had it restructured, with no choice redone ([Layout of 2026-12-12](#layout-of-2026-12-12)).
 
 **Wording.**
 - In this repo a *pass* is one pass of $f_\theta$ during sampling. When Pablo asks to work "pass by pass", he means **stage by stage**, through the stages listed at the end of this file.
@@ -70,8 +70,8 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
 | `report.ipynb` | Decisions report, updated in place for Part 2 on 2026-12-07. First stops on B and C and on the new Sudoku and Maze chunks B1–B3. Shows the three cases for the four learned rules, argmax, Part 1 AND and both baselines, plus the done-only accuracy-preservation sweep and the cutoffs frozen on A. [Stage 16](#part-2-stage-16-test-once-and-reports) |
 | `W_F_report.ipynb` | Head report, updated in place for Part 2 on 2026-12-07. Precision–recall and ROC curves for $W$, $F$, $F \mid W$ and the 3-case head. Class balance, diagnostic areas by pass, clock and setting, ranks for the 20 configurations of each head, and paired differences on B. [Stage 16](#part-2-stage-16-test-once-and-reports) |
-| `settled_detection.ipynb` | Settled detection report (2026-12-09, Pablo's request): one figure, accuracy preserved against passes saved on B and C, one curve per rule, with a rule's cutoffs chosen together on A for every target share of A's correct answers. Since 2026-12-10 also fixed truncation and the oracle, 95% bands, the area above 95% in each legend, and a table at the targets 100, 99, 98 and 95% with intervals. Since the evening of 2026-12-10 (Pablo's re-choice) its learned rules are Chain ($p(W)(1-p(F\mid W)) <$ cutoff), 3 cases ($p(\text{wrong now, ends right}) <$ cutoff) and the OR rule ($p(W) <$ cutoff 1 or $p(W)p(F) >$ cutoff 2), each with its heads chosen on A among every combination of configurations, and a first table gives those heads and every rule's area on A. Since late that evening the heads are chosen by the area above 95% cross-validated over A's 5 folds (until then by the area on all of A, in sample: that version is in `data/p2/settled_detection/in_sample_2026-12-10/`); the four ways with stage 14's heads, and that version of the notebook, are in `data/p2/settled_detection/four_ways_2026-12-10/`. [Method](#settled-detection-report) |
-| `lib/settled_detection.py` | The settled detection report's code: the exact joint cutoff search on A (`pair_staircase`, `search`, `combine_settings`), the learned rules' scores (`rule_scores`) and their heads' choice by the area above 95% cross-validated over A's folds (`cv_points`, `combination_area`, `combination_areas`, with `tightened_many` and `replayed_many`, the vectorized tightening and replay), `main()` writing `data/p2/settled_detection/choices.npz`, and the notebook's `setup()`, tables and figure (`chosen_on_A()`; `summary()`: curves, bands, areas and target values per rule and test set; `truncation_choices()`, `oracle_options()`). [Method](#settled-detection-report) |
+| `settled_detection.ipynb` | Settled detection report (2026-12-09, Pablo's request): one figure, accuracy preserved against passes saved on B and C, one curve per rule, with a rule's cutoffs chosen together on A for every target share of A's correct answers. Since 2026-12-10 also fixed truncation and the oracle, 95% bands, the area above 95% in each legend, and a table at the targets 100, 99, 98 and 95% with intervals. Since the evening of 2026-12-10 (Pablo's re-choice) its learned rules are Chain ($p(W)(1-p(F\mid W)) <$ cutoff), 3 cases ($p(\text{wrong now, ends right}) <$ cutoff) and the OR rule ($p(W) <$ cutoff 1 or $p(W)p(F) >$ cutoff 2), each with its heads chosen on A among every combination of configurations, and a table gives those heads and every rule's area on A. Since 2026-12-12 (Pablo's request) the figure comes first, then short results, the chosen heads, their cutoffs at the targets, the legend, the table at the targets and that table last, without its heads ([Layout](#layout-of-2026-12-12)). Since late that evening the heads are chosen by the area above 95% cross-validated over A's 5 folds (until then by the area on all of A, in sample: that version is in `data/p2/settled_detection/in_sample_2026-12-10/`); the four ways with stage 14's heads, and that version of the notebook, are in `data/p2/settled_detection/four_ways_2026-12-10/`. [Method](#settled-detection-report) |
+| `lib/settled_detection.py` | The settled detection report's code: the exact joint cutoff search on A (`pair_staircase`, `search`, `combine_settings`), the learned rules' scores (`rule_scores`) and their heads' choice by the area above 95% cross-validated over A's folds (`cv_points`, `combination_area`, `combination_areas`, with `tightened_many` and `replayed_many`, the vectorized tightening and replay), `main()` writing `data/p2/settled_detection/choices.npz`, and the notebook's `setup()`, tables and figure (`chosen_on_A()`; `chosen_heads()`; `cutoffs_at_targets()`, with `cutoff_probabilities()`, the cutoffs as bounds on probabilities; `summary()`: curves, bands, areas and target values per rule and test set; `truncation_choices()`, `oracle_options()`). [Method](#settled-detection-report) |
 | `lib/report.py` | Decisions report and shared chart functions. `case_rows()` checks every replay against the held-out results, on all tests and on B1–B3. `scores_by_snapshot()` evaluates the cases over passes, along the clock and at each setting. `done_tradeoff()` checks the two sweeps against the frozen cutoffs. |
 | `lib/W_F_report.py` | Head report. Loads the Stage 13 out-of-fold scores, the Stage 14 selections and the Stage 16 refit scores. Recomputes metrics, compares models with 2,000 whole-problem resamples, and draws the head diagnostics. |
 | `lib/product_rule.py` | The product rule (2026-12-05, Pablo's request): doomed when $p(W)\,p(F) > \theta$. Chooses the cutoffs on A with stage 7's search into `data/product_rule/threshold.json`, then replays B and C once into `data/product_rule/results.json`. [Details](#done-doomed-or-continue-and-the-product-rule) |
@@ -278,6 +278,11 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Maze B:** 86.28–86.66% (−0.28 to +0.09, not resolved) with 35–65% of the passes; **GSM8K** B 55.56–57.76% against 56.72%, C 55.94–58.63% against 57.50%, none resolved, with 85–92%.
   - **Open:** 141 runs reset at the new cutoffs have no fresh runs (5 Sudoku, 11 Maze, 77 GSM8K B, 48 GSM8K C, mostly AND's), counted with the rates; recording them is an optional GPU job, proposed to Pablo, not started.
   - [Method, decisions, commands, outcome](#cutoffs-chosen-for-policy-2)
+- **Settled detection report restructured (2026-12-12, Pablo's request), less verbose; nothing re-chosen.**
+  - **Order:** figure first, then 6-point results, the chosen heads, their cutoffs as probabilities at the targets, the legend and the two tables.
+  - **Heads:** Recurrent · Signals and Combined A give 10 of the 15; Route A alone is never chosen.
+  - **Cutoffs at 100%:** Chain stops when $p(W)(1-p(F\mid W)) <$ 0.0133 (Sudoku), 0.00829 (Maze) or 0.02 (GSM8K). GSM8K's OR rule keeps its doomed flag off at all four targets.
+  - 12 CPU tests pass; the notebook executes in 108 s. [Layout](#layout-of-2026-12-12)
 
 ## Recording and reading the data
 
@@ -841,8 +846,8 @@ Pablo's request, after the review of why the one-signal rules won on Maze and GS
 **Outputs:** `choices.npz` (sha256 `6f121e53…`) adds, per task and learned rule:
 - `combinations` (combinations × heads × 2: route and option indices), `areas` (each combination's area on A) and `chosen`.
 
-Its `meta` adds `heads_criterion`, `routes`, `options` and, per task, `area_on_A` for each rule; `choices()` checks them. The notebook's first table (`chosen_on_A`) gives:
-- each learned rule's heads;
+Its `meta` adds `heads_criterion`, `routes`, `options` and, per task, `area_on_A` for each rule; `choices()` checks them. The notebook's table `chosen_on_A` (its first until 2026-12-12, its last since) gives:
+- each learned rule's heads (until 2026-12-12; since then in `chosen_heads()`);
 - every rule's area above 95% on A, in-sample (truncation's from `truncation_choices`);
 - the area and rank of stage 14's heads among the combinations.
 
@@ -895,7 +900,7 @@ Pablo's request ("choose the models by cross-validation on A"), after the in-sam
 - Per learned rule: `cv_areas` and `cv_lowest` (the held-out accuracy at the lowest target, per combination), replacing `areas`.
 - Its `meta` adds `cv_area_on_A` and `cv_lowest_accuracy` per task and rule.
 
-The notebook's first table gives the heads, the cross-validated and in-sample areas on A, and the cross-validated area and rank of stage 14's heads.
+The notebook's `chosen_on_A` table gives the cross-validated and in-sample areas on A (and the heads until 2026-12-12), and the cross-validated area and rank of stage 14's heads.
 
 **Heads chosen** (W, then F|W or F; route/option):
 
@@ -932,6 +937,30 @@ Further results on A:
 - Also: the baselines' 36 arrays are identical to the in-sample version's; `setup()` replays A from the file.
 
 **Cost:** 50 min 36 s on the login CPU with 4 worker processes: 2.9 CPU-h, 1.9 GB peak per process. Sudoku's OR rule took 37 min (5 two-cutoff searches of about 2.4 s per combination); a single-process check ran beside it. The notebook executes in 90 s (1.8 GB). No Slurm job.
+
+### Layout of 2026-12-12
+
+Pablo's request: the report was too verbose. He asked for the figure first, then shorter results, the chosen models (routes), the chosen cutoffs and where they are chosen, the legend, the table at the targets, and `chosen_on_A()` last. Nothing is re-chosen (`choices.npz` unchanged). The figure is byte-identical, and `passes_saved_at_targets()` and `chosen_on_A()` give the same tables.
+
+- **Order:**
+  1. The figure.
+  2. Results, 6 one-line points (numbers and paired differences recomputed in the scratchpad, unchanged).
+  3. "Chosen heads" (`chosen_heads()`): route and loss of each head, rule by task.
+  4. "Chosen cutoffs" (`cutoffs_at_targets()`).
+  5. The legend: the former introduction, the tables' reading guide and a key of the routes.
+  6. The table at the targets.
+  7. "Areas on A" (`chosen_on_A()`): the cross-validated and in-sample areas on A and stage 14's heads' area and rank. Its heads column, a repeat of `chosen_heads()`, was dropped the same day at Pablo's request; the areas and ranks are unchanged.
+  8. The links.
+- **Cutoffs as probabilities** (`cutoff_probabilities()`, `STOPS_WHEN`):
+  - Chain and 3 cases stop when their $p(W = 1, F = 0) < e^{-c}$.
+  - The OR rule's done flag fires when $p(W) < \sigma(-c)$, its doomed flag when $p(W)\,p(F) > e^{c}$.
+  - A cutoff of $+\infty$ shows as "off".
+  - The table shows the choice for each target of `passes_saved_at_targets()` (`target_choices`), to 3 significant digits. It stops if a learned rule's cutoffs differ between settings.
+- **Checks:**
+  - A new test (12 in all, 7.7 s): for the three rules, the bounds fire exactly as the scores, at cutoffs between score values and at $+\infty$.
+  - In the scratchpad, the bounds at the four targets replay A's stored correct answers and passes saved for all 36 choices, with a margin of 1e-9 relative. Without it, 13 choices differ by floating-point ties, since a tightened cutoff lies one ulp below a firing score.
+  - The probability forms match the scores within 1e-14 relative, on A, B and C.
+- **Cost:** the notebook executes in 108 s on the login CPU (1.7 GB). No Slurm job.
 
 ## Resetting doomed runs
 

@@ -265,6 +265,28 @@ class LearnedRuleTests(unittest.TestCase):
         for t in between(product_, (0.1, 0.5, 0.9)):
             np.testing.assert_array_equal(doomed > np.log(t), product_ > t)
 
+    def test_cutoff_probabilities_bound_what_the_flags_read(self):
+        rng = np.random.default_rng(29)
+        _, rows = random_rows(rng)
+        a, b = (3, 1), (8, 0)
+
+        def p(config, head):
+            return expit(rows['binary'][:, config[0], config[1], BINARY_HEADS.index(head)])
+
+        read = {'chain_risk': ((a, b), (p(a, 'W') * (1 - p(b, 'F_given_W')),)),
+                'cases_risk': ((b,), (np.exp(rows['cases'][:, b[0], b[1], 2]),)),
+                'or_rule': ((a, b), (p(a, 'W'), p(a, 'W') * p(b, 'F')))}
+        for rule, (combination, probabilities) in read.items():
+            done, doomed = sd.rule_scores(rows, rule, combination)
+            done_cuts = np.r_[between(done, (0.1, 0.5, 0.9)), np.inf]  # the last: the flag is off
+            doomed_cuts = np.r_[between(doomed, (0.1, 0.5, 0.9)), np.inf] if rule == 'or_rule' else np.full(4, np.inf)
+            bounds = sd.cutoff_probabilities(rule, done_cuts, doomed_cuts)
+            self.assertEqual(len(bounds), len(sd.STOPS_WHEN[rule]))
+            for k in range(4):
+                np.testing.assert_array_equal(done > done_cuts[k], probabilities[0] < bounds[0][k])
+                if rule == 'or_rule':
+                    np.testing.assert_array_equal(doomed > doomed_cuts[k], probabilities[1] > bounds[1][k])
+
     def test_tightened_many_matches_tighten_accuracy_pair(self):
         rng = np.random.default_rng(23)
         for _ in range(10):

@@ -71,7 +71,7 @@ from itertools import product
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
-from scipy.special import log_expit
+from scipy.special import expit, log_expit
 
 from . import baseline_rules as br
 from .p2_cutoffs import _events, tighten_accuracy_pair
@@ -358,6 +358,19 @@ def rule_scores(rows, rule, combination):
     raise ValueError(rule)
 
 
+def cutoff_probabilities(rule, done_cut, doomed_cut):
+    """A learned rule's cutoffs on its scores (rule_scores) as bounds on the probabilities its flags read, in
+    STOPS_WHEN's order. Chain and 3 cases stop when their p(W = 1, F = 0) < exp(-cut), their score being minus its
+    log; the OR rule's done flag fires when p(W) < sigmoid(-cut) (its score is -u_W), its doomed flag when
+    p(W) p(F) > exp(cut). A cutoff of +inf (the flag is off) gives 0 for a < bound and +inf for a > bound."""
+    done_cut, doomed_cut = np.asarray(done_cut, dtype=float), np.asarray(doomed_cut, dtype=float)
+    if rule == 'or_rule':
+        return expit(-done_cut), np.exp(doomed_cut)
+    if rule in LEARNED:
+        return (np.exp(-done_cut),)
+    raise ValueError(rule)
+
+
 def model_grids(task, split, model, choice):
     """A rule's grids: a learned rule's for a combination (one configuration per head), a baseline's for a pair of
     signals (done signal, doomed signal)."""
@@ -641,6 +654,8 @@ STYLES = {'chain_risk': rp.METHOD_STYLES['chain'], 'cases_risk': rp.METHOD_STYLE
           'baseline_all': rp.METHOD_STYLES['baseline_all'], 'oracle': {'color': rp.INK, 'linewidth': 1.1},
           'truncation': {'color': rp.MUTED, 'linestyle': '--'}}
 HEAD_LABELS = {'W': 'W', 'F': 'F', 'F_given_W': 'F|W', 'cases': '3 cases'}
+STOPS_WHEN = {'chain_risk': ('p(W)·(1 − p(F|W)) <',), 'cases_risk': ('p(wrong now, ends right) <',),
+              'or_rule': ('p(W) <', 'or p(W)·p(F) >')}  # what each flag's cutoff bounds (cutoff_probabilities)
 BLOCK = 250  # resamples handled at once
 
 
@@ -953,25 +968,22 @@ def area_on_A(task, rule):
 
 
 def chosen_on_A():
-    """A table: per task and rule, the learned rules' heads chosen on A, their area above FLOOR on A cross-validated
-    over A's folds (the criterion), and every rule's area above FLOOR on A in sample, with, for the learned rules, the
-    cross-validated area of stage 14's heads (the lowest CV log-loss per head) and its rank among the combinations."""
+    """A table: per task and rule, the learned rules' area above FLOOR on A cross-validated over A's folds (the
+    criterion of their heads, shown by chosen_heads), and every rule's area above FLOOR on A in sample, with, for the
+    learned rules, the cross-validated area of stage 14's heads (the lowest CV log-loss per head) and its rank among
+    the combinations. Until 2026-12-12 it also gave the heads chosen on A."""
     import pandas as pd
-    from .W_F_report import LOSS_NAMES, NAMES
 
     meta, arrays = choices()
     table = {}
     for task in meta['tasks']:
         frozen = rp.frozen_heads(task)
         for rule in RULES:
-            row = {'Heads chosen on A': '–', 'Cross-validated': '–', 'In sample': f'{area_on_A(task, rule):.1f}',
+            row = {'Cross-validated': '–', 'In sample': f'{area_on_A(task, rule):.1f}',
                    "Stage 14's heads, cross-validated": '–'}
             if rule in LEARNED:
                 heads = LEARNED[rule]
                 combinations, areas = arrays[f'{task}/{rule}/combinations'], arrays[f'{task}/{rule}/cv_areas']
-                row['Heads chosen on A'] = ' · '.join(
-                    ('' if head == 'cases' else f'{HEAD_LABELS[head]}: ') + f'{NAMES[ROUTES[r]]}, '
-                    f'{LOSS_NAMES[OPTIONS[o]].lower()}' for head, (r, o) in zip(heads, chosen_combination(task, rule)))
                 row['Cross-validated'] = f"{meta['tasks'][task]['cv_area_on_A'][rule]:.1f}"
                 stage14 = np.array([[ROUTES.index(frozen[h]['route']), OPTIONS.index(frozen[h]['option'])]
                                     for h in heads])
@@ -982,13 +994,11 @@ def chosen_on_A():
     frame = pd.DataFrame.from_dict(table, orient='index')
     frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Task', 'Rule'])
     frame.columns = pd.MultiIndex.from_tuples(
-        [('', frame.columns[0]), *((f'Area above {FLOOR}% on A', c) for c in frame.columns[1:3]),
-         ('', frame.columns[3])])
+        [*((f'Area above {FLOOR}% on A', c) for c in frame.columns[:2]), ('', frame.columns[2])])
     return frame.style.set_caption(
-        f"Chosen on A: each learned rule's heads, the combination with the largest area above {FLOOR}% cross-validated "
-        f"over A's 5 folds; every rule's area above {FLOOR}% on A, cross-validated (learned rules) and in sample (all "
-        f"rules, their cutoffs chosen on all of A); for the learned rules also the cross-validated area of stage 14's "
-        f'heads (lowest CV log-loss per head) and its rank')
+        f"Area above {FLOOR}% on A: cross-validated over A's 5 folds (learned rules: the criterion of their heads) and "
+        f"in sample (all rules, their cutoffs chosen on all of A); for the learned rules also the cross-validated area "
+        f"of stage 14's heads (lowest CV log-loss per head) and its rank")
 
 
 def accuracy_preserved_against_passes_saved():
@@ -1026,6 +1036,49 @@ def accuracy_preserved_against_passes_saved():
                title='Accuracy preserved against passes saved on B and C, heads and cutoffs chosen on A',
                title_fontproperties=rp.TITLE_FONT)
     plt.show()
+
+
+def chosen_heads():
+    """A table: the configuration (route and loss) of every head each learned rule reads, chosen on A, per task."""
+    import pandas as pd
+    from .W_F_report import LOSS_NAMES, NAMES
+
+    meta, _ = choices()
+    table = {}
+    for task in meta['tasks']:
+        for rule, heads in LEARNED.items():
+            for head, (r, o) in zip(heads, chosen_combination(task, rule), strict=True):
+                table.setdefault((LABELS[rule], HEAD_LABELS[head]), {})[rp.TASKS[task]] = (
+                    f'{NAMES[ROUTES[r]]}, {LOSS_NAMES[OPTIONS[o]].lower()}')
+    frame = pd.DataFrame.from_dict(table, orient='index')
+    frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Rule', 'Head'])
+    return frame.style.set_caption(f"Heads chosen on A: route and loss of each, the combination with the largest "
+                                   f"area above {FLOOR}% cross-validated over A's 5 folds")
+
+
+def cutoffs_at_targets():
+    """A table: each learned rule's cutoffs chosen on A at the targets of passes_saved_at_targets, as bounds on the
+    probabilities its flags read (cutoff_probabilities). A learned rule has one cutoff per flag for all settings."""
+    import pandas as pd
+
+    meta, arrays = choices()
+    table = {}
+    for task in meta['tasks']:
+        for rule in LEARNED:
+            cuts = [arrays[f'{task}/{rule}/{key}'][target_choices(task, rule)] for key in ('done_cut', 'doomed_cut')]
+            if any((c != c[:, :1]).any() for c in cuts):
+                raise ValueError(f'{task} {rule}: the cutoffs differ between settings')
+            cuts = [c[:, 0] for c in cuts]
+            for cut, label, bound in zip(cuts, STOPS_WHEN[rule], cutoff_probabilities(rule, *cuts)):
+                table[rp.TASKS[task], LABELS[rule], label] = {
+                    ('Target on A', f'{t}%'): 'off' if np.isposinf(cut[k]) else f'{bound[k]:.3g}'
+                    for k, t in enumerate(TARGETS)}
+    frame = pd.DataFrame.from_dict(table, orient='index')
+    frame.columns = pd.MultiIndex.from_tuples(frame.columns)
+    frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Task', 'Rule', 'Stops when'])
+    return frame.style.set_caption('Cutoffs chosen on A for each target, on the probabilities the flags read: one '
+                                   'for all settings of a task, applied unchanged on B and C; off: the flag never '
+                                   'fires')
 
 
 def passes_saved_at_targets():
