@@ -1,0 +1,22 @@
+{
+  "official/4": {
+    "accuracy": 0.506,
+    "correct": 506,
+    "total": 1000
+  },
+  "official/16": {
+    "accuracy": 0.586,
+    "correct": 586,
+    "total": 1000
+  },
+  "official/800": {
+    "accuracy": 0.598,
+    "correct": 598,
+    "total": 1000
+  },
+  "linear/8": {
+    "accuracy": 0.561,
+    "correct": 561,
+    "total": 1000
+  }
+}

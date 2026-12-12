@@ -1,0 +1,27 @@
+[
+  {
+    "training_job": "36199343",
+    "name": "maze-denoise75-prior25-linear32-carry-wrong10-correct10",
+    "task": "maze",
+    "updates": 60276,
+    "checkpoints": "runs/maze-mixed-multinomial-carry/36199343-maze-denoise75-prior25-linear32-carry-wrong10-correct10/checkpoints",
+    "conditions": [
+      [
+        "official",
+        4
+      ],
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        800
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  }
+]

@@ -1,0 +1,305 @@
+[
+  {
+    "training_job": "36140727",
+    "name": "sudoku-denoise75-prior25-two-pass-prior",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed/36140727-sudoku-denoise75-prior25/checkpoints",
+    "updates": 15287,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36140729",
+    "name": "sudoku-denoise25-prior75-two-pass-prior",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed/36140729-sudoku-denoise25-prior75/checkpoints",
+    "updates": 15095,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36141991",
+    "name": "sudoku-carry-wrong-max20",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-carry-corruption/36141991-sudoku-carry-wrong-max20/checkpoints",
+    "updates": 15287,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36141993",
+    "name": "sudoku-carry-wrong-max10",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-carry-corruption/36141993-sudoku-carry-wrong-max10/checkpoints",
+    "updates": 15287,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36141995",
+    "name": "sudoku-carry-wrong10-correct10",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-carry-corruption/36141995-sudoku-carry-wrong10-correct10/checkpoints",
+    "updates": 15287,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36142574",
+    "name": "sudoku-denoise75-prior25-linear32",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed-multinomial/36142574-sudoku-denoise75-prior25-linear32/checkpoints",
+    "updates": 12056,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36142704",
+    "name": "sudoku-denoise25-prior75-linear32",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed-multinomial/36142704-sudoku-denoise25-prior75-linear32/checkpoints",
+    "updates": 8657,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36143263",
+    "name": "sudoku-denoise75-prior25-linear32-carry-wrong-max20",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed-multinomial-carry/36143263-sudoku-denoise75-prior25-linear32-carry-wrong-max20/checkpoints",
+    "updates": 12056,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36143265",
+    "name": "sudoku-denoise75-prior25-linear32-carry-wrong-max10",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed-multinomial-carry/36143265-sudoku-denoise75-prior25-linear32-carry-wrong-max10/checkpoints",
+    "updates": 12056,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36143267",
+    "name": "sudoku-denoise75-prior25-linear32-carry-wrong10-correct10",
+    "task": "sudoku",
+    "checkpoints": "runs/sudoku-mixed-multinomial-carry/36143267-sudoku-denoise75-prior25-linear32-carry-wrong10-correct10/checkpoints",
+    "updates": 12056,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36148657",
+    "name": "sudoku-persistent-multinomial8",
+    "task": "sudoku",
+    "checkpoints": "runs/law-sudoku-persistent/36148657/checkpoints",
+    "updates": 20000,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        8
+      ]
+    ]
+  },
+  {
+    "training_job": "36149088",
+    "name": "sudoku-persistent-multinomial32",
+    "task": "sudoku",
+    "checkpoints": "runs/law-sudoku-persistent/36149088/checkpoints",
+    "updates": 20000,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36149943",
+    "name": "sudoku-persistent-multinomial32-scaled",
+    "task": "sudoku",
+    "checkpoints": "runs/law-sudoku-persistent/36149943/checkpoints",
+    "updates": 20000,
+    "conditions": [
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        180
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36143016",
+    "name": "maze-denoise75-prior25-linear32",
+    "task": "maze",
+    "checkpoints": "runs/maze-mixed-multinomial/36143016-maze-denoise75-prior25-linear32/checkpoints",
+    "updates": 60276,
+    "conditions": [
+      [
+        "official",
+        4
+      ],
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        800
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  },
+  {
+    "training_job": "36143017",
+    "name": "maze-denoise25-prior75-linear32",
+    "task": "maze",
+    "checkpoints": "runs/maze-mixed-multinomial/36143017-maze-denoise25-prior75-linear32/checkpoints",
+    "updates": 43281,
+    "conditions": [
+      [
+        "official",
+        4
+      ],
+      [
+        "official",
+        16
+      ],
+      [
+        "official",
+        800
+      ],
+      [
+        "linear",
+        32
+      ]
+    ]
+  }
+]

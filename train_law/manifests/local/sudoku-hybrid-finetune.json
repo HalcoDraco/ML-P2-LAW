@@ -1,0 +1,80 @@
+{
+  "task": "sudoku-hard",
+  "date": "2026-12-11",
+  "question": "Does wrong/correct carry injection help with a 75% native LAW and 25% persistent-update mixture?",
+  "source_checkpoint": "checkpoints/LAW-cs433/seed1/81-15385.ckpt",
+  "start_from_ema": true,
+  "seed": 1,
+  "batch_size": 256,
+  "k_fixed": 8,
+  "updates": 16327,
+  "native_updates": 12245,
+  "persistent_updates": 4082,
+  "native_pass_probabilities": [
+    0.1,
+    0.9
+  ],
+  "warmup_updates": 2653,
+  "expected_forward_equivalents": 60001.5,
+  "injection": {
+    "scope": "one receiving pass per persistent trajectory, answer digits only",
+    "wrong_probability": "0.10 + 0.10*t",
+    "correct_probability": "0.20 - 0.10*t",
+    "time": "receiving pass"
+  },
+  "variants": [
+    "intact",
+    "total30"
+  ],
+  "remote_bundle": "runs/sudoku-hybrid-persistent-20261211.ooYQOm",
+  "smoke": {
+    "job": "36280550",
+    "partition": "rtx4090",
+    "gpus": 1,
+    "cpus": 6,
+    "memory_gb": 24,
+    "limit_minutes": 20,
+    "elapsed": "00:03:25",
+    "slurm_state": "FAILED",
+    "failure": "Checkpoint verifier lacked the laboratory module directory on PYTHONPATH.",
+    "checkpoint_verification": "passed after restoring the module path",
+    "verified_final_step": 64,
+    "resumed_from_step": 48,
+    "resume_injected_wrong": 7295,
+    "resume_injected_correct": 6841,
+    "intact_injected_wrong": 0,
+    "intact_injected_correct": 0
+  },
+  "train_resources": {
+    "partition": "l40s",
+    "gpus": 1,
+    "cpus": 6,
+    "memory_gb": 24,
+    "limit_hours": 4
+  },
+  "evaluation": {
+    "partition": "rtx4090",
+    "examples": 2000,
+    "batch_size": 32,
+    "temperature": 1,
+    "conditions": [
+      "official/16",
+      "linear/32",
+      "official/180"
+    ],
+    "prior_best_same_protocol": {
+      "training_job": "36199347",
+      "evaluation_job": "36214925"
+    }
+  },
+  "launch": {
+    "intact": {
+      "training_job": "36280759",
+      "evaluation_job": "36280761"
+    },
+    "total30": {
+      "training_job": "36280760",
+      "evaluation_job": "36280762"
+    }
+  }
+}

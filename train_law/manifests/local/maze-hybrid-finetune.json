@@ -1,0 +1,56 @@
+{
+  "task": "maze-hard",
+  "date": "2026-12-11",
+  "status": "not_submitted",
+  "source_checkpoint": "checkpoints/LAW-cs433/maze/rho2-seed1/19999-80000.ckpt",
+  "start_from_ema": true,
+  "seed": 1,
+  "batch_size": 256,
+  "updates": 84211,
+  "native_updates": 63158,
+  "native_pass_probabilities": [
+    0.25,
+    0.75
+  ],
+  "native_loss": "NELBO",
+  "persistent_updates": 21053,
+  "persistent_loss": "cross-entropy",
+  "persistent_k": 8,
+  "carry_injection": false,
+  "warmup_updates": 2632,
+  "expected_forward_equivalents": 300001.5,
+  "requested_resources": {
+    "smoke": {
+      "partition": "l40s",
+      "qos": "l40s-6hours",
+      "gpus": 1,
+      "cpus": 6,
+      "memory_gb": 24,
+      "minutes": 25
+    },
+    "training": {
+      "partition": "l40s",
+      "qos": "l40s-1week",
+      "gpus": 1,
+      "cpus": 6,
+      "memory_gb": 24,
+      "hours": 36
+    },
+    "evaluation": {
+      "partition": "rtx4090",
+      "qos": "rtx4090-30min",
+      "gpus": 1,
+      "cpus": 4,
+      "memory_gb": 16,
+      "minutes": 25,
+      "conditions": [
+        "official/4",
+        "official/16",
+        "official/800",
+        "linear/8"
+      ]
+    }
+  },
+  "verified_cluster_login": "romero0004",
+  "submission_block": "Automatic approval review requires Pablo's confirmation and rejected L40S/RTX 4090."
+}

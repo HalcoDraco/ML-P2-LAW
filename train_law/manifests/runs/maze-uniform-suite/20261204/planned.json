@@ -1,0 +1,32 @@
+[
+  {
+    "name": "maze-uniform8-linear-warmup3p125",
+    "grid_size": 8,
+    "steps": 46153,
+    "warmup": 1442,
+    "args": [
+      "algo.pass_count_probabilities=[0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125]",
+      "+algo.rollout_grid_size=8",
+      "algo.rollout_grid_type=linear",
+      "lr_scheduler.num_warmup_steps=1442",
+      "+wandb.name=maze-uniform8-linear-warmup3p125",
+      "wandb.group=maze-uniform-linear-compute-matched",
+      "wandb.notes=uniform_M_linear_t_warmup_3p125_compute_matched"
+    ]
+  },
+  {
+    "name": "maze-uniform16-linear-warmup3p125",
+    "grid_size": 16,
+    "steps": 28571,
+    "warmup": 893,
+    "args": [
+      "algo.pass_count_probabilities=[0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625,0.0625]",
+      "+algo.rollout_grid_size=16",
+      "algo.rollout_grid_type=linear",
+      "lr_scheduler.num_warmup_steps=893",
+      "+wandb.name=maze-uniform16-linear-warmup3p125",
+      "wandb.group=maze-uniform-linear-compute-matched",
+      "wandb.notes=uniform_M_linear_t_warmup_3p125_compute_matched"
+    ]
+  }
+]
