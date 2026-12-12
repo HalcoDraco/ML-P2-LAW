@@ -1,0 +1,17 @@
+{
+  "official/16": {
+    "accuracy": 0.9515,
+    "correct": 1903,
+    "total": 2000
+  },
+  "official/180": {
+    "accuracy": 0.9735,
+    "correct": 1947,
+    "total": 2000
+  },
+  "linear/32": {
+    "accuracy": 0.9615,
+    "correct": 1923,
+    "total": 2000
+  }
+}

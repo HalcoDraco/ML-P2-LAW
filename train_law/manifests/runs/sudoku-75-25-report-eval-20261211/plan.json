@@ -1,0 +1,28 @@
+[
+  {
+    "training_job": "published",
+    "name": "sudoku-released-control-report",
+    "task": "sudoku",
+    "updates": 15385,
+    "checkpoints": "checkpoints/LAW-cs433/seed1",
+    "conditions": [
+      [
+        "official",
+        180
+      ]
+    ]
+  },
+  {
+    "training_job": "36142574",
+    "name": "sudoku-7525-onpolicy-report",
+    "task": "sudoku",
+    "updates": 12056,
+    "checkpoints": "runs/sudoku-mixed-multinomial/36142574-sudoku-denoise75-prior25-linear32/checkpoints",
+    "conditions": [
+      [
+        "official",
+        180
+      ]
+    ]
+  }
+]

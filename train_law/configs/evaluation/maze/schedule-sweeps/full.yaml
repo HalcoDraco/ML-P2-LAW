@@ -1,0 +1,3 @@
+script: full_schedule_sweep.py
+model: maze-hard
+arguments: []

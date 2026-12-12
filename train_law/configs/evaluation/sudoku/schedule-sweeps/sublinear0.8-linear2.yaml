@@ -1,0 +1,11 @@
+script: full_schedule_sweep.py
+model: sudoku-hard
+arguments:
+- --linear-end
+- '0.8'
+- --endpoint-temperature
+- linear2
+- --seconds
+- '1570'
+- --score-workers
+- '4'
