@@ -47,10 +47,12 @@ CV_LOG_LOSS = {'W': ('0.0146', '0.293', '0.375'), 'F': ('0.0475', '0.311', '0.61
 
 STOPS_WHEN = {
     'p(W)·(1 − p(F|W)) <': r'$p(W)\,\bigl(1-p(F\mid W)\bigr)<c$',
-    'p(wrong now, ends right) <': r'$p(\text{wrong now, ends right})<c$',
+    'p(wrong now, ends right) <': r'$p(\text{on its way})<c$',
     'p(W) <': r'$p(W)<c_1$',
     'or p(W)·p(F) >': r'or $p(W)\,p(F)>c_2$',
 }
+# The paper's names of the cases (Section 3), for the notebooks' names.
+CASE_NAMES = {'Wrong now, ends wrong': 'Doomed'}
 HEAD_NAMES = {'W': '$W$', 'F': '$F$', 'F|W': r'$F\mid W$', '3 cases': '3 cases'}
 NUMBER = r'[+\-−]?\d[\d,]*(?:\.\d+)?'
 
@@ -197,7 +199,7 @@ def group_row(text, columns):
 
 
 def settled_heads():
-    """Main text: each settled-detection rule's stop condition, heads (route, loss) and cutoffs at the 100% target."""
+    """Appendix: each settled-detection rule's stop condition, heads (route, loss) and cutoffs at the 100% target."""
     heads = styler('settled_detection', 'settled_detection.chosen_heads()')
     cutoffs = styler('settled_detection', 'settled_detection.cutoffs_at_targets()')
     tasks = [heads.columns[0, c] for c in range(heads.n_cols)]
@@ -273,6 +275,43 @@ def settled_targets():
         values = [cell(t.data[r, c], interval=c in (0, 1, 8)) for c in range(9)]
         lines.append(f'{escape(t.rows[r, 1])} & ' + ' & '.join(values) + r'\\')
     lines += [r'\bottomrule', r'\end{tabular*}']
+    return '\n'.join(lines) + '\n'
+
+
+def settled_main():
+    """Main text: the passes saved and accuracy preserved on B by the rule ranked first on A (the cross-validated
+    area above 95% of chosen_on_A()) at the 100% and 98% targets, and the oracle's passes saved at 100%."""
+    areas = styler('settled_detection', 'settled_detection.chosen_on_A()')
+    if areas.columns[1, 0] != 'Cross-validated':
+        raise ValueError('unexpected columns in the areas on A')
+    best = {}  # task -> (rule, cross-validated area on A)
+    for r in range(areas.n_rows):
+        if re.fullmatch(NUMBER, areas.data[r, 0]):
+            task, rule, area = areas.rows[r, 0], areas.rows[r, 1], float(areas.data[r, 0])
+            if task not in best or area > best[task][1]:
+                best[task] = (rule, area)
+    rules = {rule for rule, _ in best.values()}
+    if list(best) != list(TASKS) or len(rules) != 1:
+        raise ValueError(f'the table expects one rule ranked first on A for every task: {best}')
+    rule = rules.pop()
+    t = styler('settled_detection', 'settled_detection.passes_saved_at_targets()')
+    column = {(t.columns[0, c], t.columns[1, c]): c for c in range(t.n_cols)}
+    row = {(t.rows[r, 0], t.rows[r, 1]): r for r in range(t.n_rows)}
+
+    def value(task, name, target, kind):
+        return cell(t.data[row[f'{task} B', name], column[target, kind]], interval=False)
+
+    lines = [header(f'settled_detection.ipynb: chosen_on_A() ({rule}, ranked first on A) and '
+                    'passes_saved_at_targets(), test sets B'),
+             r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}', r'\toprule',
+             r'Target & ' + ' & '.join(TASKS) + r'\\', r'\midrule']
+    for target in ('100%', '98%'):
+        values = [f"{value(task, rule, target, 'Passes saved')} ({value(task, rule, target, 'Accuracy preserved')})"
+                  for task in TASKS]
+        lines.append(f'{escape(target)} & ' + ' & '.join(values) + r'\\')
+    oracle = [value(task, 'Oracle', '100%', 'Passes saved') for task in TASKS]
+    lines += [r'\addlinespace[2pt]', r'Oracle, 100\% & ' + ' & '.join(oracle) + r'\\', r'\bottomrule',
+              r'\end{tabular*}']
     return '\n'.join(lines) + '\n'
 
 
@@ -394,9 +433,10 @@ def reset_passes():
 
 
 def reset_runs_by_case():
-    """Appendix: the runs reset under policies 1 and 5, all of them and those wrong now and ending wrong: how many,
-    and the share (%) that ends right had they continued and after the resets (condensed from
-    reset_runs_by_case(), with its column names; the other cases are the difference)."""
+    """Appendix: the runs reset under policies 1 and 5, all of them and the doomed ones (wrong now and ending wrong):
+    how many, and the share (%) that ends right had they continued and after the resets (condensed from
+    reset_runs_by_case(), with its column names, the cases renamed as in the paper; the other cases are the
+    difference)."""
     t = styler('reset_policies', 'reset_best_accuracy.reset_runs_by_case()')
     policies = [t.columns[0, c] for c in range(0, t.n_cols, 3)]
     if [t.columns[1, c] for c in range(3)] != ['Runs', 'If continued', 'After']:
@@ -413,7 +453,7 @@ def reset_runs_by_case():
              r'\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l' + 'r' * 10 + '@{}}', r'\toprule',
              ' & ' + ' & '.join(rf'\multicolumn{{5}}{{c}}{{{p}}}' for p in kept) + r'\\',
              r'\cmidrule(lr){2-6}\cmidrule(l){7-11}',
-             ' & ' + ' & '.join(rf'\multicolumn{{3}}{{c}}{{{cases[0]}}} & \multicolumn{{2}}{{c}}{{{cases[1]}}}'
+             ' & ' + ' & '.join(rf'\multicolumn{{3}}{{c}}{{{cases[0]}}} & \multicolumn{{2}}{{c}}{{{CASE_NAMES[cases[1]]}}}'
                                 for _ in kept) + r'\\',
              r'\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}\cmidrule(l){10-11}',
              r'Rule' + r' & Runs & If continued & After & Runs & After' * 2 + r'\\',
@@ -450,6 +490,7 @@ def decision_cutoffs():
 
 TABLES = {
     'settled_heads': settled_heads,
+    'settled_main': settled_main,
     'reset_heads': reset_heads,
     'settled_targets': settled_targets,
     'settled_cutoffs': settled_cutoffs,

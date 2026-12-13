@@ -8,7 +8,7 @@ Rule & Stops when & Head & Sudoku & Maze & GSM8K\\
  &  & $F\mid W$ & Combined A, log-loss & Combined B+s, log-loss & Combined A, log-loss\\
  & & \textit{Cutoff} & $0.0133$ & $0.00829$ & $0.02$\\
 \addlinespace[3pt]
-\textbf{3 cases} & $p(\text{wrong now, ends right})<c$ & 3 cases & Recurrent · Signals, log-loss & Route B+s, focal & Recurrent · Signals, focal\\
+\textbf{3 cases} & $p(\text{on its way})<c$ & 3 cases & Recurrent · Signals, log-loss & Route B+s, focal & Recurrent · Signals, focal\\
  & & \textit{Cutoff} & $0.017$ & $0.0204$ & $0.0133$\\
 \addlinespace[3pt]
 \textbf{OR rule} & $p(W)<c_1$ & $W$ & Combined A, log-loss & Signals, log-loss & Recurrent · Signals, focal\\
