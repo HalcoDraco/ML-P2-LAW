@@ -610,6 +610,36 @@ def full_run_accuracy(task, test):
         splits[s]['runs'] for s in names)
 
 
+SETTLED_RULE = 'chain_risk'       # settled detection's rule drawn beside the frontier: Chain, its largest area
+SETTLED_TARGETS = (100, 99, 95)   # its targets drawn (% of A's correct answers at N kept; Pablo, 2026-12-13)
+
+
+@cache
+def settled_points(task):
+    """Settled detection's Chain (settled_detection.ipynb: the first flag stops the run and keeps its answer, no
+    reset), at its cutoffs chosen on A for each of SETTLED_TARGETS, replayed on the test set shown (GSM8K's B and C
+    pooled): accuracy (%) and passes taken (share of the full runs' passes), in the targets' order. Its passes saved
+    are counted on the same pass grid, so passes taken = 1 - passes saved. Stops unless its runs and full runs'
+    accuracy are the frontier's."""
+    from . import settled_detection as sd
+
+    test = TESTS_SHOWN[task]
+    picks = sd.target_choices(task, SETTLED_RULE)[[sd.TARGETS.index(t) for t in SETTLED_TARGETS]]
+    correct = saved = 0
+    runs = budget = full = 0
+    for split in ('B', 'C') if test == 'BC' else (test,):
+        c, s = sd.replayed(task, split, SETTLED_RULE)
+        correct, saved = correct + c[picks], saved + s[picks]
+        for g, _ in sd.score_rows(task, split)[0]:
+            runs, budget, full = runs + g.runs, budget + g.runs * g.N, full + int((~g.wrong[:, -1]).sum())
+    names = ('B', 'C') if test == 'BC' else (test,)
+    splits = frontier_results()['tasks'][task]['splits']
+    if (runs != sum(splits[s]['runs'] for s in names) or budget != sum(splits[s]['budget'] for s in names)
+            or abs(100 * full / runs - full_run_accuracy(task, test)) > 1e-9):
+        raise ValueError(f'{task} {test}: settled detection replays other runs than the frontier')
+    return 100 * correct / runs, 1 - saved / budget
+
+
 def operating_points(task, way, policy):
     """The two choices of the report's tables, replayed run by run on the test set shown: {'top': the most accurate
     pair on A, 'full': the pair with the fewest passes on A among those at least as accurate on A as the full runs};
@@ -661,11 +691,16 @@ def frontier_table(point):
 def passes_against_accuracy(zoom=None):
     """One figure: per task (rows) and policy 1 to 5 (columns), each rule's passes taken against accuracy on the test
     set, its cutoffs chosen on A for every accuracy; the dashed line is the full run's accuracy and the gray one its
-    passes. zoom: points of accuracy below the full run's where the x axis starts (None: the whole curve)."""
+    passes. In every panel of a row, the same three joined marks: settled detection's Chain, no reset, at its cutoffs
+    for 100, 99 and 95% of A's correct answers (settled_points; Pablo's request of 2026-12-13). zoom: points of
+    accuracy below the full run's where the x axis starts (None: the whole curve); the marks never widen it."""
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
     from . import report as rpt
+
+    settled_style = dict(color=rpt.INK, linewidth=0.9, marker='o', markersize=5, markeredgecolor=rpt.SURF,
+                         markeredgewidth=0.8, zorder=3)
 
     fig, axes = plt.subplots(len(SPLITS), len(POLICIES), figsize=(16, 3.2 * len(SPLITS) + 0.8), layout='constrained',
                              sharex='row', sharey='row')
@@ -684,6 +719,12 @@ def passes_against_accuracy(zoom=None):
             ax.axhline(1, color=rpt.MUTED, linewidth=1.2, zorder=1)
             if row == 0:
                 ax.set_title(f'Policy {UP_TO[policy]}', loc='left')
+        limits = axes[row, 0].get_xlim()  # the curves' own range, shared by the row
+        x, y = settled_points(task)
+        for ax in axes[row]:
+            ax.plot(x, y, **settled_style)
+        if zoom is not None:  # the zoom keeps the curves' range: a point outside it is not shown
+            axes[row, 0].set_xlim(limits)
         axes[row, 0].set_ylabel(f"{rpt.TASKS[task]} {TEST_NAMES[test]}\nPasses taken (share of the full runs')")
         axes[row, 0].set_ylim(0, top * 1.05)
     fig.supxlabel('Accuracy (%) on the test set; for every accuracy on A, the cutoffs with the fewest passes on A',
@@ -691,10 +732,13 @@ def passes_against_accuracy(zoom=None):
     handles = [Line2D([], [], color=rpt.METHOD_STYLES[w]['color'], linewidth=1.6) for w in WAYS]
     handles.append(Line2D([], [], color=rpt.INK2, linestyle='--', linewidth=1))
     handles.append(Line2D([], [], color=rpt.MUTED, linewidth=1.2))
+    handles.append(Line2D([], [], **settled_style))
+    settled = (f"Settled detection, Chain: {', '.join(map(str, SETTLED_TARGETS))}% of accuracy preserved "
+               "(right to left)")
     title = 'Passes taken against accuracy, by policy (at most k resets): cutoffs chosen on A, replayed on B and C'
     if zoom is not None:
         title += f"; from {zoom:g} points below the full run's accuracy"
-    fig.legend(handles, [rpt.METHODS[w] for w in WAYS] + ["Full run's accuracy", "Full run's passes"],
+    fig.legend(handles, [rpt.METHODS[w] for w in WAYS] + ["Full run's accuracy", "Full run's passes", settled],
                loc='outside upper center',
                ncols=len(handles), title=title, title_fontproperties=rpt.TITLE_FONT)
     plt.show()
