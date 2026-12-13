@@ -2,11 +2,11 @@
 
 The notebooks run on sciCORE, where data/ lives, and keep their outputs in git, so this script needs only the
 notebooks: the standard library, numpy and Pillow, no data/. Run it again whenever a notebook has been executed again,
-then rebuild the paper:
+then rebuild the paper, main.pdf next to main.tex, with VS Code's LaTeX Workshop or:
 
     python3 experiments_pablo/settled_wrong_detection/lib/paper_assets.py
     cd experiments_pablo/settled_wrong_detection/paper
-    latexmk -pdf -outdir=build main.tex > build.log && cp build/main.pdf settled_wrong_detection.pdf
+    latexmk -synctex=1 -interaction=nonstopmode -file-line-error -pdf main.tex
 
 - Figures (paper/figures/): a cell's PNG output, with its title cropped (the paper's caption replaces it) and the
   notebooks' off-white background made white. They keep the notebooks' pixel sizes, so their fonts are small once

@@ -1,17 +1,18 @@
-% Settled and wrong detection: paper-like report (scratch, 2026-12-13).
+% Adaptive stopping: paper-like report (scratch, 2026-12-13).
 % Layout of BAIGES/interpretability/paper. Figures and tables come from the executed notebooks:
 %   python3 experiments_pablo/settled_wrong_detection/lib/paper_assets.py
-%   cd experiments_pablo/settled_wrong_detection/paper
-%   latexmk -pdf -outdir=build main.tex > build.log && cp build/main.pdf settled_wrong_detection.pdf
+% Build main.pdf in this folder with VS Code's LaTeX Workshop (its default latexmk recipe), or here:
+%   latexmk -synctex=1 -interaction=nonstopmode -file-line-error -pdf main.tex
+% The build files (main.aux, .fdb_latexmk, .fls, .log, .out, .synctex.gz) are git-ignored; main.pdf is in git.
 \documentclass[10pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{newtxtext,newtxmath,microtype,graphicx,booktabs,multicol,caption,fancyhdr}
-\usepackage{xcolor,array,enumitem}
+\usepackage{xcolor,array,enumitem,tabularx}
 \usepackage[margin=19mm,top=19.5mm,bottom=18mm]{geometry}
 \usepackage{amsmath}
 \usepackage[hidelinks]{hyperref}
-\hypersetup{pdftitle={Settled and wrong detection},pdfauthor={Roger Baiges Trilla, Pablo González Monfort, Jacobo Romero Díaz, Andrea Miele (supervisor)},pdfsubject={CS-433 settled and wrong detection contribution}}
+\hypersetup{pdftitle={Adaptive stopping},pdfauthor={Roger Baiges Trilla, Pablo González Monfort, Jacobo Romero Díaz, Andrea Miele (supervisor)},pdfsubject={CS-433 adaptive stopping contribution}}
 \setlength{\heavyrulewidth}{.55pt}
 \setlength{\lightrulewidth}{.3pt}
 \setlength{\columnsep}{7mm}

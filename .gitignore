@@ -44,9 +44,14 @@ experiments_pablo/learned_detection/old/wrong_detection/dev/
 experiments_pablo/learned_detection/data/
 experiments_pablo/learned_detection/dev/
 experiments_pablo/settled_wrong_detection/data/
-# Its paper-like report's LaTeX build (2026-12-13); the PDF is copied next to main.tex, as in BAIGES/interpretability/
-experiments_pablo/settled_wrong_detection/paper/build/
-experiments_pablo/settled_wrong_detection/paper/build.log
+# Its paper-like report's LaTeX build files (2026-12-13): built in place by VS Code's LaTeX Workshop or latexmk;
+# main.pdf itself stays in git
+experiments_pablo/settled_wrong_detection/paper/*.aux
+experiments_pablo/settled_wrong_detection/paper/*.fdb_latexmk
+experiments_pablo/settled_wrong_detection/paper/*.fls
+experiments_pablo/settled_wrong_detection/paper/*.log
+experiments_pablo/settled_wrong_detection/paper/*.out
+experiments_pablo/settled_wrong_detection/paper/*.synctex.gz
 experiments_pablo/long_refinement/queue.log
 experiments_pablo/long_refinement/STOP
 # Config sweep (experiments_pablo/config_sweep/, 2026-11-29): its recordings (E1 64, E2 8, E3 up to 16;
