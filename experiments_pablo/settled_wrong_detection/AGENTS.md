@@ -94,7 +94,7 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/p2_baselines.py` | Part 2, stages 15 and 16: the one-signal baselines per setting and for all settings, chosen on the larger A by the per-action criterion (frozen in `data/p2/baseline_setting/` and `baseline_all/` on 2026-12-07; the first choice in `data/p2/stage15_joint/`), tested on B and C |
 | `lib/p2_evaluate.py` | Part 2, stage 16. Scores B and C with all 240 refits and saves the aligned Part 1 reference logits. Writes the head metrics and first-stop results, also for B1–B3 alone. |
 | `lib/test_p2_*.py` | Part 2's 35 CPU tests with generated data: `recorder`, `route_b`, `queue` (and rows, folds), `models`, `heads` (the whole pipeline, stacking without leaks), `decisions` (the ways, the per-action search against brute force, its replay by case, and the baselines' per-action choice) |
-| `reset_policies.ipynb` | Resetting doomed runs, the report (2026-12-11; shortened 2026-12-12 at Pablo's request; since the evening of 2026-12-12 its policies are numbered by the most resets they make, policy 1 (full run) and policies 1 to 5): after the two figures of one reset of every run of A, each policy's accuracy minus the full run's and its passes on B and C, one mark per rule with its 95% interval, a thin line per rule joining policies 1 to 5; 5 one-line results; the legend; the tables of accuracy, of passes with the resets per run reset, and of the runs reset by their case at the doomed flag with how many end right after each policy. Stage 15's per-action cutoffs only. Executes in 1 min 6 s on the login CPU with the kernel's start. [Method](#resetting-doomed-runs) · [Layout](#report-layout-of-2026-12-12) · [Policies by their most resets](#policies-numbered-by-their-most-resets) |
+| `reset_policies.ipynb` | Resetting doomed runs, the report (2026-12-11; shortened 2026-12-12 at Pablo's request; since the evening of 2026-12-12 its policies are numbered by the most resets they make, policy 1 (full run) and policies 1 to 5). Since 2026-12-13 it opens with passes taken against accuracy under policies 1 to 5 (Pablo's request of 2026-12-12): two figures, over the whole range and from 3 points below the full runs' accuracy, then 6 results, the legend, and two tables with 95% intervals. After the two figures of one reset of every run of A, each policy's accuracy minus the full run's and its passes on B and C, one mark per rule with its 95% interval, a thin line per rule joining policies 1 to 5; 5 one-line results; the legend; the tables of accuracy, of passes with the resets per run reset, and of the runs reset by their case at the doomed flag with how many end right after each policy. Stage 15's per-action cutoffs only, except the frontier, which chooses its own on A. Executes in 14–23 s on the login CPU with the kernel's start (2026-12-13). [Method](#resetting-doomed-runs) · [Layout](#report-layout-of-2026-12-12) · [Policies by their most resets](#policies-numbered-by-their-most-resets) · [Frontier](#passes-taken-against-accuracy-under-the-reset-policies) |
 | `lib/reset_policies.py` | Resetting doomed runs (2026-12-10, Pablo's request): the selection of the runs flagged doomed on B and C (`--select`, frozen in `data/p2/resets/selection.json`), the fresh runs' scores from stage 14's refits (checked against stage 16's archive on recorded runs), Pablo's policies (since 2026-12-12 numbered by the most resets they make: policy 1 (full run) and policies 1 to 5; `POLICIES`, `CHAIN`, `UP_TO`) and the references replayed per run, and `data/p2/resets/results.json` (the version of 2026-12-11, three policies under their old names, kept as `results_2026-12-11.json`); and the report's `setup()` (which replays every total again and checks it against `results.json`, and since 2026-12-11 `reset_cutoffs`' results too) and its tables and figures, `policy_1_*` for the cutoffs chosen for policy 1 (`policy_2_*` until the renaming). [Method](#resetting-doomed-runs) · [Renaming](#policies-numbered-by-their-most-resets) |
 | `lib/reset_runs.py` | The fresh runs of the reset policies: the queue of 160 recordings (5 replicas of every selected run, seeds 401–405, recorded like stage 12's new recordings), `--check` and `--dashboard` |
 | `lib/test_reset_policies.py` | 8 CPU tests of the reset policies on generated runs: every policy against a pass-by-pass simulation, the references against `replay_actions`, the policies' numbers (written out), policy 1 (full run)'s and policies 1 to 5's special cases, policy $k$'s limit of $k$ resets for every $k$, the $k$ consecutive fresh runs of each rotation, the replicas' stacking and the summary |
@@ -102,6 +102,11 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/test_reset_cutoffs.py` | 4 CPU tests of `reset_cutoffs` on generated runs: the search against every pair of cutoffs (40 cases, with tied scores), rates of one, `tighten()` (same first flags, strictest), and policy 2 with and without fresh runs against `test_reset_policies`' pass-by-pass simulation and `reset_policies.outcomes` |
 | `lib/reset_runs_a.py` | One reset of every run of A (2026-12-12, Pablo's request), for the reset report's first two figures: the queue of 98 recordings (each recording of A again with seed 500 + k for chunk $A_k$, recorded like stage 12's new recordings), shared by several GPU jobs (`run_shared()`, claims in `data/p2/resets_a/claims/`), and `--check`, which writes `data/p2/resets_a/runs.npz` (one row per run of A: its first right pass and end, and its fresh run's) and `verification.json`. The figures are `reset_policies.reset_by_ending()` and `reset_by_first_right()`. [Method](#one-reset-of-every-run-of-a) |
 | `lib/test_reset_runs_a.py` | 7 CPU tests: one fresh recording per recording of A (same problems, order, $N$, $T$ and batch size; seed 500 + k), the shared queue (two simulated jobs make every recording once; a failure stops its job and keeps its claim), the first right pass, the figures' bins and their merging, and the share with its interval |
+| `lib/reset_frontier_runs.py` | The fresh runs of the frontier of passes taken against accuracy (2026-12-12, Pablo's request): the queue of 907 recordings that give every run of A, B and C 5 fresh runs (A's replicas 2–5, seeds $100(r+4)+k$; B's and C's runs not selected on 2026-12-10, replicas 1–5, seeds $1000+100r+k$), shared by several GPU jobs (`reset_runs_a.run_shared()`, claims in `data/p2/reset_frontier/claims/`), and `--check` (stage 12's `verify_new`, the problems, and every fresh run's initial tokens against its recorded run's and its other replicas'). [Method](#passes-taken-against-accuracy-under-the-reset-policies) |
+| `lib/reset_frontier_heads.py` | Out-of-fold heads for A's fresh runs: the four rules' configurations refitted per fold of A at stage 13's chosen candidates (base routes, then Combined and Recurrent on stage 13's saved pair logits), checked against stage 13's out-of-fold outputs (`check_fold()`, tolerance $10^{-5}$; `fit()` refuses to save otherwise), and `score_rows()`, fold $f$'s rows scored with fold $f$'s models. Outputs `data/p2/reset_frontier/fold_models/`. [Method](#passes-taken-against-accuracy-under-the-reset-policies) |
+| `lib/reset_frontier.py` | The frontier (2026-12-12, Pablo's request): the fresh runs' scores (`--score`: A with the fold refits, B and C with stage 14's refits), every pair of cutoffs on a grid replayed under policies 1 to 5 on A, B and C at once (`--tables`, `setting_table()`), the corners of A's staircase and their replays (`--results`, checked against the reset report at stage 15's cutoffs), and the report's figures and tables at the top of `reset_policies.ipynb` (`passes_against_accuracy()`, `frontier_table()`). For those tables `--results` also replays two choices per rule and policy run by run on the test set shown (`per_run()`, `point_on_test()`). The replays must equal the tables, and the accuracy minus the full runs' gets a 95% interval over problem resamples. [Method](#passes-taken-against-accuracy-under-the-reset-policies) |
+| `lib/test_reset_frontier.py` | 6 CPU tests: every pair of cutoffs replays like `reset_policies.outcomes` for policies 1 to 5 (4 generated settings with tied scores, 62 pairs each), and so does the run-by-run replay at one pair, run by run (3 settings, 22 pairs each); the first hits, the corners against a brute-force staircase, the grid's ends, and the scores file read back and aligned with recorded runs in another order (one set of fresh runs unsorted, runs missing or doubled caught) |
+| `lib/test_reset_frontier_heads.py` | 1 CPU test (4 min): stage 13 on the tests' generated task, then every fold's refits of all stacked configurations and two base ones reproduce its out-of-fold outputs (≤ $10^{-9}$), another fold's models do not, new rows of each fold are scored with that fold's models and per-slot Route B model only, and `subset()` keeps whole runs in order |
 | `lib/test_settled_detection.py` | 11 CPU tests of the settled detection report on generated runs: the pair search in both loop orders against every pair of cutoffs, the search over several pairs, the per-setting combination against every combination, the replay against `replay_actions`, the vectorized stops against first hits, the area above 95% (exact and against a fine sum), the band's first reach, the oracle against a brute-force dynamic program, with resampled weights, (2026-12-10 evening) the learned rules' scores against their formulas, and (late evening) the vectorized tightening and replay against `tighten_accuracy_pair` and `replay` at every pair of cutoffs, and every combination's cross-validated area against a reference by loops (one by one tightening, replay and exact fractions), with targets from 85% and from 0% |
 
 ## Stages
@@ -297,6 +302,13 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Sudoku:** each extra reset adds accuracy at the same passes: policies 1 to 5 are −0.4 to −0.6, −0.0 to −0.2, +0.1 to +0.2, +0.2 to +0.4 and +0.3 to +0.5 points from the full run (only policy 1 with 3 cases resolved), with 6.1–6.4% of its passes; the runs reset while wrong now and ending wrong end right 24, 30, 34–35, 37–38 and 39–40% of the time.
   - **Maze** stays 0.7–1.6 points below the full run (+0.2 to +0.3 from policy 1 to 5), **GSM8K** 0.2–2.1 (AND and Product −0.2 to −0.8 from policy 1 to 5, Chain and 3 cases +0.2 to +0.7; not resolved), and GSM8K's passes rise from 81.7–86.5% to 85.6–94.1%: its fresh runs are mostly flagged doomed again (policy 5: 4.0–4.7 resets per run reset).
   - [Method, files, results](#policies-numbered-by-their-most-resets)
+- **Passes taken against accuracy under the reset policies (2026-12-12 and 13, Pablo's request), done.** For each task, rule and policy 1 to 5, the cutoffs with the fewest passes on A for every accuracy on A (his choice: chosen on A) are replayed on B and C. The figures and tables are at the top of `reset_policies.ipynb`.
+  - **Data:** 907 new recordings give every run of A, B and C 5 fresh runs (16 one-GPU jobs `36475818`–`36475833`, 11.71 GPU-h, 2.72 CHF, 181 GB). A's fresh runs are scored out of fold, with the heads refitted per fold. The CPU jobs took 12.12 CPU-h.
+  - **Sudoku B:** every policy beats the full run at its most accurate pair, by +1.2 (policy 1) to +2.6 points (policy 5), all resolved, with 6.5–9.0% of the passes.
+  - **Maze B:** −0.6 to +0.4 points (none resolved) at 65–68% of the passes; the cheapest pairs at A's full-run accuracy lose 0.6–1.2 points at 11–16%.
+  - **GSM8K B and C:** −1.4 to +1.5 points at 88–104% of the passes. The cheapest choices on A lose 2.5–4.7 points on B and C, all resolved.
+  - **Open, for Pablo:** the dashboard refresh (a CPU job) and whether to keep the recordings.
+  - [Method, jobs, results](#passes-taken-against-accuracy-under-the-reset-policies)
 
 ## Recording and reading the data
 
@@ -1241,3 +1253,145 @@ OMP_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wron
 - **Sanity:** the fresh runs are as accurate as the recorded ones (+0.12, +1.00, +1.72 points; none resolved over problem resamples). Maze's +1.0 comes from a few mazes: its 95 runs wrong → right are 14 mazes (5 of them at all 11 settings), its 40 right → wrong 5 mazes, consistent with a maze's runs sharing their seed across settings.
 
 **Status:** done. Open, waiting for Pablo: the dashboard refresh of the 98 recordings (not coded; like `reset_runs.py --dashboard`, about 1.3 h on one CPU and about 24 GB in `dashboard/data/`, scaled from the B/C estimate by problem-passes), a CPU job.
+
+## Passes taken against accuracy under the reset policies
+
+Pablo's request of 2026-12-12, late evening, recalling his question of earlier that evening: "sticking to a certain reset policy on doomed flags, I would like to choose the thresholds that, for a given preserved accuracy between 0 and the maximum achieved, save the maximum number of passes". His details:
+- **y axis:** the passes taken, a share of the full runs' passes. A run that does nothing has 1.0, a run that saves 90% has 0.1, and one with twice the passes has 2.0.
+- **x axis:** the accuracy itself, with a dashed vertical line at the full runs' accuracy. It ends at the highest accuracy the policy can reach at any pass cost, with the cutoffs chosen for accuracy alone.
+- **Plots:** one per task and policy, policies 1 to 5 (not policy 1 (full run)), at the top of `reset_policies.ipynb`.
+- **Options:** a search over heads was allowed. Jobs were to run in parallel, with estimates of GPU and CPU hours, CHF and wall time.
+
+Asked how to choose (AskUserQuestion), he took **"Choose on A"**: cutoffs chosen on A, replayed once on B and C. The alternatives were cross-fitting on halves of B and C, and no jobs.
+
+**Method** (`lib/reset_frontier.py`):
+- **Rules:** AND, Product, Chain and 3 cases, with stage 14's heads (`reset_policies.frozen_heads`) and `p2_decisions.way_scores`, as in the reset report. AND keeps its one doomed cutoff.
+- **Replay of a pair of cutoffs** (done, doomed), as `reset_policies.outcomes`:
+  - The first flag on the pass grid decides, and done wins a tie.
+  - Done stops the run and keeps its answer; doomed resets it; an unflagged run keeps its answer at $N$.
+  - The fresh runs are flagged with the same cutoffs. Under policy $k$, at most $k$ resets, then doomed is ignored and done may still stop the run.
+  - A reset takes the fresh runs in turn from start $j$, averaged over the 5 starts (`reset_policies.chain`).
+- **Implementation:** `setting_table()` replays every pair and every policy at once: it loops over done cutoffs and vectorizes over doomed cutoffs, with first hits from running maxima (`hits()`).
+- **Measures, pooled over a split's settings:**
+  - accuracy: correct answers over runs;
+  - passes taken: every pass made, the recorded run's up to its flag and then the fresh runs', over $\sum N$.
+- **Grid per score** (`grid_of()`, 258–259 values):
+  - "always", just below the lowest finite value;
+  - 256 quantiles at probit-spaced levels $\Phi(\mathrm{linspace}(-4, 4, 256))$, denser in both tails, of the running maxima of A's recorded and fresh runs;
+  - stage 15's per-action cutoff;
+  - "never" ($+\infty$).
+- **Choice** (`corners()`), per task, rule and policy: the corners of A's staircase. For each accuracy reached on A, the pair with the fewest passes on A among those at least as accurate. Ties go to the strictest pair, done then doomed. The first corner is the most accurate pair on A at any passes, which ends the x axis.
+- **Replay on B and C:** each corner once, and on B and C pooled for GSM8K (the figure's test set).
+- **Heads on A, out of fold:**
+  - recorded runs: stage 13's `oof.npz`;
+  - fresh runs: the same configurations refitted per fold (`lib/reset_frontier_heads.py`, below).
+- **Heads on B and C:**
+  - recorded runs: stage 16's archive;
+  - fresh runs: `data/p2/resets/` for the 2,931 runs selected on 2026-12-10, and this study's recordings for the others, all scored with stage 14's refits (`reset_policies.score_heads`).
+- **Check** (`check_stage15()`): `--results` stops unless the tables at stage 15's per-action cutoffs equal the reset report's totals (`data/p2/resets/results.json`) for policies 1 to 5 on B and C, within $10^{-12}$.
+- **The tables' two choices** per task, rule and policy: the first corner (the most accurate pair on A), and the last corner at least as accurate on A as the full runs (the fewest passes there), or none. `--results` replays each run by run on the test set shown (`per_run()`, `point_on_test()`, with `reset_policies.chain`) and stops unless the replay's totals equal the tables'. The accuracy minus the full runs' gets a 95% interval over 2,000 resamples of the test set's problems, with the reset report's seed (`reset_policies.DRAW_SEED`); a problem of B and one of C are different problems.
+- **A cutoff of $+\infty$** ("never") is stored as null in `results.json`, as in stage 15's files.
+
+**Fresh runs** (`lib/reset_frontier_runs.py`): every run needs 5, since a swept cutoff can reset any run and policy $k$ takes up to $k$.
+- **Already there:**
+  - A had 1 per run (`reset_runs_a.py`, seed $500+k$).
+  - B and C had 5 per run only for the runs selected on 2026-12-10 (`reset_runs.py`, seeds 401–405).
+- **New: 907 recordings**, mode `first_v2` like every fresh run, in `data/p2/reset_frontier/recordings/<model>/<name>/`. They hold 141,205 fresh runs and 18,940,512 problem-passes.
+  - A, replicas 2–5: every recording of A again with seed $100(r+4)+k$ (600 + k to 900 + k), the same problems, order and batch size; 392 recordings.
+  - B and C, replicas 1–5: every recording of B and C restricted to the runs not selected, seed $1000 + 100r + k$; 515 recordings. The runs missing per replica were Sudoku 9,831, Maze 4,177, GSM8K B 351 and C 170.
+- **Seeds:** they differ from every seed used so far (100 + k, 200 + k, 300 + k, 401–405, 500 + k), and they are unique per task, $N$ and $T$ (checked by the queue).
+- **`--run`** is shared by several jobs, as `reset_runs_a.py`: claims in `data/p2/reset_frontier/claims/`, queue log `data/p2/reset_frontier/queue.log`.
+- **`--check`** (forked workers) runs stage 12's `verify_new` on each recording and compares its problems with its recorded run's. Every fresh run's initial tokens must differ from its recorded run's and from its other replicas'. It writes `verification.json`.
+
+**Out-of-fold heads for A's fresh runs** (`lib/reset_frontier_heads.py`):
+- **Why:** stage 14's refits saw every problem of A, and full-vector Route A overfits A by 19–95% (stage 13), so they would score A's fresh runs in sample.
+- **What:** stage 13 kept its out-of-fold outputs but not its fold models, so the rules' configurations are refitted per fold at stage 13's chosen candidates:
+  - base routes as stage 13's unit (trees with the grid's most trees, read at the chosen count; PCAs on the training rows; the focal fit started from the log-loss fit; Route B from the fold's per-slot model);
+  - Combined and Recurrent on stage 13's saved pair logits (`parts/pairs`).
+- **Check:** each fold's models must reproduce stage 13's out-of-fold outputs on the recorded rows of that fold within $10^{-5}$, or `fit()` saves nothing.
+- **Scoring:** fold $f$'s fresh runs are scored with fold $f$'s models (`score_rows()`), as `p2_heads.score_configs` scores B, except that Route B reads the per-slot model of fold $f$.
+
+**Floating point across CPU types (2026-12-12):** Sudoku's first refit (`scd02`, Intel) failed the check. Its logistic heads differed by $10^{-10}$ to 0.08 in logits and its Combined trees by up to 5.94.
+- **Cause:** stage 13 had fitted Sudoku on `highmem` `scb03` (AMD EPYC 7742), but Maze and GSM8K on `scicore-fast` `scd01` (Intel), and those two refits matched (Maze bit for bit).
+- **Mechanism:** on the Intel nodes numpy 1.26 uses AVX-512 code for `exp` and `log`, and OpenBLAS uses its Skylake-X kernels. L-BFGS amplifies the last-bit differences.
+- **Confirmed:** the same refit of Sudoku's Route B heads on the AMD login node reproduces stage 13 exactly.
+- **Rerun:** with `OPENBLAS_CORETYPE=ZEN` and numpy's AVX-512 dispatch disabled (`NPY_DISABLE_CPU_FEATURES`), one thread per process: job `36476087` (4 min 35 s) reproduces stage 13 bit for bit (0.0 for every configuration and fold). Scoring is a forward pass, which differs across CPU types only in the last bits (the reset report's check: 1.8 × 10⁻¹⁵ on Sudoku, identical flags), so it runs with the default kernels.
+
+**Report** (the top of `reset_policies.ipynb`, after its setup cell, which imports `reset_frontier`): the section "Passes taken against accuracy". It has an intro line and two figures (`passes_against_accuracy()` over the whole range, and `passes_against_accuracy(zoom=3)` from 3 points below the full runs' accuracy). Each figure shows 3 tasks × 5 policies, one curve per rule, with the dashed line at the full runs' accuracy and a gray line at 1. Then come 6 one-line results, the legend, and two tables (`frontier_table('top')` and `frontier_table('full')`). Each table gives the accuracy minus the full runs' with its interval, in bold when it excludes 0, and the passes taken. The links cell has the frontier's links. The notebook executes in 14–23 s on the login CPU with the kernel's start.
+
+**Decisions by the agent** (listed to Pablo):
+- **Out-of-fold heads on A's fresh runs** (the refits above), so that A's recorded and fresh runs are both scored out of fold.
+- **No search over heads:** the four rules keep stage 14's heads, as the reset report. A search would need every configuration's out-of-fold scores on 141,205 fresh runs (stage 13 cost 348 CPU-h for the recorded runs alone) and a criterion for heads under resets.
+- **GSM8K's B and C pooled** in the figure; each is also in `results.json`.
+- **A grid of 256 quantiles per score,** plus stage 15's cutoff, "never" and "always", instead of every distinct running maximum. The replay is exact at every grid pair, and the curves are the grid's staircase.
+- **Corners' ties** go to the strictest pair.
+- **Seeds** as above.
+- **A second figure, zoomed** from 3 points below the full runs' accuracy: over the whole range, which Pablo asked for, the region around the dashed line is a sliver.
+- **Intervals for the tables' two choices,** as in the rest of the reset report. The figure has no bands.
+
+**Commands** (from the repo root after `source scripts/scicore/env.sh`; each job needed Pablo's confirmation):
+
+```bash
+.venv/bin/python experiments_pablo/settled_wrong_detection/lib/reset_frontier_runs.py [--commands] [--only-split A]  # the queue, with status
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
+for i in $(seq 16); do   # 16 one-GPU jobs sharing the queue, on any A100 40 GB node
+  sbatch --parsable --account=boguno0000 --partition=a100,a100-fast --qos=a100-6hours \
+    --job-name=law-sw-frontier --gres=gpu:1 --cpus-per-task=16 --mem=96G --time=02:00:00 \
+    scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/reset_frontier_runs.py --run --per-gpu 3 --workers 4 --stagger 15
+done
+# fold refits, one CPU job per task (Sudoku with AMD-equivalent kernels, see above)
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job-name=law-sw-frontier-folds-maze \
+  --cpus-per-task=8 --mem=32G --time=03:00:00 scripts/scicore/cpu.sbatch \
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_frontier_heads --task maze --workers 5
+sbatch --parsable --account=boguno0000 --partition=scicore-fast --qos=fast --job-name=law-sw-frontier-folds-sudoku \
+  --cpus-per-task=8 --mem=64G --time=01:00:00 scripts/scicore/cpu.sbatch \
+  env OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 OPENBLAS_CORETYPE=ZEN \
+  "NPY_DISABLE_CPU_FEATURES=AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL" \
+  .venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_frontier_heads --task sudoku --workers 5
+# after the GPU jobs: the check, then per task the scores and tables, then the results
+.venv/bin/python -u experiments_pablo/settled_wrong_detection/lib/reset_frontier_runs.py --check --check-workers 16
+.venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_frontier --task sudoku --score --tables --workers 4
+.venv/bin/python -u -m experiments_pablo.settled_wrong_detection.lib.reset_frontier --results
+OMP_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_reset_frontier \
+  experiments_pablo.settled_wrong_detection.lib.test_reset_frontier_heads
+cd experiments_pablo/settled_wrong_detection
+OMP_NUM_THREADS=2 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace reset_policies.ipynb
+```
+
+**Outputs** in `data/p2/reset_frontier/`:
+- `recordings/`, `claims/`, `queue.log` and `verification.json`;
+- `fold_models/<task>.joblib` and `<task>_check.json` (`sudoku_check_scd02_intel_kernels.json`: the failed first refit);
+- `scores/<task>_<split>.npz`, the fresh runs' rows and head outputs;
+- `tables/<task>.npz`, the grids and every pair's correct answers and passes per policy and split;
+- `results.json`: per task, rule and policy, the corners with their cutoffs and their accuracy and passes on A, B, C and B+C. It also holds the tables' two choices (`points`), replayed run by run on the test set shown, with their intervals. Per split it gives the runs, $\sum N$ and the full runs' accuracy, and it records the input hashes.
+
+**Jobs** (Pablo's go, 2026-12-12, evening):
+- **GPU:** 16 one-GPU jobs `36475818`–`36475833` (`a100,a100-fast`, QoS `a100-6hours`, 1 A100-SXM4-40GB, 16 CPUs, 96 GB, 2 h limit), submitted at 22:50 when every A100 was busy; Slurm's first estimate was 02:10.
+  - Ten started between 23:03 and 23:37 on `sgc02`, `sga06`, `sgc01` and `sgc04`, and made the 907 recordings (81–96 each) with no failure by 00:31. That is 1 h 29 min of wall clock from the first start.
+  - The other six started at 00:31 on an empty queue and exited after 1–1.3 min.
+  - Totals: 11.713 GPU-h, 187.40 CPU-h, 2.717 CHF (estimate ~15 GPU-h, ~240 CPU-h, ≈ 3.5 CHF).
+  - GSM8K's recordings at $N = 256$ took 18–20 min each against 15 estimated.
+- **Storage:** the recordings take 181 GB (estimate ~150 GB), about 0.2–0.4 CHF a month on the group's share at sciCORE's storage rate.
+- **CPU:** all jobs ran on `scicore-fast` with QoS `fast`, 0 GPUs.
+  - **Fold refits:** `36475932`–`36475934`, plus Sudoku's rerun `36476087`, on `scd02`: 4.69 CPU-h in all.
+  - **On 2026-12-13, side by side on `scd01`** from 09:56:26 to 10:17:53: the check `36497360` (16 CPUs, 32 GB, 5 min 56 s) and the scoring and tables per task, Sudoku `36497361` (8 CPUs, 64 GB, 21 min 27 s), Maze `36497362` (8 CPUs, 32 GB, 16 min 43 s) and GSM8K `36497363` (8 CPUs, 32 GB, 5 min 44 s). Together 7.44 CPU-h.
+  - **The check passed** on all 1,005 recordings, the 907 new and A's 98 of replica 1: each of the 31,669 runs with fresh runs has 5, from 5 distinct starts.
+  - **CPU total:** 12.12 CPU-h, 0.024 CHF (estimate ~50 CPU-h, ≈ 0.1 CHF).
+- **Results** (`--results`) ran on the login CPU in 14 s and 0.9 GB. Its first run stopped at writing $+\infty$ to JSON, which is now null.
+- **The whole request:** 11.713 GPU-h, 199.52 CPU-h, 2.742 CHF (estimate ≈ 3.6 CHF), with 1 h 29 min of GPU and 21 min of CPU wall clock.
+
+**Outcome** (2026-12-13; Sudoku B, Maze B, GSM8K B and C pooled; the tables' two choices with 95% intervals):
+
+| Test set (full run) | Most accurate pair on A: accuracy − full run, passes | Cheapest pair on A at the full runs' accuracy on A: accuracy − full run, passes |
+|---|---|---|
+| Sudoku B (94.45%) | +1.2 (policy 1) to +2.6 points (policy 5), all resolved; 6.5–9.0% | −1.2 to +0.3 points (10 of 20 resolved below, none under policy 1); 5.7–6.3% |
+| Maze B (86.56%) | −0.6 to +0.4 points, none resolved; 65–68% (3 cases 35–37%) | −0.6 to −1.2 points (2 of 20 resolved); 11–16% |
+| GSM8K B and C (56.98%) | −1.4 to +1.5 points, resolved above only for Chain under policies 4 and 5 (+1.4, +1.5); 88–104% | −2.5 to −4.7 points, all resolved; 78–85% |
+
+- **Sudoku:** each extra reset adds 0.1–0.6 points at the top, at the same passes; the four rules coincide, and 3 cases takes 1–2 points more of the passes.
+- **Maze:** no policy beats the full run, and 3 cases is the least accurate at the top.
+- **GSM8K:** the choices on A do not carry over to B and C: A's full-run accuracy is 49.22% against 56.98%, and the cheapest choices that keep it on A lose 2.5–4.7 points on the test sets.
+
+**Status:** done. Open, waiting for Pablo:
+- **Dashboard refresh** of the 907 recordings, a CPU job; not coded. Scaled from A's 98 recordings by their fresh runs, it would take about 10 h on one CPU and about 190 GB in `dashboard/data/`.
+- **Keep or delete the 181 GB of recordings.** The tables and `results.json` need only `scores/`.
