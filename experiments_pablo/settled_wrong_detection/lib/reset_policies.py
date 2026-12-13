@@ -34,8 +34,11 @@ policies, under their old names), kept byte for byte: the cutoffs chosen for pol
 it policy 2) were chosen from it and check its hash.
 
 The report, reset_policies.ipynb, calls setup() (the style, and results.json checked against a new replay of the saved
-scores) and one function per table or figure: accuracy_and_passes(), accuracy_table(), passes_table(),
-reset_runs_by_case(). Not in the report since 2026-12-12 (Pablo's request), but kept: policy_by_setting() (until the
+scores). Until 2026-12-13 it also called one function per table or figure: accuracy_and_passes(), accuracy_table(),
+passes_table(), reset_runs_by_case(), at stage 15's per-action cutoffs. Since then (Pablo's request) it shows the same
+views at each policy's most accurate cutoffs on A (reset_best_accuracy.py, which reuses rule_marks(), full_run_line()
+and rule_legend()); these four stay here. Not in the report since 2026-12-12 (Pablo's request), but kept:
+policy_by_setting() (until the
 renaming policy_3_by_setting()), the tables with 'keep_answer', and for the cutoffs chosen for policy 1
 (reset_cutoffs.py, 2026-12-11, whose results.json setup() still checks): policy_1_statistics(), policy_1_cutoffs(),
 policy_1_accuracy_and_passes(), policy_1_table(), policy_1_by_setting() (until the renaming policy_2_*()). Since
@@ -564,17 +567,17 @@ def setup():
     check_policy_1_results()
 
 
-def rule_marks(ax, x, entries, key, joined=None):
+def rule_marks(ax, x, entries, key, joined=None, scale=100):
     """One mark per rule (offset) at each x, with its 95% interval: entries[way] lists results.json summaries, key is
-    'accuracy_minus_full' or 'passes', drawn in percent. joined: a mask of the x whose marks a thin line joins, one
-    line per rule."""
+    'accuracy_minus_full' or 'passes', drawn times scale (100: in percent). joined: a mask of the x whose marks a thin
+    line joins, one line per rule."""
     from . import report as rpt
 
     offsets = (np.arange(len(WAYS)) - (len(WAYS) - 1) / 2) * 0.17
     for offset, way in zip(offsets, WAYS, strict=True):
         color = rpt.METHOD_STYLES[way]['color']
-        value = np.array([100 * e[key] for e in entries[way]])
-        low, high = 100 * np.array([e[f'{key}_95'] for e in entries[way]]).T
+        value = np.array([scale * e[key] for e in entries[way]])
+        low, high = scale * np.array([e[f'{key}_95'] for e in entries[way]]).T
         if joined is not None:
             ax.plot((x + offset)[joined], value[joined], color=color, linewidth=1, alpha=0.6, zorder=1.5)
         ax.errorbar(x + offset, value, yerr=[value - low, high - value], color=color, markeredgecolor=rpt.SURF,

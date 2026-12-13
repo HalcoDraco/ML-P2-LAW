@@ -726,3 +726,17 @@ Area above 95% on B (C):
 - **GSM8K:** the most accurate pair is −1.4 to +1.5 points at 88–104% of the passes, resolved above the full run only for Chain under policies 4 and 5 (+1.4, +1.5). Its cheapest pairs on A (78–85% of the passes) lose 2.5–4.7 points on B and C, all resolved.
 
 `reset_policies.ipynb` now opens with two figures (the whole range, then from 3 points below the full run's accuracy), 6 results, the legend and the two tables; it executes in 14 s. A new test checks the run-by-run replay against `reset_policies.outcomes`, and the 25 tests of the reset and frontier modules pass.
+
+**2026-12-13 11:30** · Reset report at the most accurate cutoffs (Pablo's request; login CPU, no job). He asked that every number in `reset_policies.ipynb`, and the figure of `reset_policies.accuracy_and_passes()`, use the best-accuracy cutoffs, and for a new order. That figure and its tables had used stage 15's per-action cutoffs (`data/p2/stage15/thresholds.json`), not `report.ipynb`'s keep-answer cutoffs as he thought. New module `lib/reset_best_accuracy.py`:
+- **Choice:** per task, rule and policy or reference, the pair of cutoffs most accurate on A, on the frontier's grids (ties to the fewest passes, then the strictest). Policies 1 to 5 take the frontier's most accurate pairs. Done alone, stopping at either flag and policy 1 (full run) are chosen the same way from new tables of A.
+- **Replay:** run by run on Sudoku B, Maze B, and GSM8K B and C pooled, with `reset_policies.outcomes` and every run's 5 fresh runs. Intervals: 95%, over 2,000 problem resamples, paired against each reference at its own cutoffs.
+- **Checks:** at stage 15's cutoffs the replay reproduces the reset report's `results.json`, all policies, on B and C. A's new tables equal the frontier's at doomed = never and the replays on A, and policies 1 to 5 reproduce the frontier's most accurate points within 10⁻¹².
+- **Cost:** 1 min 8 s and 1.07 GB on the login CPU (`data/p2/reset_best_accuracy/results.json`, `evaluate.log`). 3 new tests; 28 reset tests pass.
+
+Results (points from the full run; passes as a share of the full runs'):
+- **Sudoku B (94.45%):** policies 1 to 5 +1.2 to +2.6, all resolved, at 0.065–0.090. Policy 1 (full run) +1.2 at 0.08. Done alone and stopping at either flag −0.02 to −0.05.
+- **Maze B (86.56%):** policies −0.6 to +0.4, none resolved, at 0.35–0.68. Done alone −0.2 to −0.6, stopping at either flag down to −0.85.
+- **GSM8K B and C (56.98%):** −1.4 to +1.5 at 0.88–1.04; only Chain under policies 4 and 5 is resolved above (+1.4, +1.5). Done alone −0.1 to −1.9 (3 cases resolved below).
+- **Done alone's most accurate cutoff on A** keeps exactly A's full-run accuracy in every task and rule. Resets beat done alone on Sudoku under every policy (+1.3 to +2.6, resolved).
+
+The notebook is reordered: the frontier's two figures and the figure at the most accurate cutoffs, then 5 results; the two figures of one reset of every run of A and 2 results; one merged legend; and every table at the end. It executes in 29 s. The unchanged figures and frontier tables are byte-identical to before. The 141 runs reset at policy 1's cutoffs of 2026-12-11 that had no fresh runs got them from the frontier's recordings, so that optional GPU job is no longer needed.
