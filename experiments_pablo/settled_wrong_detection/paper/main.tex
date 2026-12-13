@@ -1,6 +1,8 @@
 % Adaptive stopping: paper-like report (scratch, 2026-12-13).
-% Layout of BAIGES/interpretability/paper. Figures and tables come from the executed notebooks:
+% Layout of BAIGES/interpretability/paper. Tables and the appendix's figures come from the executed notebooks,
+% Figures 1-3 from figures/data.json (exported on sciCORE; see lib/paper_figures.py):
 %   python3 experiments_pablo/settled_wrong_detection/lib/paper_assets.py
+%   .venv/bin/python experiments_pablo/settled_wrong_detection/lib/paper_figures.py
 % Build main.pdf in this folder with VS Code's LaTeX Workshop (its default latexmk recipe), or here:
 %   latexmk -synctex=1 -interaction=nonstopmode -file-line-error -pdf main.tex
 % The build files (main.aux, .fdb_latexmk, .fls, .log, .out, .synctex.gz) are git-ignored; main.pdf is in git.
@@ -32,8 +34,6 @@
 \newcommand{\B}[1]{{\boldmath$#1$}}
 \newcommand{\two}[2]{\begin{tabular}[b]{@{}c@{}}#1\\#2\end{tabular}}
 \newcommand{\lossnote}[1]{{\color{black!55}\fontsize{6.3}{7}\selectfont #1}}
-% A placeholder for what needs the data on sciCORE.
-\newcommand{\cluster}[1]{{\color{red!70!black}[sciCORE: #1]}}
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[C]{\fontsize{9}{11}\selectfont
   \begin{tabular}{@{}c@{}}

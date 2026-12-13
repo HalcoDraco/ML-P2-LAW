@@ -1,4 +1,4 @@
-"""Figures and tables of the paper-like report in ../paper/, read from the executed notebooks.
+"""The appendix's figures and the tables of the paper-like report in ../paper/, read from the executed notebooks.
 
 The notebooks run on sciCORE, where data/ lives, and keep their outputs in git, so this script needs only the
 notebooks: the standard library, numpy and Pillow, no data/. Run it again whenever a notebook has been executed again,
@@ -8,9 +8,10 @@ then rebuild the paper, main.pdf next to main.tex, with VS Code's LaTeX Workshop
     cd experiments_pablo/settled_wrong_detection/paper
     latexmk -synctex=1 -interaction=nonstopmode -file-line-error -pdf main.tex
 
-- Figures (paper/figures/): a cell's PNG output, with its title cropped (the paper's caption replaces it) and the
-  notebooks' off-white background made white. They keep the notebooks' pixel sizes, so their fonts are small once
-  the paper scales them to its width.
+- Figures (paper/figures/): the appendix's figures, each a cell's PNG output with its title cropped (the paper's
+  caption replaces it) and the notebooks' off-white background made white. They keep the notebooks' pixel sizes, so
+  their fonts are small once the paper scales them to its width. Figures 1-3 of the main text are vector PDFs drawn
+  by lib/paper_figures.py from paper/figures/data.json, not here.
 - Tables (paper/tables/): a cell's HTML table (a pandas Styler) or Markdown table, rewritten as a LaTeX tabular. Each
   file names its source. Change this script, not the files. The tables need the macros \\ci, \\B, \\two and
   \\lossnote of paper/main.tex.
@@ -30,11 +31,9 @@ STUDY = Path(__file__).resolve().parents[1]
 PAPER = STUDY / 'paper'
 TASKS = ('Sudoku', 'Maze', 'GSM8K')
 
-# Output name: (notebook, the one-line call of its cell).
+# Output name: (notebook, the one-line call of its cell). The appendix's figures only: Figures 1-3 are
+# lib/paper_figures.py's.
 FIGURES = {
-    'settled_detection': ('settled_detection', 'settled_detection.accuracy_preserved_against_passes_saved()'),
-    'reset_accuracy_and_passes': ('reset_policies', 'reset_best_accuracy.accuracy_and_passes()'),
-    'reset_frontier_zoom': ('reset_policies', 'reset_frontier.passes_against_accuracy(zoom=3)'),
     'reset_by_ending': ('reset_policies', 'reset_policies.reset_by_ending()'),
     'reset_by_first_right': ('reset_policies', 'reset_policies.reset_by_first_right()'),
     'cases_policy_1': ('models_report', "models_report.confusion_at_the_first_flag('reset_done')"),
