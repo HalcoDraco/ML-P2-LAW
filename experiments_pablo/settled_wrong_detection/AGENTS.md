@@ -2,7 +2,7 @@
 
 Pablo's study, started 2026-12-03. **It replaces [`../learned_detection/`](../learned_detection/)**, because Pablo does not like how that study was done. Read this file first whenever you work in this folder, then [SKETCH.md](SKETCH.md), the design. For part 2 (proposed 2026-12-05), also read [SKETCH_P2.md](SKETCH_P2.md), Pablo's short design, and [PLAN_P2.md](PLAN_P2.md), its details for agents. The repo's rules ([../../AGENTS.md](../../AGENTS.md)) and Pablo's ([../AGENTS.md](../AGENTS.md): notebook, plan, clusters) still apply.
 
-**The settled detection report is finished (2026-12-10, Pablo's statement).** `settled_detection.ipynb` and its code (`lib/settled_detection.py`, `lib/test_settled_detection.py`, `data/p2/settled_detection/`) are closed. From now on, an instruction about this folder concerns the normal experiment (the stages, `report.ipynb`, `W_F_report.ipynb` and their code), not the settled detection report, unless Pablo explicitly names that report. Do not change it as a side effect of other work. On 2026-12-12 Pablo named it and had it restructured, with no choice redone ([Layout of 2026-12-12](#layout-of-2026-12-12)).
+**The settled detection report is finished (2026-12-10, Pablo's statement).** `settled_detection.ipynb` and its code (`lib/settled_detection.py`, `lib/test_settled_detection.py`, `data/p2/settled_detection/`) are closed. From now on, an instruction about this folder concerns the normal experiment (the stages, `models_report.ipynb` (until 2026-12-13 `report.ipynb`), `W_F_report.ipynb` and their code), not the settled detection report, unless Pablo explicitly names that report. Do not change it as a side effect of other work. On 2026-12-12 Pablo named it and had it restructured, with no choice redone ([Layout of 2026-12-12](#layout-of-2026-12-12)).
 
 **Wording.**
 - In this repo a *pass* is one pass of $f_\theta$ during sampling. When Pablo asks to work "pass by pass", he means **stage by stage**, through the stages listed at the end of this file.
@@ -68,12 +68,14 @@ At each pass $s$ of a LAW run, from what is visible while sampling:
 | `lib/train_heads.py` | Fits and compares both heads on A using the saved folds, then refits the candidates on all of A |
 | `lib/replay_rules.py` | Searches both thresholds jointly and counts the passes and errors at each run's first stop |
 | `lib/evaluate_stopping.py` | Freezes the threshold pair for each task on A, scores B and C with the saved refits, and writes the test results and ROC curves |
-| `report.ipynb` | Decisions report, updated in place for Part 2 on 2026-12-07. First stops on B and C and on the new Sudoku and Maze chunks B1–B3. Shows the three cases for the four learned rules, argmax, Part 1 AND and both baselines, plus the done-only accuracy-preservation sweep and the cutoffs frozen on A. Since 2026-12-12 (Pablo's request) its AND rule has three cutoffs, done $p(W) < \tau_1$ and doomed $p(W) > \tau_2$ and $p(F) > \tau_3$, re-chosen on A with the report's criterion (`lib/and_three_cutoffs.py`); the other rules are unchanged. [Stage 16](#part-2-stage-16-test-once-and-reports) · [AND's three cutoffs](#and-with-three-cutoffs-in-the-decisions-report) |
+| `models_report.ipynb` | Decisions report: until 2026-12-13 `report.ipynb`, the name in earlier bullets, sections and notebook entries (renamed and rewritten at Pablo's request). It shows the four learned rules at the reset report's most accurate cutoffs on A, for stopping at either flag, policy 1 and policy 5, on the reset report's test sets (Sudoku B, Maze B, GSM8K B and C pooled). Its order:<br>• **The chosen heads and the rules:** each rule's flags, their cases and their three uses.<br>• **Cases at the first flag:** three figures, one per use; red frames mark a flag outside its own case. Then results.<br>• **Macro F1 and macro AUPRC:** by pass and along the clock, then by $N$ and by $T$; F1 has a row per use. Then results.<br>• **Two tables:** the cutoffs as probabilities and, folded, the first flags by setting.<br>It executes in 3 min 24 s on the login CPU. From 2026-12-07 to 2026-12-13 it showed argmax, Part 1 AND and both baselines at the keep-answer cutoffs, the first stops on B1–B3, the done-only sweep and, from 2026-12-12, AND's three cutoffs (`lib/and_three_cutoffs.py`). Those views stay in `lib/report.py`. [Stage 16](#part-2-stage-16-test-once-and-reports) · [AND's three cutoffs](#and-with-three-cutoffs-in-the-decisions-report) · [This version](#the-decisions-report-at-the-most-accurate-cutoffs) |
 | `W_F_report.ipynb` | Head report, updated in place for Part 2 on 2026-12-07. Precision–recall and ROC curves for $W$, $F$, $F \mid W$ and the 3-case head. Class balance, diagnostic areas by pass, clock and setting, ranks for the 20 configurations of each head, and paired differences on B. [Stage 16](#part-2-stage-16-test-once-and-reports) |
 | `settled_detection.ipynb` | Settled detection report (2026-12-09, Pablo's request): one figure, accuracy preserved against passes saved on B and C, one curve per rule, with a rule's cutoffs chosen together on A for every target share of A's correct answers. Since 2026-12-10 also fixed truncation and the oracle, 95% bands, the area above 95% in each legend, and a table at the targets 100, 99, 98 and 95% with intervals. Since the evening of 2026-12-10 (Pablo's re-choice) its learned rules are Chain ($p(W)(1-p(F\mid W)) <$ cutoff), 3 cases ($p(\text{wrong now, ends right}) <$ cutoff) and the OR rule ($p(W) <$ cutoff 1 or $p(W)p(F) >$ cutoff 2), each with its heads chosen on A among every combination of configurations, and a table gives those heads and every rule's area on A. Since 2026-12-12 (Pablo's request) the figure comes first, then short results, the chosen heads, their cutoffs at the targets, the legend, the table at the targets and that table last, without its heads ([Layout](#layout-of-2026-12-12)). Since late that evening the heads are chosen by the area above 95% cross-validated over A's 5 folds (until then by the area on all of A, in sample: that version is in `data/p2/settled_detection/in_sample_2026-12-10/`); the four ways with stage 14's heads, and that version of the notebook, are in `data/p2/settled_detection/four_ways_2026-12-10/`. [Method](#settled-detection-report) |
 | `lib/settled_detection.py` | The settled detection report's code: the exact joint cutoff search on A (`pair_staircase`, `search`, `combine_settings`), the learned rules' scores (`rule_scores`) and their heads' choice by the area above 95% cross-validated over A's folds (`cv_points`, `combination_area`, `combination_areas`, with `tightened_many` and `replayed_many`, the vectorized tightening and replay), `main()` writing `data/p2/settled_detection/choices.npz`, and the notebook's `setup()`, tables and figure (`chosen_on_A()`; `chosen_heads()`; `cutoffs_at_targets()`, with `cutoff_probabilities()`, the cutoffs as bounds on probabilities; `summary()`: curves, bands, areas and target values per rule and test set; `truncation_choices()`, `oracle_options()`). [Method](#settled-detection-report) |
-| `lib/report.py` | Decisions report and shared chart functions. `case_rows()` checks every replay against the held-out results, on all tests and on B1–B3. `scores_by_snapshot()` evaluates the cases over passes, along the clock and at each setting. `done_tradeoff()` checks the two sweeps against the frozen cutoffs. Since 2026-12-12 its AND rule reads `and_three_cutoffs` (`case_rows()`, `case_scores()`, `accuracy_thresholds()`) |
-| `lib/and_three_cutoffs.py` | The AND rule with three cutoffs for the decisions report (2026-12-12, Pablo's request): done $p(W) < \tau_1$, doomed $p(W) > \tau_2$ and $p(F) > \tau_3$, chosen on A by the report's keep-answer criterion with an exact search (each candidate $\tau_3$, then `p2_cutoffs`' exact pair search for $\tau_1$ and $\tau_2$), tightened; writes `data/p2/and_three_cutoffs/thresholds.json` once; `and_policies()` reads it. [Method](#and-with-three-cutoffs-in-the-decisions-report) |
+| `lib/report.py` | Decisions report and shared chart functions. `case_rows()` checks every replay against the held-out results, on all tests and on B1–B3. `scores_by_snapshot()` evaluates the cases over passes, along the clock and at each setting. `done_tradeoff()` checks the two sweeps against the frozen cutoffs. Since 2026-12-12 its AND rule reads `and_three_cutoffs` (`case_rows()`, `case_scores()`, `accuracy_thresholds()`). Since 2026-12-13 no notebook calls these views, because the decisions report's code is `lib/models_report.py`. The module stays: the other reports import its style, chart and resampling functions |
+| `lib/models_report.py` | The decisions report's code since 2026-12-13 (Pablo's request). It reads the reset report's most accurate cutoffs (`data/p2/reset_best_accuracy/results.json`) and stage 16's saved scores of B and C.<br>• `test_rows()` pools each test set's rows (GSM8K B and C together), with each row's decision for each use and rule.<br>• `first_flags()` replays each run to its first flag with `p2_cutoffs.replay_actions`.<br>• `setup()` runs `check()`, which stops on any of these mismatches:<br>&nbsp;&nbsp;◦ the runs and problems differ from the reset report's;<br>&nbsp;&nbsp;◦ stopping at either flag, accuracy and passes differ from its values by more than $10^{-12}$;<br>&nbsp;&nbsp;◦ under policies 1 and 5, the runs reset by case differ from its counts;<br>&nbsp;&nbsp;◦ the rows' decisions do not give the replays' first flags.<br>• `snapshot_scores()` gives macro F1 and macro AUPRC by pass, clock, $N$ and $T$, with AND's 95% band over 2,000 problem resamples.<br>[Method](#the-decisions-report-at-the-most-accurate-cutoffs) |
+| `lib/test_models_report.py` | 3 CPU tests: the cutoffs as probabilities decide like the scores' cutoffs for every rule, on generated outputs; their formatting; and each row's decision, read up to the run's first flag, against `replay_actions`, on 30 generated grids with ties between done and doomed |
+| `lib/and_three_cutoffs.py` | The AND rule with three cutoffs for the decisions report (2026-12-12, Pablo's request): done $p(W) < \tau_1$, doomed $p(W) > \tau_2$ and $p(F) > \tau_3$, chosen on A by the report's keep-answer criterion with an exact search (each candidate $\tau_3$, then `p2_cutoffs`' exact pair search for $\tau_1$ and $\tau_2$), tightened; writes `data/p2/and_three_cutoffs/thresholds.json` once; `and_policies()` reads it. Since 2026-12-13 only `lib/report.py`'s views use the three cutoffs. [Method](#and-with-three-cutoffs-in-the-decisions-report) |
 | `lib/test_and_three_cutoffs.py` | 7 CPU tests: the doomed score against both comparisons and the old rule, the front values against every cutoff, the search and `tighten()` against every triple of cutoffs (30 generated cases, with ties; the strictest cutoffs), `choose()`'s checks, a case that needs $\tau_2 \ne \tau_3$, and the probability units |
 | `lib/W_F_report.py` | Head report. Loads the Stage 13 out-of-fold scores, the Stage 14 selections and the Stage 16 refit scores. Recomputes metrics, compares models with 2,000 whole-problem resamples, and draws the head diagnostics. |
 | `lib/product_rule.py` | The product rule (2026-12-05, Pablo's request): doomed when $p(W)\,p(F) > \theta$. Chooses the cutoffs on A with stage 7's search into `data/product_rule/threshold.json`, then replays B and C once into `data/product_rule/results.json`. [Details](#done-doomed-or-continue-and-the-product-rule) |
@@ -149,7 +151,7 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
 - **Stage 5, second recordings, complete on sciCORE (2026-12-04).** Job `35496225` replayed all 69 recordings exactly on `sga03`. Job `35496226` verified the eight features from each of the six models per task over 215,840 problem-passes on the grid, and refreshed the dashboard. The outputs take 42.5 MB. Stage 5 cost 0.335 CHF at the internal rate. [Commands and outputs](#second-recordings)
 - **Stage 6, fits on A, complete on sciCORE (2026-12-04).** CPU job `35507616` fit both heads for all three tasks. The selected routes for $W$ and $F$ are Combined with Route A and Combined with Route B on Sudoku, signals for both on Maze, and Combined with Route A and full-vector Route A on GSM8K. The saved predictions and refits passed verification. [Command and outputs](#fitting-the-heads-on-a)
 - **Stage 7, thresholds, complete on sciCORE (2026-12-04).** Job `35513626` froze one pair per task from 4,765 out-of-fold runs on A. Both rules met the 1% false-positive limit in every setting. [Exact thresholds](data/stage7/thresholds.json)
-- **Stage 8, test once, complete on sciCORE (2026-12-04).** The same job evaluated 5,085 runs from 37 held-out recordings. On B the rules saved 97% of Sudoku passes, 40% of Maze passes and 14% of GSM8K passes. The done rule exceeded 1% in 2, 11 and 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report](report.ipynb)
+- **Stage 8, test once, complete on sciCORE (2026-12-04).** The same job evaluated 5,085 runs from 37 held-out recordings. On B the rules saved 97% of Sudoku passes, 40% of Maze passes and 14% of GSM8K passes. The done rule exceeded 1% in 2, 11 and 5 settings, respectively. GSM8K C saved 13% of passes and had one false doomed flag. [Report](models_report.ipynb)
 - **The report is a notebook (2026-12-04, Pablo's request).** `report.ipynb` holds `REPORT.md`'s content, with every table and the ROC figure computed from the saved scores; `REPORT.md` and `head_rocs.png` were deleted. Its table rows equal the old report's, except the finalists' log-loss table, whose numbers moved into the model ranking on 2026-12-05. [Re-executing it](#thresholds-and-held-out-test)
 - **Single-threshold baseline, complete on the login node (2026-12-04, Pablo's request).** The old rules' own numbers are not comparable with this study's, so Pablo approved refitting their form on this study's runs, one pair of thresholds per setting. On every test set the heads save more passes and lose fewer correct answers. Sudoku B: 97.0% of passes against 93.7%, with 28 answers lost against 75. Maze B: 40.3% against 4.5%, 0 against 33. GSM8K B: 13.8% against 6.8%, 12 against 17. GSM8K C: 13.4% against 8.4%, 1 against 14. The comparison is in the report. [Details](#single-threshold-baseline)
 - **All models ranked, with the class balance and AUROC at each pass, in the report (2026-12-05, Pablo's request).** The metric is AUROC, because the share of wrong runs changes with the pass and the rules' cutoffs are far from 0.5. On B, no model beats the chosen one by a margin that a bootstrap over problems resolves. Tree models take the top three places on Sudoku, for both heads, and on GSM8K $W$. The three logistic models are resolved worse on Sudoku, and Route A with PCA also on GSM8K. Maze is not resolved, because only 12 of its 125 problems in B end wrong. At each pass, $W$'s AUROC on Maze and GSM8K falls from 0.95–0.97 at the first passes to 0.72–0.80 from pass 64; $F$ stays at 0.61–0.78. Ranked by AUPRC since later that day (below). [Method](#model-ranking-auprc-and-auroc-at-each-pass)
@@ -323,6 +325,10 @@ In all, about 3–4 GPU-h and a few tens of CPU-h: about 1 CHF at the internal r
   - **Maze B:** −0.6 to +0.4 points (none resolved) at 35–68% of the passes; done alone is −0.2 to −0.6.
   - **GSM8K B and C:** −1.4 to +1.5 points (resolved above only for Chain, policies 4 and 5) at 88–104%; done alone is −0.1 to −1.9.
   - [Method, checks, results](#the-reset-report-at-the-most-accurate-cutoffs)
+- **The decisions report at the most accurate cutoffs (2026-12-13, Pablo's request), done on the login CPU (no job).** `report.ipynb` is now `models_report.ipynb`, with its code in `lib/models_report.py` (3 CPU tests). It reads the reset report's most accurate cutoffs for stopping at either flag, policy 1 and policy 5, on Sudoku B, Maze B, and GSM8K B and C pooled. It opens with the heads and the rules, then the cases at the first flag (three figures), macro F1 and macro AUPRC by pass, clock, $N$ and $T$, and two tables. Argmax, Part 1's AND, the baselines, B1–B3 and the done-only sweep are out of it; their views stay in `lib/report.py`.
+  - **Stopping at either flag,** doomed is nearly off: AND and Product flag it on 11 mazes only. Done is rarely outside its case: 2 of Sudoku's 10,390 stops, 5% of Maze's, 10% of GSM8K's.
+  - **Under policies 1 and 5,** doomed resets 596–694 of Sudoku's runs (88–98% of them wrong now and ending wrong), 413–2,106 of Maze's (28–54%) and 260–836 of GSM8K's (47–79%).
+  - [Method, checks, results](#the-decisions-report-at-the-most-accurate-cutoffs)
 
 ## Recording and reading the data
 
@@ -461,14 +467,14 @@ Stage 7 sweeps both strict cutoffs at all distinct first hits of the selected he
 
 `data/stage7/thresholds.json` stores the chosen routes, $\tau_W$, $\tau_D$, exact score cutoffs and the A replay for all settings. For head logits $u_W$ and $u_F$, compare $-u_W$ to the first cutoff and $\min(u_W,u_F)$ to the second, using `>` for each. The file is written before stage 8 scores B or C and records the digests of the stage 6 inputs.
 
-`data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](report.ipynb)
+`data/stage8/` holds the head logits and row indices for each split and task, `results.json` with per-setting first-stop results and log-loss, and `head_rocs.png`. Route B uses the per-slot fit on all of A. Each B archive scores every finalist, and C scores the selected heads. A later invocation can regenerate the summary and figure from the saved scores with the same thresholds. [Report](models_report.ipynb)
 
 The reports' code recomputes each test set's summary and ROC curves with `evaluate_stopping.summarize_split` (`held_out_tests()` in `lib/report.py`), stops if any differs from `results.json`, and draws the figures itself (the ROC curves in `W_F_report.ipynb`, by `lib/W_F_report.py`). Re-execute both notebooks on the login node after a change to either:
 
 ```bash
 source scripts/scicore/env.sh
 cd experiments_pablo/settled_wrong_detection
-OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace report.ipynb W_F_report.ipynb
+OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace models_report.ipynb W_F_report.ipynb   # report.ipynb until 2026-12-13
 ```
 
 ## Single-threshold baseline
@@ -533,7 +539,7 @@ Pablo's requests of 2026-12-05. First: list all the models tested, ranked by per
 Pablo's request of 2026-12-05: measure how well the models tell apart the three cases at a pass, and compare the current doomed rule with the product of the heads' probabilities, with a new threshold for the product; at most 4 figures. The report's section "Done, doomed or continue" follows the first table. Everything is computed by `lib/report.py` (`product_rule_tests()`, `three_cases()`, `three_cases_over_time()`) from stage 8's archives, stage 7's thresholds, `data/product_rule/` and the recordings' clocks, on the login CPU in about 6 s, plus about 8 s by pass and along the clock and 9 s by setting; the notebook executes in about 40 s (20 s before the macro figures, 40 s before the heads' part moved to `W_F_report.ipynb` on 2026-12-05).
 
 - **Cases** (rows of every matrix): right now ($W = 0$), wrong now and ends wrong ($W = 1$, $F = 1$), wrong now and ends right ($W = 1$, $F = 0$). **Decisions** (columns): done when $p(W) < \tau_W$; doomed by the rule; continue otherwise. Done wins a simultaneous hit, as in `replay_rules.replay`. A false positive is a done or doomed decision on a run in another case: the stage 7 definition, framed in red in the matrices.
-- **The two doomed rules.** Current: $p(W) > 1-\tau_D$ and $p(F) > 1-\tau_D$, that is $\min\{p(W), p(F)\} > 1-\tau_D$, the upper Fréchet bound of $p(W{=}1, F{=}1 \mid x)$. Product: $p(W)\,p(F) > \theta$, the joint probability if $W$ and $F$ were independent given $x$. The chain rule $p(W)\,p(F \mid x, W{=}1)$ needs an $F$ head fitted on the rows with $W = 1$; Pablo left it for later. Since 2026-12-12 (Pablo's request) the AND rule of `report.ipynb` has one doomed cutoff per head, $p(W) > \tau_2$ and $p(F) > \tau_3$, and done $p(W) < \tau_1$ ([below](#and-with-three-cutoffs-in-the-decisions-report)).
+- **The two doomed rules.** Current: $p(W) > 1-\tau_D$ and $p(F) > 1-\tau_D$, that is $\min\{p(W), p(F)\} > 1-\tau_D$, the upper Fréchet bound of $p(W{=}1, F{=}1 \mid x)$. Product: $p(W)\,p(F) > \theta$, the joint probability if $W$ and $F$ were independent given $x$. The chain rule $p(W)\,p(F \mid x, W{=}1)$ needs an $F$ head fitted on the rows with $W = 1$; Pablo left it for later. From 2026-12-12 (Pablo's request) to 2026-12-13 the AND rule of `report.ipynb` had one doomed cutoff per head, $p(W) > \tau_2$ and $p(F) > \tau_3$, and done $p(W) < \tau_1$ ([below](#and-with-three-cutoffs-in-the-decisions-report)). Since 2026-12-13 the decisions report, `models_report.ipynb`, reads the reset report's most accurate cutoffs, with one doomed cutoff for AND ([the decisions report at the most accurate cutoffs](#the-decisions-report-at-the-most-accurate-cutoffs)).
 - **$\theta$** (`lib/product_rule.py`): stage 7's joint search (`choose_thresholds`) on A's out-of-fold logits, with $\log p(W) + \log p(F)$ as the doomed score; the module stops if the done cutoff differs from stage 7's, and it did not on any task, so fixing $\tau_W$ or searching both gives the same $\theta$. `threshold.json` (cutoffs, $\theta$, the replay of A, hashes of stage 6's `oof.npz` and stage 7's `thresholds.json`) was written before B and C were read; `results.json` holds the replay of B and C by setting, with the hash of `threshold.json`. The report recomputes both and stops on any difference.
 - **At each pass:** all grid rows of the test sets, each run's rows weighing one run as in the curves, as a share of the case's rows (row-normalized), with each case's share of all rows beside. Rows after a run's first stop count: it measures the heads, not the rules.
 - **By pass and by the clock** (`macro_by_pass_and_clock('f1')` and `('auprc')`, Pablo's request of 2026-12-05): one number per point, averaged over the three cases with equal weight (macro), for both rules on every test set. Pass on the left (the runs still going, one unweighted row per run), $t$ on the right (every run at each recorded $t$ with its latest grid row, `rows_by_clock` as in `W_F_report.ipynb`).
@@ -810,7 +816,7 @@ Pablo's request of 2026-12-07, made before stage 16, so nothing of B or C had be
 Stage 16 used the per-action cutoffs chosen on A. See [PLAN_P2.md §5.13](PLAN_P2.md#513-stage-16-test-once-and-reports-cpu) for splits and comparisons. Job 35990183 ran both Stage 16 commands in 9 min 50 s. Job 35995124 ran both notebooks in 40 min 4 s, mostly the paired bootstraps in the heads report. Both notebooks use the repo's Python kernel. Execute them from the study folder or the repo root after sourcing the sciCORE environment.
 
 - **Evaluation:** `data/p2/stage16/<task>_<split>.npz` has the aligned pass-grid predictions from the 80 refits per task. The paired `*_part1.npz` file holds the Part 1 logits checked against Stage 8 on shared recordings. `data/p2/stage16/results.json` includes the routes, metrics, and replays on B and C and on B1–B3 alone. The baseline replays live in each baseline folder's `results.json`.
-- **Stopping:** `lib/p2_accuracy.py` chooses both cutoffs on A for minimum net accuracy loss when either flag keeps the answer. Run it as a module to write `data/p2/stage15_accuracy/thresholds.json`. `report.ipynb` replays the first flag with those cutoffs on B and C. The done cutoff sweep holds the calibrated doomed cutoff fixed. Since 2026-12-12 the AND rule of `report.ipynb` uses its three cutoffs from `data/p2/and_three_cutoffs/thresholds.json` instead ([AND with three cutoffs](#and-with-three-cutoffs-in-the-decisions-report)); `stage15_accuracy` is unchanged, and the reset and heads reports still read its AND.
+- **Stopping:** `lib/p2_accuracy.py` chooses both cutoffs on A for minimum net accuracy loss when either flag keeps the answer. Run it as a module to write `data/p2/stage15_accuracy/thresholds.json`. `report.ipynb` replays the first flag with those cutoffs on B and C. The done cutoff sweep holds the calibrated doomed cutoff fixed. Since 2026-12-12 the AND rule of `report.ipynb` uses its three cutoffs from `data/p2/and_three_cutoffs/thresholds.json` instead ([AND with three cutoffs](#and-with-three-cutoffs-in-the-decisions-report)); `stage15_accuracy` is unchanged, and the reset and heads reports still read its AND. Since 2026-12-13 the decisions report (`models_report.ipynb`) reads the reset report's most accurate cutoffs instead. These replays stay in `lib/report.py` ([the decisions report at the most accurate cutoffs](#the-decisions-report-at-the-most-accurate-cutoffs)).
 - **Decision diagnostics:** first-stop counts and per-pass decisions use the cutoffs shown in the tables. For the one-signal policies, rank cases with margins relative to the calibrated cutoffs in the run-weighted A percentiles. Done and doomed use their respective margins, and continue uses the negative larger margin.
 - **Heads:** `W_F_report.ipynb` shows the joint AND and 3-case cutoffs on the precision–recall and ROC curves and ranks by held-out AUPRC, with macro one-vs-rest areas for the 3-case head. A defines the choice in each route for the diagnostic figures. The $F \mid W$ comparison uses the frozen $F$ reference signal on rows wrong now. The rankings and factor differences use the same 2,000 problem resamples within each comparison.
 
@@ -836,7 +842,7 @@ Pablo's request of 2026-12-12: the AND rule's flags become done $p(W) < \tau_1$ 
 source scripts/scicore/env.sh
 .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.and_three_cutoffs     # 75 s, 0.9 GB
 cd experiments_pablo/settled_wrong_detection
-OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace report.ipynb   # 3 min 55 s
+OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace report.ipynb   # 3 min 55 s; models_report.ipynb since 2026-12-13
 ```
 
 **Outputs:** `data/p2/and_three_cutoffs/thresholds.json` (`ae733f83…`): request, rule, criterion, the hashes of stage 15's `thresholds.json`, of `stage15_accuracy/thresholds.json` and of stage 13's `oof.npz`; per task the heads, `score_cutoffs` $(c_1, c_2, c_3)$ in logits, $\tau_1$, $\tau_2$, $\tau_3$, the number of $c_3$ candidates, the replay of A by setting, and the one-doomed-cutoff choice of 2026-12-07 ($\tau_W$, $\tau_D$, its totals on A). Log `run.log`.
@@ -851,6 +857,8 @@ OMP_NUM_THREADS=1 ../../.venv/bin/jupyter nbconvert --to notebook --execute --in
 
 - Zero net loss on A before and after; $\tau_1$ is unchanged on every task (done sits at its loss bound, as before).
 - The extra cutoff buys little: 0.17, 0.03 and 0.001 points of the passes on A.
+
+**Since 2026-12-13** no notebook shows the three cutoffs. The decisions report, now `models_report.ipynb`, reads the reset report's most accurate cutoffs, with one doomed cutoff for AND ([the decisions report at the most accurate cutoffs](#the-decisions-report-at-the-most-accurate-cutoffs)). `lib/report.py`'s views still read the three cutoffs.
 
 ## Settled detection report
 
@@ -1485,5 +1493,86 @@ OMP_NUM_THREADS=2 ../../.venv/bin/jupyter nbconvert --to notebook --execute --in
   | Sudoku B | −0.6 to +0.5 points at 6.1–6.4% of the passes | about 2 points more at similar passes |
   | Maze B | 0.7–1.6 points below the full run at 9.8–11.6% | at the full run's accuracy, at 35–68% |
   | GSM8K B and C | 0.2–2.1 points below at 81.7–94.1% | −1.4 to +1.5 at 88–104% |
+
+**Status:** done.
+
+## The decisions report at the most accurate cutoffs
+
+Pablo's request of 2026-12-13: "I want to update ML-P2-LAW/experiments_pablo/settled_wrong_detection/report.ipynb to make it use the cutoffs chosen for the best accuracy possible obtained in reset_policies.ipynb. Also, I want to re-format the report a bit." His points, in order:
+1. Rename it `models_report.ipynb` and update all the references to it.
+2. Remove the section "Passes saved while varying done" if the agent agrees that `settled_detection.ipynb` covers it.
+3. In the figures of the cases at each pass and at each stop, frame "wrong now, ends right × done" in red like the other three, and remove the Part 1 AND and 3-case argmax rows.
+4. Start with a small table of the chosen heads and the rules table of "Three-way decisions at the cutoffs selected on A", explaining the flags and rules computed from the heads.
+5. Then three figures like `report.confusion_at_the_first_stop()`: at the cutoffs where done and doomed both stop the run and keep its current answer, then policy 1, then policy 5.
+6. Drop the figure of `report.confusion_at_each_pass()`.
+7. Then the figures "By pass and by the clock" and "By $N$ and by $T$".
+8. Last, the tables: no Part 1 AND or argmax rows in any figure or table, and only the tables that do not overlap with `settled_detection.ipynb` and `reset_policies.ipynb`.
+
+**Method** (`lib/models_report.py`):
+- **Cutoffs:** per task, rule and use, the reset report's most accurate pair on A, from `data/p2/reset_best_accuracy/results.json` (`reset_best_accuracy.best_results()`). The uses are its `stop` (stopping at either flag), `reset_done` (policy 1) and `resets_up_to_5` (policy 5). A null cutoff (never) becomes $+\infty$.
+- **Rows:** stage 16's saved scores of B and C (`report.evaluated_rows()`, `report.case_scores()`), from the heads of `reset_policies.frozen_heads()` (stage 14's choice, refit on all of A). The test sets are the reset report's: Sudoku B, Maze B, and GSM8K B and C pooled. The problems are keyed by split and id, and the recordings are numbered across both splits (`test_rows()`).
+- **Decisions:** each row's done and doomed scores against the two cutoffs (`>`), with done winning a tie (`decide()`).
+- **First flags:** `p2_cutoffs.replay_actions` per split and setting (`first_flags()`). Each run counts once, at its first flag, with its case at that pass. A run with no flag counts under continue, with its case at $N$. Under the policies the figures count the recorded run only, so the doomed column is the runs reset.
+- **Red frames:** a flag outside its own case: done on a run wrong now (both cases), and doomed on a run right now or ending right (`FALSE_FLAGS`).
+- **Macro F1 and macro AUPRC** use `report`'s functions, as before:
+  - F1 per case from the 3×3 matrix of the rows' decisions, then averaged over the cases. AUPRC per case from the rule's case scores, then averaged.
+  - By pass, the rows at that grid pass count, also after the first flag. Along the clock, each run's latest grid row counts. By $N$ and $T$, every grid pass counts, with run weights.
+  - A point needs at least 5 problems in each case. AND's 95% band comes from 2,000 problem resamples (seed 20261205).
+- **Cutoffs as probabilities** (`cutoff_probabilities()`):
+  - Done: $\tau_W = \sigma(-c)$, or $1 - e^{c}$ for 3 cases, whose flag is $p(\text{right now}) > 1 - \tau_W$.
+  - Doomed: $\sigma(c)$ for AND, $e^{c}$ for Product, Chain and 3 cases.
+
+**Checks** (`check()`, run by `setup()`; 12 s; the report stops unless all pass):
+- The pooled problems and runs equal the reset report's.
+- Stopping at either flag, the replays' accuracy and passes equal the reset report's within $10^{-12}$. The doomed flags equal its runs reset.
+- Under policies 1 and 5, the doomed first flags by case equal its runs reset by case.
+- Every row's decisions, read up to the run's first flag, give the replays' matrices.
+- `test_models_report.py`: 3 CPU tests (0.07 s). Two injected bugs fail them: doomed winning a tie, and done's sign flipped.
+
+**Decisions by the agent** (listed to Pablo):
+- **Red frame:** the cell he named, wrong now and ends right × done, already had one. The done cell without a frame was wrong now and ends wrong × done. It is framed now, so every flag outside its own case has a frame.
+- **"Passes saved while varying done" removed.** `settled_detection.ipynb` chooses the cutoffs on A for every target and replays them on B and C, with intervals, the oracle, truncation and the baselines. The sweep took the best savings observed on the test set itself.
+- **Baselines and B1–B3 removed.** The reset report has no most accurate cutoffs for the baselines, and B1–B3 are part of B.
+- **GSM8K's B and C pooled**, as in the reset report.
+- **AND has one doomed cutoff again**, the reset report's. The three cutoffs stay in `lib/report.py`'s views.
+- **Macro F1 has one row per use**, because its cutoffs differ (by setting, Sudoku 0.54–0.60 stopping at either flag against 0.74–0.87 under the policies). AUPRC needs no cutoff: one row.
+- **Tables kept:** the cutoffs as probabilities, and the first flags by setting (folded).
+- **Tables dropped:** first-stop accuracy and passes (the reset report's tables), B1–B3, the GSM8K shared baseline, the baselines' choices and the sweep's table.
+- **Title kept:** "Settled and wrong detection · Part 2 decisions".
+- **Renamed with `mv`, not `git mv`:** Git shows `report.ipynb` deleted and `models_report.ipynb` untracked until Pablo commits.
+- **`lib/report.py` kept**, with its views, outside every notebook. Seven modules import its helpers, `models_report.py` included.
+- **References:** links, commands and current descriptions name `models_report.ipynb`. Earlier bullets and sections keep the old name, and so do the research notebook (append-only), and Pablo's requests quoted in code and in frozen data.
+
+**Commands** (from the repo root after `source scripts/scicore/env.sh`):
+
+```bash
+OMP_NUM_THREADS=1 .venv/bin/python -m unittest -v experiments_pablo.settled_wrong_detection.lib.test_models_report   # 3 tests, 0.07 s
+cd experiments_pablo/settled_wrong_detection
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 ../../.venv/bin/jupyter nbconvert --to notebook --execute --inplace models_report.ipynb   # 3 min 24 s, 1.2 GB
+```
+
+**Report** (`models_report.ipynb`, 21 cells, 7 figures, no data written):
+- Title, intro and setup.
+- "Heads and rules": `chosen_heads()`, then the routes, the rules table, and each flag's case, its three uses and the cutoffs.
+- "Cases at the first flag": its bullets, then `confusion_at_the_first_flag()` for `'stop'`, `'reset_done'` and `'resets_up_to_5'`, then "Results" (3 bullets).
+- "By pass and along the clock": `macro_by_pass_and_clock()` for F1 and AUPRC.
+- "By $N$ and by $T$": `macro_by_n_and_t()` for F1 and AUPRC, then "Results" (3 bullets).
+- "Tables": `cutoffs()` and `flags_by_setting()` (folded).
+- The links.
+
+**Outcome:**
+
+| Test set | Runs reset under policies 1 and 5 (share wrong now and ending wrong) | Macro F1 by setting, stopping at either flag / policies | Macro AUPRC by setting |
+|---|---:|---:|---:|
+| Sudoku B | 596–694 (88–98%) | 0.54–0.60 / 0.74–0.87 | 0.93–0.97 |
+| Maze B | 413–2,106 (28–54%) | 0.23–0.33 / 0.30–0.40 | 0.59–0.66 |
+| GSM8K B and C | 260–836 (47–79%) | 0.14–0.28 / 0.26–0.49 | 0.58–0.74 |
+
+- **Stopping at either flag, doomed is nearly off.** AND and Product flag it on 11 mazes only. Chain and 3 cases flag at most 152 runs per test set, 81–100% of them wrong now and ending wrong. On Sudoku, AND, Product and Chain leave all 610 runs that end wrong unflagged.
+- **Done is rarely outside its case** (stopping at either flag): 2 of Sudoku's 10,390 stops, 104 of Maze's 2,069 and 12 of GSM8K's 119. For 3 cases: 5 of 10,323, 332 of 3,645 and 44 of 164.
+- **Maze stays low** under every use. Done flags 37–38% of its runs (3 cases 66%), and 3 cases has the highest macro F1 except at the first pass under policy 5 (by under 0.01).
+- **On GSM8K, AND has the lowest macro AUPRC:** 0.60 on average by $N$, against 0.67–0.72.
+
+**Run:** on the login CPU (no job, no cost). The notebook executes in 3 min 24 s, with 1.2 GB at most.
 
 **Status:** done.

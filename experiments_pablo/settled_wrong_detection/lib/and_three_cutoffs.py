@@ -4,7 +4,8 @@
     Doomed: p(W) > tau_2 and p(F) > tau_3
 
 Until 2026-12-12 the AND rule had one doomed cutoff, min{p(W), p(F)} > 1 - tau_D (tau_2 = tau_3 = 1 - tau_D). Only
-report.ipynb uses the three cutoffs. Stage 15's per-action cutoffs (data/p2/stage15/), the keep-answer cutoffs of
+report.ipynb used the three cutoffs, and since 2026-12-13 only report.py's views do: the decisions report,
+models_report.ipynb, reads the reset report's most accurate cutoffs. Stage 15's per-action cutoffs (data/p2/stage15/), the keep-answer cutoffs of
 2026-12-07 (data/p2/stage15_accuracy/, read by the reset report and the heads report) and part 1's reference keep the
 one doomed cutoff.
 

@@ -418,7 +418,7 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
   - first stops;
   - the 3 cases at each pass, along the clock, by $N$ and $T$, and at the first stop;
   - macro F1 and macro AUPRC.
-- **Form:** at Pablo's request, adapt [the decisions report](report.ipynb) and [the heads report](W_F_report.ipynb) in place. Their code remains in `lib/`. The decisions report keeps the done-only accuracy-preservation sweep for the shared $W$ score and the 3-case score.
+- **Form:** at Pablo's request, adapt [the decisions report](models_report.ipynb) and [the heads report](W_F_report.ipynb) in place. Their code remains in `lib/`. The decisions report keeps the done-only accuracy-preservation sweep for the shared $W$ score and the 3-case score.
 - **Outputs:** `data/p2/stage16/` holds the four score archives, the aligned part 1 reference logits and `results.json`, including B1–B3. The two baseline replays are in `data/p2/baseline_setting/results.json` and `data/p2/baseline_all/results.json`.
 
 **Stage 16 scoring outcome (2026-12-07).** Job 35990183 scored 103 recordings (17,460 runs) in 9 min 50 s on one sciCORE CPU. The 37 shared recordings reproduced the Part 1 reference logits. All Stage 15 hashes, first-stop counts and held-out head areas passed the checks. The all-settings baseline on GSM8K B and C saved more passes and preserved more accuracy than the four Part 2 learned ways. Job 35995124 executed both reports in 40 min 4 s on one CPU. Combined's paired AUPRC intervals against the base route were above zero in 16 of 16 Sudoku, 15 of 16 Maze and 7 of 16 GSM8K comparisons on B. [Reference numbers](../RESEARCH_PLAN.md#8-reference-numbers)
@@ -427,7 +427,7 @@ Every route reads $\ln s$, $t_s$, $\ln N$ and $\ln T$, and fits all 4 heads, the
 
 The analysis uses the existing out-of-fold scores and signals of A, then replays the saved scores and signals of B and C. The original B and C results were already available when the cutoffs were recalibrated. The [reference numbers](../RESEARCH_PLAN.md#8-reference-numbers) give the done-only replays.
 
-**Two first-stop assumptions (2026-12-07, Pablo's request).** The [decisions report](report.ipynb) pairs those done rules with the Stage 15 doomed rules on the saved B and C trajectories. Part 1 AND and 3-case argmax use their original rules. The first flag stops the run, done wins ties, and a flag at $N$ counts with zero passes saved.
+**Two first-stop assumptions (2026-12-07, Pablo's request).** The [decisions report](models_report.ipynb) pairs those done rules with the Stage 15 doomed rules on the saved B and C trajectories. Part 1 AND and 3-case argmax use their original rules. The first flag stops the run, done wins ties, and a flag at $N$ counts with zero passes saved.
 
 - The opening tables keep the recorded answer at either flag.
 - The three task figures of expected accuracy with a correct answer with probability $X$ at every doomed stop were removed from the report on 2026-12-11 (Pablo's request): that probability does not depend on the recorded answer, which is unrealistic.

@@ -28,7 +28,7 @@ loosest cutoff: a done record high whose new stop is right now, at any doomed cu
 replaces a later stop or reset of the run by a right answer with fewer passes, so a done cutoff just past it is never
 worse.
 
-The models are the four ways of report.ipynb, with stage 14's heads and their out-of-fold outputs on A (as stage 15).
+The models are the four ways of report.ipynb (since 2026-12-13 models_report.ipynb), with stage 14's heads and their out-of-fold outputs on A (as stage 15).
 The one-signal baselines (no scores of the fresh runs), Part 1's AND (frozen part 1 cutoffs) and the 3-case argmax (no
 cutoff) are not chosen again.
 

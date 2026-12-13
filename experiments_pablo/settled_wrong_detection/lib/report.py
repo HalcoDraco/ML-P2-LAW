@@ -1,11 +1,15 @@
 """Part 2 decision report, from the saved predictions on A, B and C.
 
-The notebook calls one function per view. The stopping analysis and decision
-diagnostics use the cutoffs calibrated together for run accuracy on A.
-Since 2026-12-12 (Pablo's request) the AND rule has three: done p(W) < tau_1,
-doomed p(W) > tau_2 and p(F) > tau_3, from and_three_cutoffs; the other rules
-keep p2_accuracy's two, and part 1's reference its own.
-Shared plotting and bootstrap helpers also serve the two head reports.
+Until 2026-12-13 report.ipynb called one function per view. Since then (Pablo's
+request) it is models_report.ipynb, with its own code in models_report.py and
+the reset report's most accurate cutoffs. The views here stay, called by no
+notebook, and the module keeps the plotting and bootstrap helpers that the
+other reports share.
+The stopping analysis and decision diagnostics use the cutoffs calibrated
+together for run accuracy on A. Since 2026-12-12 (Pablo's request) the AND rule
+has three: done p(W) < tau_1, doomed p(W) > tau_2 and p(F) > tau_3, from
+and_three_cutoffs; the other rules keep p2_accuracy's two, and part 1's
+reference its own.
 """
 
 import json

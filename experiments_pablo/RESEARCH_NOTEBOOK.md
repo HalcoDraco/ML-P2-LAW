@@ -740,3 +740,20 @@ Results (points from the full run; passes as a share of the full runs'):
 - **Done alone's most accurate cutoff on A** keeps exactly A's full-run accuracy in every task and rule. Resets beat done alone on Sudoku under every policy (+1.3 to +2.6, resolved).
 
 The notebook is reordered: the frontier's two figures and the figure at the most accurate cutoffs, then 5 results; the two figures of one reset of every run of A and 2 results; one merged legend; and every table at the end. It executes in 29 s. The unchanged figures and frontier tables are byte-identical to before. The 141 runs reset at policy 1's cutoffs of 2026-12-11 that had no fresh runs got them from the frontier's recordings, so that optional GPU job is no longer needed.
+
+**2026-12-13 12:43** · Decisions report at the most accurate cutoffs (Pablo's request; login CPU, no job). He asked that `settled_wrong_detection/report.ipynb` use the reset report's best-accuracy cutoffs, be renamed `models_report.ipynb`, and be re-formatted. The new order: the chosen heads and the rules; the cases at the first flag for stopping at either flag, policy 1 and policy 5; the figures by pass and clock and by $N$ and $T$; then only the tables the settled detection and reset reports do not have. No Part 1 AND or argmax rows; the cases at each pass and the "varying done" sweep removed. New module `lib/models_report.py`:
+- **Cutoffs:** the reset report's most accurate pairs on A (`data/p2/reset_best_accuracy/results.json`) for its `stop`, `reset_done` and `resets_up_to_5`. Test sets as there: Sudoku B, Maze B, GSM8K B and C pooled. AND has one doomed cutoff again.
+- **Checks** (`setup()`, 12 s): the first-flag replays reproduce the reset report's runs, problems, accuracy and passes when stopping at either flag (within 10⁻¹²), and its runs reset by case under policies 1 and 5. Every row's decisions give the replays' first flags. 3 new CPU tests; 17 pass with `test_and_three_cutoffs`, `test_reset_cutoffs` and `test_reset_best_accuracy`.
+- **Cost:** the notebook executes in 3 min 24 s, 1.2 GB.
+- **Agent's decisions, listed to Pablo:**
+  - The cell he named (wrong now, ends right × done) was already framed, so the red frame went on wrong now, ends wrong × done.
+  - The baselines and B1–B3 are dropped (no most accurate cutoffs for them).
+  - Macro F1 gets one row per use.
+  - The title stays.
+  - `mv`, not `git mv`.
+  - `lib/report.py` keeps the old views.
+
+Results:
+- **Stopping at either flag, doomed is nearly off:** AND and Product flag it on 11 mazes only; on Sudoku, AND, Product and Chain leave all 610 runs that end wrong unflagged. Done is rarely outside its case: 2 of Sudoku's 10,390 stops, 5% of Maze's, 10% of GSM8K's.
+- **Under policies 1 and 5,** doomed resets 596–694 of Sudoku's runs (88–98% wrong now and ending wrong), but 413–2,106 of Maze's (28–54%) and 260–836 of GSM8K's (47–79%).
+- **Macro F1 by setting,** stopping at either flag against the policies: Sudoku 0.54–0.60 against 0.74–0.87, Maze 0.23–0.33 against 0.30–0.40, GSM8K 0.14–0.28 against 0.26–0.49. Macro AUPRC: 0.93–0.97, 0.59–0.66 and 0.58–0.74; on GSM8K, AND is lowest (0.60 against 0.67–0.72 by $N$).
