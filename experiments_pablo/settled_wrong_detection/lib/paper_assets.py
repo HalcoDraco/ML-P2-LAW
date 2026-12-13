@@ -280,7 +280,9 @@ def settled_targets():
 
 def settled_main():
     """Main text: the passes saved and accuracy preserved on B by the rule ranked first on A (the cross-validated
-    area above 95% of chosen_on_A()) at the 100% and 98% targets, and the oracle's passes saved at 100%."""
+    area above 95% of chosen_on_A()) at the 100% and 98% targets, one row each (until 2026-12-13, late night, the
+    accuracy preserved stood in parentheses, which Pablo read as passes saved), and the oracle's passes saved at
+    100%."""
     areas = styler('settled_detection', 'settled_detection.chosen_on_A()')
     if areas.columns[1, 0] != 'Cross-validated':
         raise ValueError('unexpected columns in the areas on A')
@@ -303,15 +305,19 @@ def settled_main():
 
     lines = [header(f'settled_detection.ipynb: chosen_on_A() ({rule}, ranked first on A) and '
                     'passes_saved_at_targets(), test sets B'),
-             r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}', r'\toprule',
-             r'Target & ' + ' & '.join(TASKS) + r'\\', r'\midrule']
+             r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}', r'\toprule',
+             r'Target & & ' + ' & '.join(TASKS) + r'\\', r'\midrule']
     for target in ('100%', '98%'):
-        values = [f"{value(task, rule, target, 'Passes saved')} ({value(task, rule, target, 'Accuracy preserved')})"
-                  for task in TASKS]
-        lines.append(f'{escape(target)} & ' + ' & '.join(values) + r'\\')
-    oracle = [value(task, 'Oracle', '100%', 'Passes saved') for task in TASKS]
-    lines += [r'\addlinespace[2pt]', r'Oracle, 100\% & ' + ' & '.join(oracle) + r'\\', r'\bottomrule',
-              r'\end{tabular*}']
+        if target != '100%':
+            lines.append(r'\addlinespace[2pt]')
+        for i, (name, kind, label) in enumerate([(rule, 'Passes saved', 'Passes saved'),
+                                                 (rule, 'Accuracy preserved', 'Accuracy preserved'),
+                                                 ('Oracle', 'Passes saved', "Oracle's passes saved")]):
+            if name == 'Oracle' and target != '100%':
+                continue
+            values = [value(task, name, target, kind) for task in TASKS]
+            lines.append(f"{escape(target) if i == 0 else ''} & {label} & " + ' & '.join(values) + r'\\')
+    lines += [r'\bottomrule', r'\end{tabular*}']
     return '\n'.join(lines) + '\n'
 
 
