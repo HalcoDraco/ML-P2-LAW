@@ -6,14 +6,14 @@
 \vspace{8pt}
 
 \begin{minipage}{\textwidth}
-\captionof{table}{Revised problems solved (\%) after 64 extra passes, using 500 initially solved problems per task. The unchanged-input control keeps the original prompt. Gain compares keeping the response state with resetting it, with the clock restarted.}
+\captionof{table}{Accuracy (\%) after 64 extra passes on 500 initially solved problems per task. The last column compares keeping and resetting the state when the time schedule restarts.}
 \label{interp:full_revision}
 \vspace{4pt}
 {\small\renewcommand{\arraystretch}{1.12}\input{revision_full_table}}\par
 \vspace{5pt}
-{\small The clock either follows a new schedule or stays at its final value from the original run.
-Small brackets give paired 95\% bootstrap intervals in percentage points. Bold marks differences
-that survive correction for multiple comparisons among revised prompts.\par}
+{\small Holding the clock keeps the time value at the original run's final value. The no-change rows use the
+original prompt. Brackets show paired 95\% bootstrap intervals in percentage points. Bold marks
+differences that survive correction for multiple comparisons among prompt edits.\par}
 \vspace{3pt}
 {\small For math replacements, the gap remains 67 points in 430 cases with matched token lengths.
 Of 337 cases solved only after a reset, 295 yield runnable programs with wrong answers
@@ -33,12 +33,13 @@ text in code and token alignment can all affect adaptation.\par}
 {\small\renewcommand{\arraystretch}{1.18}\input{math_budget_table}}\par
 \vspace{5pt}
 {\small Tables A1--A2 use 5,000 paired bootstrap draws of 250 source-pair blocks,
-each containing both revision directions. Correction covers 156 comparisons.\par}
+each containing both revision directions. Holm correction covers 156 comparisons.\par}
 \end{minipage}\par
 
 \vspace{6pt}
 \begin{minipage}{\textwidth}
-\captionof{table}{Effective dimensions at four points in the final pass. Each task uses 8,000 vectors from 1,000 problems, with eight sampled positions per problem followed across layers. Width gives the number of coordinates in each vector.}
+\captionof{table}{Principal components needed to explain 90\% of the variation. Each task uses eight answer positions
+per problem across 1,000 problems. Width is the original number of coordinates per vector.}
 \label{interp:full_dimensions}
 \vspace{4pt}
 {\small\renewcommand{\arraystretch}{1.18}\input{dimension_readouts_table}}\par
@@ -52,8 +53,7 @@ since input is the preceding pass's $c$.\par}
 \end{minipage}\par
 
 \vspace{8pt}
-{\small Spatial maps use block 4 of 8 and all 512 Sudoku or 256 Maze coordinates,
-for initially blank/open answer cells. The first eighth of passes and self-pairs are excluded.
-Final-pass geometry uses 64 passes (TinyGSM/Sudoku) or 128 (Maze).
-All runs use frozen checkpoints, temperature $\tau=1$ and argmax decoding.\par}
+{\small Spatial maps use Transformer block 4 of 8 and all coordinates of blank Sudoku or open Maze cells,
+excluding self-pairs and the first eighth of passes. Final-pass geometry uses 64 passes
+(TinyGSM/Sudoku) or 128 (Maze). All runs use frozen checkpoints, temperature $\tau=1$ and argmax decoding.\par}
 \endgroup

@@ -103,7 +103,7 @@ def dimension_axis(ax):
         positions = np.arange(depth + 1) / depth
         uncertainty = [choose(bands, task=task, point=p) for p in ["input", *blocks.point]]
         ax.fill_between(positions, [r.low for r in uncertainty], [r.high for r in uncertainty],
-                        color=color, alpha=.15, lw=0)
+                        color=color, alpha=.40, lw=0)
         ax.plot(positions, points, color=color, lw=1.45, marker=marker, ms=3.5,
                 markeredgecolor="white", markeredgewidth=.45,
                 markevery=[0, depth // 2, depth], label=label)
@@ -111,7 +111,7 @@ def dimension_axis(ax):
         limits = choose(bands, task=task, point="outgoing_carry")
         ax.plot([1, 1.25], [points[-1], state], color=color, lw=1.05, ls=(0, (2.5, 2)))
         ax.errorbar(1.25, state, yerr=[[state-limits.low], [limits.high-state]],
-                    fmt=marker, color=color, ms=4, capsize=2, lw=.85,
+                    fmt=marker, color=color, ms=4, capsize=2.5, lw=1.1,
                     markeredgecolor="white", markeredgewidth=.45)
     ax.set_xticks([0, .5, 1, 1.25], ["Input", "Middle", "Last", "Next\nstate"])
     maximum = float(bands.high.max())
