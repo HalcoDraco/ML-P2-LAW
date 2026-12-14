@@ -52,6 +52,22 @@ else
     if [[ -n "${3:-}" ]]; then
         resume=(--resume)
     fi
-    "$python" "$study/train.py" "$task" "$variant" "$run" --seed "$seed" "${resume[@]}"
+    "$python" "$study/train.py" "$task" "$variant" "$run" --seed "$seed" "${resume[@]}" &
+    trainer_pid=$!
+    # A Slurm B:USR1 warning reaches the batch shell. Forward it only to Lightning.
+    trap 'checkpoint_requested=1; kill -USR1 "$trainer_pid" 2>/dev/null || true' USR1
+    while :; do
+        checkpoint_requested=0
+        if wait "$trainer_pid"; then
+            break
+        else
+            status=$?
+        fi
+        # A trapped signal interrupts wait while the trainer saves its checkpoint.
+        if (( ! checkpoint_requested || status <= 128 )); then
+            exit "$status"
+        fi
+    done
+    trap '' USR1
     evaluate "$task" "$run/train/checkpoints/final.ckpt" "$run/eval"
 fi

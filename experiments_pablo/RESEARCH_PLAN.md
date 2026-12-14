@@ -33,7 +33,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 *As of 2026-12-14.*
 
-- **From-scratch pass curricula paused** (2026-12-14). Four schedules each for Sudoku-Hard and Maze-Hard preserve 1,539 and 20,000 single-pass updates respectively, with the same forward-equivalent budget per task. A100 pilot `36584371` passed, and released controls scored 95.80% Sudoku exact match and 86.80% Maze valid shortest path. The four active trials released their A100s at Pablo's request, with checkpoints at Sudoku updates 5,000 and 5,023 and Maze updates 2,315 and 2,319 for variants 1 and 2. Variants 3 and 4 remain held in arrays `36588817` and `36588826`. [Study plan and restart procedure](pass_curriculum/README.md)
+- **From-scratch pass curricula** (2026-12-14). All four Hard Sudoku variants finished. Their exact-match scores at 180 NFE are 96.60%, 94.35%, 94.95% and 92.95%, with 95.80% for the released seed-1 control. All four Maze variants are running. Variants 1 and 2 (`36623115`, `36623116`) resumed from update 8,000, and variants 3 and 4 (`36588826_3`, `36588826_4`) started from scratch. [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
 - **Settled and wrong detection, stage 2, pilot, complete on sciCORE.** Job `35276605` verified 69 recordings of 8 problems by 8 passes, including 1,024 sampled problem-passes and 38 exact trajectory matches across repeated settings. It took 7 min 44 s on one A100 and wrote 3.58 GB. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
@@ -326,6 +326,16 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_flow_20261116-185422` (**`flow` update**, O9; recording only) | 256 | 1 | 128 | 65.6% (84/128) | (96.5 at 180 NFE with the LAW update) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_20261116-214936` (**`gauss` init**, O9; recording only) | 256 | 1 | 128 | 91.4% (117/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_flow_20261116-215232` (**`gauss` init, `flow` update**, O9; recording only) | 256 | 1 | 128 | 69.5% (89/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 53 s |
+
+**Pass curricula, Hard Sudoku (2026-12-14).** Final EMA models evaluated on 2,000 validation puzzles at 180 NFE and $T=1$ with sampling seed 1. [Training schedules](pass_curriculum/README.md#schedules-and-compute)
+
+| Schedule | Solved | Exact match | Slurm job |
+|---|---:|---:|---|
+| Released seed-1 reference | 1,916 | 95.80% | `36584371` (control evaluation) |
+| 1. Linear to the end | 1,932 | 96.60% | `36602856` |
+| 2. Exponential segments | 1,887 | 94.35% | `36602857` |
+| 3. Linear to halfway | 1,899 | 94.95% | `36588817_3` |
+| 4. Linear to halfway with longer chains | 1,859 | 92.95% | `36588817_4` |
 
 Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exact match in parentheses):
 
