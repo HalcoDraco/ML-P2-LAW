@@ -1,14 +1,14 @@
 #!/bin/bash
 # A recording queue on sciCORE's A100s (AGENT_DOCUMENTATION.md §10): runs a queue script of the repo,
-# such as experiments_pablo/learned_detection/run_recordings.py, inside one GPU job, with its arguments.
+# such as experiments_pablo/settled_wrong_detection/lib/run_recordings.py, inside one GPU job.
 # The queue spreads its recordings over every GPU of the job, several per GPU (--per-gpu), and stops
 # starting new ones when they would not end before the job's time limit. Submit from the repo root,
 # only with Pablo's confirmation, after `sbatch --test-only` (same arguments) shows when it would start:
 #
 #   mkdir -p .cache/slurm
-#   sbatch scripts/scicore/queue.sbatch experiments_pablo/learned_detection/run_recordings.py --run --phase 1
+#   sbatch scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/run_recordings.py --run
 #   sbatch --gres=gpu:2 --cpus-per-task=64 --mem=240G --time=03:00:00 \
-#     scripts/scicore/queue.sbatch experiments_pablo/learned_detection/run_recordings.py --run --phase 2
+#     scripts/scicore/queue.sbatch experiments_pablo/settled_wrong_detection/lib/run_recordings.py --run --pilot
 #
 # The defaults take the whole a100-fast node (4 A100 40 GB, 128 CPUs, jobs of at most 6 h); on the
 # a100 partition add --partition=a100 (QoS a100-6hours, a100-1day or a100-1week). 32 CPUs per GPU

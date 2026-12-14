@@ -34,15 +34,6 @@ raw_data/
 # Archives written by scripts/recordings.py export
 exports/
 
-# Recordings and signal cache of the settle-detection study (experiments_pablo/learned_detection/old/
-# settle_detection/ since 2026-11-29; experiments_pablo/settle_detection/ before, heldout_stopping/
-# until 2026-11-24; about 11 GB): kept out of raw_data/ so that the dashboard does not show them
-experiments_pablo/learned_detection/old/settle_detection/data/
-experiments_pablo/learned_detection/old/wrong_detection/dev/
-# Learned detection (experiments_pablo/learned_detection/, planned 2026-11-29): feature tables, model
-# outputs and the recordings of its N and T grid (outside raw_data/), and the report's builder
-experiments_pablo/learned_detection/data/
-experiments_pablo/learned_detection/dev/
 experiments_pablo/settled_wrong_detection/data/
 # Its paper-like report's LaTeX build files (2026-12-13): built in place by VS Code's LaTeX Workshop or latexmk;
 # main.pdf itself stays in git

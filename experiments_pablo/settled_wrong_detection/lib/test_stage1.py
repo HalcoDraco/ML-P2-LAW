@@ -201,6 +201,23 @@ class Stage1Tests(unittest.TestCase):
             self.assertEqual(run.status(), 'done')
             self.assertEqual(replace(run, ids=run.ids[::-1]).status(), 'incomplete')
 
+    def test_queue_exits_when_no_more_recordings_fit_before_deadline(self):
+        run = run_recordings.recordings(pilot=True)[0]
+        queue = run_recordings.queue
+        with (
+            tempfile.TemporaryDirectory(dir=CACHE) as directory,
+            patch.object(run_recordings, 'DATA', Path(directory)),
+            patch.object(queue, 'gpu_busy', return_value=None),
+            patch.object(queue, 'slurm_end', return_value=1.0),
+            patch.object(queue.time, 'sleep', side_effect=[None]),
+            patch.object(queue.subprocess, 'Popen') as start,
+        ):
+            data = Path(directory)
+            status = queue.run_queue([run], ['0'], 1, 1, 1, 1.5, 0, data=data)
+            self.assertEqual(status, 0)
+            start.assert_not_called()
+            self.assertIn('stopped by the Slurm time limit', (data / 'queue.log').read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

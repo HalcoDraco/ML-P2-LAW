@@ -784,3 +784,5 @@ Results:
 - **Checks:** data.json's areas and the most accurate cutoffs' numbers equal the notebooks' and Section 6's. The paper builds with no error, undefined reference or overfull box, in 3 + 5 pages.
 
 [Paper](settled_wrong_detection/paper/main.pdf) · [Method](settled_wrong_detection/AGENTS.md#paper-figures-of-2026-12-13)
+
+**2026-12-14 13:09** · Removed `experiments_pablo/learned_detection/` at Pablo's request, including about 18 GiB of local recordings and derived data. Moved the fixed splits, recording scheduler and pooled-signal helpers used by the active study into `settled_wrong_detection/lib/` and updated the docs, dashboard and sciCORE scripts. Fixed a queue hang when a failure or job deadline left recordings pending. With the old folder removed, 49 CPU tests passed and the split checksum, recording plans and sampled pooled signals matched the pre-removal results.

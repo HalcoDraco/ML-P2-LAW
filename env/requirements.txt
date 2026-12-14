@@ -47,7 +47,7 @@ requests
 # boosted tree, with the focal loss as a custom objective. Approved by Pablo on 2026-12-05.
 lightgbm==4.6.0
 
-# Running the analysis notebooks (experiments_pablo/heldout_stopping/), headless:
+# Running the analysis notebooks headlessly
 # jupyter nbconvert --to notebook --execute
 nbformat==5.11.1
 nbconvert==7.17.2

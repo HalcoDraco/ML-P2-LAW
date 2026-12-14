@@ -596,7 +596,7 @@ The wall time summed over the recordings was 16.5 and 13.9 min for Sudoku A0 and
 - On one recording per task (check 3), the top-2 pools against part 1's columns: Spearman 1.000, 1.000 and 0.992 for the min against `log_gap_min`; 1.000 for the mean against `log_gap_mean`.
 
 **9. Wrong problems in the new chunks.**
-- The learned-detection study's recordings at the base setting (`experiments_pablo/learned_detection/data/recordings/`, $N = 512$, $T = 1$, the same chunk seeds) were counted for argmax wrong at the last pass, chunks 0–3:
+- The preflight check counted argmax errors at the last pass in chunks 0–3 of the 2026-11-30 sciCORE recordings at the base setting ($N = 512$, $T = 1$, using the same chunk seeds).
 
   | | A | B |
   |---|---|---|

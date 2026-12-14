@@ -8,7 +8,7 @@ Pablo's question (2026-11-23): is further refinement unlikely to change the corr
 | 2 | `lab<M>-const0` | a full run of $M$ = context-length passes (prompt included: 180 Sudoku, 800 Maze, 512 GSM8K), then $t = 0$ until pass 2048 |
 | 3 | `const1` | $t = 1$ at every pass |
 
-Settings, as in the settle-detection study (`../learned_detection/old/settle_detection/`; `heldout_stopping/` until 2026-11-24): `gsm8k-ft50k` at $T = 0.1$, batch 4; `sudoku-hard` and `maze-hard` at $T = 1$, batch 64 and 16; seed 1. The three recordings of a task start from the same random tokens $z$ and share step 0 and pass 1 (at $t = 1$ in every schedule). They are in `raw_data/<model>/steps2048_*`, so the dashboard shows them.
+All runs use seed 1. GSM8K (`gsm8k-ft50k`) uses $T = 0.1$ and batch 4. Sudoku (`sudoku-hard`) and Maze (`maze-hard`) use $T = 1$ and batches 64 and 16, respectively. The three recordings of a task start from the same random tokens $z$ and share step 0 and pass 1 (at $t = 1$ in every schedule). They are in `raw_data/<model>/steps2048_*`, so the dashboard shows them.
 
 Test 2 was first recorded with $t = 1$ after the full run (`lab<M>-const1`, 2026-11-23), a mistake in the request. Pablo corrected it to $t = 0$ on 2026-11-24; the two $t = 1$ recordings were deleted and replaced. At $t = 0$ the log-linear schedule gives $\alpha_0 = 1$, $\sigma = 0$ (NOTATION.md §3).
 

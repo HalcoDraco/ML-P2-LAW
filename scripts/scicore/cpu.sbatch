@@ -7,7 +7,7 @@
 #
 #   mkdir -p .cache/slurm
 #   sbatch --cpus-per-task=32 --mem=64G --time=04:00:00 scripts/scicore/cpu.sbatch \
-#     .venv/bin/python experiments_pablo/learned_detection/features.py
+#     .venv/bin/python -m experiments_pablo.settled_wrong_detection.lib.train_heads
 #   sbatch --cpus-per-task=16 --qos=1day --time=12:00:00 scripts/scicore/cpu.sbatch \
 #     .venv/bin/jupyter nbconvert --to notebook --execute --inplace <notebook>
 #

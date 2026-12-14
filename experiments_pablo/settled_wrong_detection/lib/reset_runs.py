@@ -8,7 +8,7 @@ of the four ways flags doomed first on B or C, with stage 15's per-action cutoff
 keep-answer cutoffs (data/p2/resets/selection.json, written by `reset_policies --select` before this job), is
 recorded REPLICAS = 5 times with new noise. One recording per task, test set (B, or GSM8K's C), setting and replica r
 holds the selected problems of that setting in increasing order, with seed SEED_BASE + r (401-405; the recorded runs
-used 100 + k and 200 + k, the learned-detection study's seed2 300 + k). Each is made exactly like stage 12's new
+used 100 + k and 200 + k, and earlier repeats used 300 + k). Each is made exactly like stage 12's new
 recordings (p2_recordings, mode first_v2): the signals and the correctness at every pass, Route A's nine vectors,
 Route B+s's features of the kept per-slot bundles and part 1's Route B features, in
 data/p2/resets/recordings/<model>/<B|C>_steps<N>_T<T>_n<n>_bs<b>_seed<400 + r>/.
@@ -226,7 +226,7 @@ def main():
     print(f'{len(runs)} recordings (' + ', '.join(f'{n} {task} {split}' for (task, split), n in counts.items())
           + f'), {sum(len(r.ids) for r in runs):,} fresh runs, {sum(len(r.ids) * r.N for r in runs):,} problem-passes')
     print(f'about {sum(r.gpu_s() for r in runs if r.status() != "done") / 3600:.2f} h of GPU stage left '
-          '(cost model of the learned-detection queue)')
+          '(estimated from the A100 recording timings)')
     if not args.run:
         return 0
     if not os.environ.get('SLURM_JOB_ID') or os.environ.get('SLURM_JOB_PARTITION') not in {
@@ -239,7 +239,7 @@ def main():
     RESETS.mkdir(parents=True, exist_ok=True)
     from filelock import FileLock
     with FileLock(str(RESETS / 'queue.lock'), timeout=0):
-        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, False, 1.5, args.stagger, data=RESETS)
+        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, 1.5, args.stagger, data=RESETS)
     return status or int(any(r.status() != 'done' for r in runs))
 
 

@@ -16,7 +16,7 @@ data/p2/reset_frontier/recordings/<model>/<name>/:
   100 (r + 4) + k (600 + k to 900 + k), the same problems in the same order and the same batch size.
 - B and C, replicas r = 1..5: each recording of B or C (chunk Bk at one setting; GSM8K's C is chunk B4) with the
   problems the selection did not take, in the recording's order, seed 1000 + 100 r + k.
-Seeds already used: the recorded runs 100 + k (A) and 200 + k (B, C), the learned-detection study's seed2 300 + k,
+Seeds already used: the recorded runs 100 + k (A) and 200 + k (B, C), earlier repeats 300 + k,
 the fresh runs of B and C 401-405, those of A 500 + k.
 
 --run, in approved GPU jobs on any A100 40 GB node: the jobs share the list of recordings through claims in

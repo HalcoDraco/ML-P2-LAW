@@ -6,7 +6,7 @@ A reset starts a run again: new initial noise z, t = 1 and the pass count back t
 run of A gets one fresh run, whatever its flags. Each recording of A (chunk Ak of a task at one setting, stage 12's
 sources) is recorded again with seed SEED_BASE + k = 500 + k, with the same problems in the same order and the same
 batch size, exactly like the fresh runs of B and C (p2_recordings, mode first_v2). Seeds already used: the recorded
-runs 100 + k (A) and 200 + k (B), the learned-detection study's seed2 300 + k, the fresh runs of B and C 401-405.
+runs 100 + k (A) and 200 + k (B), earlier repeats 300 + k, and the fresh runs of B and C 401-405.
 Output: data/p2/resets_a/recordings/<model>/A<k>_steps<N>_T<T>_n<n>_bs<b>_seed<500 + k>/, 98 recordings (44 Sudoku,
 44 Maze, 10 GSM8K), 17,140 fresh runs, 2,281,728 problem-passes.
 
@@ -121,7 +121,7 @@ def claim(run, folder):
 
 
 def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A):
-    """learned_detection's run_queue for several jobs sharing one list of recordings: this job starts a recording
+    """Schedule several jobs sharing one list of recordings. This job starts a recording
     (longest first, at most per_gpu per GPU within its memory, stagger seconds apart on a GPU, only if margin times
     its estimate ends before the job's time limit) only after claiming it in data/claims/, and skips those claimed
     by another job. After a failure it starts no more; a failed recording keeps its claim. Returns 1 after a

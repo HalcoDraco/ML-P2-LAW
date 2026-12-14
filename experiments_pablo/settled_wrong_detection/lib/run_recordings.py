@@ -17,7 +17,7 @@ ROOT = STUDY.parents[1]
 DATA = STUDY / 'data'
 sys.path.insert(0, str(ROOT))
 
-from experiments_pablo.learned_detection import run_recordings as queue
+from experiments_pablo.settled_wrong_detection.lib import recording_queue as queue
 
 
 CHUNKS = {'sudoku': ('A0', 'B0'), 'maze': ('A0', 'B0'),
@@ -139,7 +139,7 @@ def recordings(pilot=False, models_dir=None):
     runs = []
     for task, chunks in CHUNKS.items():
         spec = queue.TASKS[task]
-        settings = [(spec['N'], spec['T']), *queue.GRID[task]['settings']]
+        settings = [(spec['N'], spec['T']), *queue.GRID[task]]
         seen = set()
         for chunk in chunks:
             ids = queue.chunk_ids(splits, task, chunk)
@@ -192,7 +192,7 @@ def main():
     stagger = args.stagger if args.stagger is not None else (0 if args.pilot else 30)
     from filelock import FileLock
     with FileLock(str(DATA / 'queue.lock'), timeout=0):
-        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, False, 1.5, stagger, data=DATA)
+        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, 1.5, stagger, data=DATA)
     return status or int(any(r.status() != 'done' for r in runs))
 
 

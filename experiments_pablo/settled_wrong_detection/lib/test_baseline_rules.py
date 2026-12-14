@@ -32,7 +32,7 @@ class BaselineTests(unittest.TestCase):
         np.testing.assert_allclose(q[1, 0, 0], np.log10(2), rtol=1e-6)  # high-settled: -log10 x
         self.assertEqual(q[0, 0, 1], -1e300)  # an exact zero of a low-settled signal is the most settled
         self.assertEqual(q[1, 0, 1], 1e300)  # an exact zero of a high-settled signal is the least settled
-        self.assertEqual(q[0, 0, 2], 1e300)  # NaN counts as unsettled, as in settle.py
+        self.assertEqual(q[0, 0, 2], 1e300)  # NaN counts as unsettled.
 
     def test_each_rule_alone_matches_brute_force_and_the_other_never_fires(self):
         rng = np.random.default_rng(20261204)

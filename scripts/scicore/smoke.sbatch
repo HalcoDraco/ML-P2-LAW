@@ -1,7 +1,7 @@
 #!/bin/bash
 # Smoke tests of the lab's models on one A100 of sciCORE (AGENT_DOCUMENTATION.md §10): does the
 # setup work there, are the recordings faithful, how fast is each task, and how busy is the GPU.
-# Two parts, each its own job (submit from the repo root, only with Pablo's confirmation):
+# Run each part as its own job from the repo root with Pablo's confirmation.
 #
 #   mkdir -p .cache/slurm
 #   sbatch scripts/scicore/smoke.sbatch gsm8k            # needs no generated data
@@ -11,7 +11,7 @@
 #   sbatch --gres=gpu:2 --cpus-per-task=64 --mem=192G --qos=a100-30min --time=00:30:00 \
 #     scripts/scicore/smoke.sbatch queue                 # sharing a GPU, and the study's queue (pilot)
 #
-# Everything goes to .cache/smoke/<job id>-<part>/ (git-ignored): the lab's evaluations (lab_*),
+# The smoke outputs go to .cache/smoke/<job id>-<part>/ (git-ignored): the lab's evaluations (lab_*),
 # the recordings (rec_*), timeline.tsv (each test's start, end, exit status), gpu.csv
 # (nvidia-smi every 0.5 s), and at the end the summary of scripts/scicore/smoke_report.py.
 #SBATCH --job-name=law-smoke
@@ -27,7 +27,7 @@
 set -uo pipefail
 cd "${SLURM_SUBMIT_DIR:-.}"
 source scripts/scicore/env.sh
-PART="${1:?part: gsm8k or grids}"
+PART="${1:?expected gsm8k, grids or queue}"
 OUT="$PWD/.cache/smoke/${SLURM_JOB_ID:-local}-$PART"
 mkdir -p "$OUT"
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4      # CPU threads per process (several run at once)
@@ -144,11 +144,11 @@ case "$PART" in
     CUDA_VISIBLE_DEVICES="$GPU0" rec conc_maze_n125_s256 maze-hard 125 256 1 125 --metrics batched & P2=$!
     CUDA_VISIBLE_DEVICES="$GPU0" rec conc_gsm8k_n64_s64 gsm8k-ft50k 64 64 0.1 32 & P3=$!
     wait "$P1" "$P2" "$P3"
-    # The study's queue itself, on every GPU of the job: each run cut to 8 problems x 8 passes, into
-    # its data/pilot/, 3 at once per GPU.
-    run queue_pilot $PY experiments_pablo/learned_detection/run_recordings.py --run --pilot \
-      --phase all --per-gpu 3
-    tail -n 6 experiments_pablo/learned_detection/data/queue.log
+    # Run the adaptive stopping pilot on all GPUs, up to three recordings per GPU.
+    # Its recordings and queue log go under the study's data/ directory.
+    STUDY=experiments_pablo/settled_wrong_detection
+    run queue_pilot $PY "$STUDY/lib/run_recordings.py" --run --pilot --per-gpu 3
+    tail -n 6 "$STUDY/data/queue.log"
     ;;
   *) echo "unknown part $PART" >&2; exit 2 ;;
 esac

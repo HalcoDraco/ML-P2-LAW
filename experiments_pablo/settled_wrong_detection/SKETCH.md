@@ -49,13 +49,13 @@ $h^{(k)}$: the output of block $k = 1, \dots, K$ ($K$ = 8, 8, 12 for Sudoku, Maz
 - Task-agnostic: the same signals for every task, computed only from the model itself. Confidence, change, history, clock, untempered entropy, in nats.
   - No verifier (V), solver, program run, size (Z) or task regions.
   - The answer whose changes the history counts is the argmax tokens of all generated slots.
-- Pooled: the signals pooled over slots at each pass, with $\ln N$ and $\ln T$; predict $W$ and $F$ with a boosted tree (M5 of `learned_detection`).
+- A shallow boosted tree predicts each of $W$ and $F$ from the [signals pooled over slots](lib/features.py) at each pass, including $\ln N$ and $\ln T$.
 
 ### Combined
 The logits for $W$ and $F$ of Route A or B, concatenated with the pooled signals, $\ln N$ and $\ln T$; predict $W$ and $F$ with a boosted tree.
 
 ## Data
-New recordings, on sciCORE's A100s only. Problems are chunks of `learned_detection/old/settle_detection/splits.json`, with seed 100 + k for chunk A$k$ and 200 + k for chunk B$k$.
+New recordings use sciCORE's A100s and take chunks from the fixed A/B splits. Sampling uses seed $100 + k$ for chunk $A_k$ and $200 + k$ for chunk $B_k$. [Problem splits](lib/splits.json)
 
 | Task, model | Problems: A + B | Settings |
 |---|---|---|

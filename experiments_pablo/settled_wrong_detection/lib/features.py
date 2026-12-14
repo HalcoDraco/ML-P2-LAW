@@ -6,8 +6,6 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments_pablo.learned_detection.features import _quantile, _rolling, _slope, _window_answers
-
 
 SLOT_NAMES = ('entropy', 'log_gap', 'surprisal', 'margin', 'js', 'tv', 'token_changed',
               'entropy_untempered')
@@ -51,6 +49,71 @@ def clock(t, T, passes):
     return np.column_stack((np.log(passes), t[passes - 1],
                             np.full(len(passes), math.log(len(t))),
                             np.full(len(passes), math.log(T)))).astype(np.float32)
+
+
+def _quantile(x, valid, q):
+    """Over the last axis, the q-quantile of the slots where `valid` (numpy's linear interpolation)."""
+    n = valid.sum(-1)
+    xs = np.sort(np.where(valid, x, np.inf), axis=-1)
+    pos = (n - 1) * q
+    lo = np.clip(np.floor(pos).astype(np.int64), 0, x.shape[-1] - 1)
+    hi = np.clip(np.ceil(pos).astype(np.int64), 0, x.shape[-1] - 1)
+    vlo = np.take_along_axis(xs, lo[..., None], -1)[..., 0].astype(np.float64)
+    vhi = np.take_along_axis(xs, hi[..., None], -1)[..., 0].astype(np.float64)
+    with np.errstate(invalid='ignore'):
+        out = vlo + (vhi - vlo) * (pos - lo)
+    return np.where(n > 0, out, np.nan)
+
+
+def _rolling(y, w, fn):
+    """fn-reduction (np.fmax) over the window of the last w passes (axis 1), NaN-ignoring."""
+    out = y.copy()
+    for k in range(1, w):
+        sh = np.full_like(y, np.nan)
+        sh[:, k:] = y[:, :-k]
+        out = fn(out, sh)
+    return out
+
+
+def _slope(y, w):
+    """Least-squares slope of y over the last w passes with defined values.
+
+    Return 0 with one such pass and NaN where the current value is missing.
+    """
+    P, N = y.shape
+    n, sx, sy, sxy, sxx = (np.zeros((P, N)) for _ in range(5))
+    for k in range(min(w, N)):
+        yk = np.full((P, N), np.nan)
+        yk[:, k:] = y[:, :N - k] if k else y
+        ok = ~np.isnan(yk)
+        x = -float(k)
+        n += ok
+        sx += np.where(ok, x, 0)
+        sxx += np.where(ok, x * x, 0)
+        sy += np.where(ok, yk, 0)
+        sxy += np.where(ok, x * yk, 0)
+    den = n * sxx - sx * sx
+    with np.errstate(invalid='ignore', divide='ignore'):
+        s = np.where(den > 0, (n * sxy - sx * sy) / np.where(den > 0, den, 1), 0.0)
+    return np.where(np.isnan(y), np.nan, s)
+
+
+def _window_answers(codes, w):
+    """Over the last w passes (axis 1; passes 1..s only): the number of distinct answer codes and the
+    entropy (nats) of their empirical distribution."""
+    P, N = codes.shape
+    win = np.full((P, N, w), -1, np.int64)
+    valid = np.zeros((N, w), bool)
+    for k in range(min(w, N)):
+        win[:, k:, k] = codes[:, :N - k] if k else codes
+        valid[k:, k] = True
+    eq = (win[..., :, None] == win[..., None, :]) & valid[None, :, :, None] & valid[None, :, None, :]
+    c = eq.sum(-1)                                      # (P, N, w): how many in the window share it
+    wn = valid.sum(1)[None, :]                          # (1, N) window length
+    with np.errstate(invalid='ignore', divide='ignore'):
+        distinct = np.where(valid[None], 1.0 / np.maximum(c, 1), 0).sum(-1)
+        ent = -np.where(valid[None], np.log(np.maximum(c, 1) / wn[..., None]) / wn[..., None], 0).sum(-1)
+    return distinct, ent
 
 
 def pooled_signals(metrics, step0, T, passes):

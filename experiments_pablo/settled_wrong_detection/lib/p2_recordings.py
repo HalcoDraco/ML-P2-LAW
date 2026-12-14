@@ -35,7 +35,7 @@ STUDY = Path(__file__).resolve().parents[1]
 ROOT = STUDY.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from experiments_pablo.learned_detection import run_recordings as queue  # noqa: E402
+from experiments_pablo.settled_wrong_detection.lib import recording_queue as queue  # noqa: E402
 from experiments_pablo.settled_wrong_detection.lib import run_recordings as part1  # noqa: E402
 from experiments_pablo.settled_wrong_detection.lib.hidden_states import (  # noqa: E402
     P2_ROUTE_B_VERSIONS, ROUTE_B_LOSSES, VERSION_2)
@@ -196,7 +196,7 @@ def recordings_p2(losses=('focal',), pilot=False):
     splits = queue.load_splits()
     for task, chunks in NEW_CHUNKS.items():
         spec = queue.TASKS[task]
-        settings = [(spec['N'], spec['T']), *queue.GRID[task]['settings']]
+        settings = [(spec['N'], spec['T']), *queue.GRID[task]]
         seen = {p for r in part1.recordings() if r.task == task for p in r.ids}  # part 1's full chunks
         for chunk in chunks:
             ids = queue.chunk_ids(splits, task, chunk)
@@ -242,7 +242,7 @@ def main():
     counts = Counter((r.mode, r.task) for r in runs)
     print(f'{len(runs)} recordings (' + ', '.join(f'{n} {mode} {task}' for (mode, task), n in counts.items()) + ')')
     print(f'about {sum(r.gpu_s() for r in runs if r.status() != "done") / 3600:.2f} h of GPU stage left '
-          '(cost model of the learned-detection queue)')
+          '(estimated from the A100 recording timings)')
     if not args.run:
         return 0
     if not os.environ.get('SLURM_JOB_ID') or os.environ.get('SLURM_JOB_PARTITION') not in {
@@ -261,7 +261,7 @@ def main():
     data.mkdir(parents=True, exist_ok=True)
     from filelock import FileLock
     with FileLock(str(data / 'queue.lock'), timeout=0):
-        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, False, 1.5, stagger, data=data)
+        status = queue.run_queue(runs, gpu_ids, args.per_gpu, workers, 1, 1.5, stagger, data=data)
     return status or int(any(r.status() != 'done' for r in runs))
 
 

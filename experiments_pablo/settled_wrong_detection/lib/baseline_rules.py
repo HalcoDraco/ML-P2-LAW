@@ -1,17 +1,16 @@
-"""Single-threshold baseline: the old rules' form, refitted on this study's runs.
+"""Single-threshold baseline for flagging done and doomed runs.
 
-Pablo's request of 2026-12-04. The rules of learned_detection/old/ (settle detection, O14, and wrong
-detection, O12) put a threshold on one per-pass signal. Here they get this study's runs, labels and
-false-positive criterion, so that only the predictor differs from the heads:
+Each flag applies a threshold to one per-pass signal. The baseline uses the same runs, labels
+and false-positive criterion as the rules that use the trained heads.
 
-- Signals: the old studies' 15 (scripts/stopping_rules.py: 7 metrics at the worst slot or the mean,
-  and the share of changed tokens), over all generated slots of the argmax decode, at the pass grid.
-  No task regions and no sampled decode.
-- Done stops when its signal is on the settled side of a constant threshold, the settle rule's form.
-  Doomed fires when its signal is on the unsettled side of another constant threshold, the wrong
-  detector's form. Done wins a simultaneous hit, as in replay_rules.replay.
-- Each setting (N, T) gets its own pair, as each old rule was fitted at its one setting. On A, each
-  rule takes the signal whose rule alone saves the most passes with at most 1% false positives. Then
+- The 15 signals from scripts/stopping_rules.py are scored on the pass grid over all generated
+  slots of the argmax decode. They include seven metrics at the worst slot or the mean and the
+  share of changed tokens.
+- Done stops when its signal is on the settled side of a constant threshold. Doomed fires when
+  its signal is on the unsettled side of another constant threshold. Done wins a simultaneous
+  hit, as in replay_rules.replay.
+- Each setting (N, T) gets its own pair. On A, each rule takes the signal that saves the most passes
+  with at most 1% false positives when used alone. Then
   replay_rules.choose_thresholds sets both thresholds together, as stage 7 did for the heads.
 - For the ROC curves, each head gets the signal with the highest run-weighted AUROC on A, pooled over
   settings like the heads' curves, with "unsettled" as the prediction of "wrong".
@@ -35,7 +34,7 @@ from .run_recordings import DATA, ROOT, recordings
 
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build_dashboard as bd  # noqa: E402  (METRICS)
-import stopping_rules as sr   # noqa: E402  (load, signal: the old rules' signals)
+import stopping_rules as sr   # noqa: E402  (load and compute the signals)
 
 
 OUT = DATA / 'baseline'
@@ -97,8 +96,10 @@ def recording_signals(recording):
 
 
 def scores(signals):
-    """q = +log10 x for a signal whose low values mean settled, -log10 x otherwise, as in settle.py:
-    high q looks unsettled, and a NaN counts as +inf. Clipped to finite values in the same order."""
+    """Use +log10 x for low-is-settled signals and -log10 x otherwise.
+
+    Higher scores look less settled, with NaN treated as +inf. Clip the results to finite values.
+    """
     sign = np.where(signals['settled'] == 'high', -1.0, 1.0)[:, None, None]
     with np.errstate(divide='ignore', invalid='ignore'):
         q = sign * np.log10(signals['X'].astype(np.float64))
@@ -134,7 +135,7 @@ def best_signal(q, N, T, W, rule):
 
 
 def signal_label(spec):
-    """The old reports' name of a signal (settle.py), e.g. 'max TV distance to step s−1'."""
+    """Give the signal's display name with its slot reduction."""
     if spec == 'change':
         return 'share of changed tokens'
     metric, agg = spec.split(':')
