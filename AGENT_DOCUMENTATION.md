@@ -32,6 +32,7 @@ Until 2026-11-19 this setup lived in `experiments_pablo/`. Older notebook entrie
 9. [Map of the lab code used by GSM8K, Sudoku and Maze evaluation](#9-map-of-the-lab-code-used-by-gsm8k-sudoku-and-maze-evaluation)
 10. [sciCORE: the A100 cluster of the University of Basel](#10-scicore-the-a100-cluster-of-the-university-of-basel)
    - 10.1 [Rules in short](#101-rules-in-short) · 10.2 [Setting up a clone](#102-setting-up-a-clone-done-2026-11-29) · 10.3 [What the A100 changes](#103-what-the-a100-changes-and-the-settings-chosen) · 10.4 [Runtime and memory](#104-runtime-and-memory-on-the-a100) · 10.5 [Running jobs](#105-running-jobs) · 10.6 [Checks](#106-checks-on-the-a100-2026-11-29) · 10.7 [Troubleshooting](#107-troubleshooting-on-scicore)
+   - 10.8 [From-scratch LAW pass curricula](#108-from-scratch-law-pass-curricula)
 
 ## 1. How to use this file
 
@@ -821,3 +822,7 @@ Check `AllowQos` with `scontrol -o show partition <partition>` when choosing a p
 | `~/.cache/...` or `~/.local/...` appears | Something ran without `source scripts/scicore/env.sh`. Move nothing by hand without checking what wrote it |
 
 Los experimentos históricos de Maze y Sudoku de Jacobo comparten un lanzador para las recetas desde cero, fine-tunings y evaluaciones. La guía incluye los comandos de reproducción y la ubicación de los logs y manifiestos originales. [Guía de experimentos](train_law/README.md)
+
+### 10.8 From-scratch LAW pass curricula
+
+The [pass curriculum study](experiments_pablo/pass_curriculum/README.md) uses the lab trainer and runs the Sudoku and Maze variants from fresh weights on A100s. Its pilot measures batch-256 training at each pass count and evaluates the released controls. The study directory documents the schedule math, the proposed resources, and the commands for planning, submitting after confirmation, evaluating, and resuming a run.
