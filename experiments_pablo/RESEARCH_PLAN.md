@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-14.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-15.**
 
 ## Index
 
@@ -31,9 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-14.*
+*As of 2026-12-15.*
 
-- **From-scratch pass curricula** (2026-12-14). All four Hard Sudoku variants finished. Their exact-match scores at 180 NFE are 96.60%, 94.35%, 94.95% and 92.95%, with 95.80% for the released seed-1 control. All four Maze variants are running. Variants 1 and 2 (`36623115`, `36623116`) resumed from update 8,000, and variants 3 and 4 (`36588826_3`, `36588826_4`) started from scratch. [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
+- **From-scratch pass curricula** (2026-12-15). All four Hard Sudoku variants finished. Their exact-match scores at 180 NFE are 96.60%, 94.35%, 94.95% and 92.95%, with 95.80% for the released seed-1 control. Pablo paused all four Maze variants to free the A100s. Their verified checkpoints for variants 1–4 are at updates 29,731, 26,218, 16,663 and 16,619. Final Maze validation is pending. [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
 - **Settled and wrong detection, stage 2, pilot, complete on sciCORE.** Job `35276605` verified 69 recordings of 8 problems by 8 passes, including 1,024 sampled problem-passes and 38 exact trajectory matches across repeated settings. It took 7 min 44 s on one A100 and wrote 3.58 GB. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
