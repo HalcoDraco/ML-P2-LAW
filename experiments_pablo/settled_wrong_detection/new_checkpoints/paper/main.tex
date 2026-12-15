@@ -1,0 +1,55 @@
+% Adaptive stopping with the new checkpoints. Layout of BAIGES/interpretability/paper.
+% Tables and appendix figures come from the executed notebooks, Figures 1-3 from figures/data.json.
+% Rebuild the assets from the repo root (add --export on sciCORE to refresh figures/data.json):
+%   .venv/bin/python -m experiments_pablo.settled_wrong_detection.new_checkpoints.paper.build_assets
+% Build main.pdf in this folder with VS Code's LaTeX Workshop (its default latexmk recipe), or here:
+%   latexmk -synctex=1 -interaction=nonstopmode -file-line-error -pdf main.tex
+% The build files (main.aux, .fdb_latexmk, .fls, .log, .out, .synctex.gz) are git-ignored; main.pdf is in git.
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath,microtype,graphicx,booktabs,multicol,caption,fancyhdr}
+\usepackage{xcolor,array,enumitem,tabularx}
+\usepackage[margin=19mm,top=19.5mm,bottom=18mm]{geometry}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Adaptive stopping},pdfauthor={Roger Baiges Trilla, Pablo González Monfort, Jacobo Romero Díaz, Andrea Miele (supervisor)},pdfsubject={CS-433 adaptive stopping contribution}}
+\setlength{\heavyrulewidth}{.55pt}
+\setlength{\lightrulewidth}{.3pt}
+\setlength{\columnsep}{7mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\multicolsep}{4pt}
+\raggedcolumns
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=4pt,justification=raggedright,singlelinecheck=false,hypcap=false}
+\setlist{nosep,leftmargin=10pt,topsep=1pt}
+% Room for the main text's full-width table and figure on page 2.
+\renewcommand{\topfraction}{0.8}\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.15}\renewcommand{\floatpagefraction}{0.8}
+\newcommand{\studysection}[1]{\par\vspace{5pt}{\normalsize\bfseries #1\par}\nobreak\vspace{2pt}}
+% Used by the generated tables (lib/paper_assets.py): an interval, a bold (resolved) number,
+% a heading on two lines, and the gray CV log-loss of a head.
+\newcommand{\ci}[2]{{\fontsize{6.3}{7}\selectfont$[#1,\,#2]$}}
+\newcommand{\B}[1]{{\boldmath$#1$}}
+\newcommand{\two}[2]{\begin{tabular}[b]{@{}c@{}}#1\\#2\end{tabular}}
+\newcommand{\lossnote}[1]{{\color{black!55}\fontsize{6.3}{7}\selectfont #1}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[C]{\fontsize{9}{11}\selectfont
+  \begin{tabular}{@{}c@{}}
+  Roger Baiges Trilla\quad Pablo González Monfort\quad Jacobo Romero Díaz\\
+  EPFL CS-433 ML4Science\quad Supervisor: Andrea Miele
+  \end{tabular}}
+\fancyfoot[R]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{.25pt}
+\setlength{\headheight}{25pt}\setlength{\headsep}{3mm}
+\graphicspath{{figures/}}
+\begin{document}
+\fontsize{10.3}{12.1}\selectfont
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\input{section}
+\clearpage
+\input{appendix}
+\end{document}

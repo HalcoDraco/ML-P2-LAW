@@ -57,9 +57,10 @@ NUMBER = r'[+\-−]?\d[\d,]*(?:\.\d+)?'
 
 
 def notebook(name, _cache={}):
-    if name not in _cache:
-        _cache[name] = json.loads((STUDY / f'{name}.ipynb').read_text())
-    return _cache[name]
+    path = STUDY / f'{name}.ipynb'
+    if path not in _cache:
+        _cache[path] = json.loads(path.read_text())
+    return _cache[path]
 
 
 def outputs(name, call):
@@ -237,17 +238,17 @@ def markdown_table(text):
     return rows[0], [row for row in rows[2:]]
 
 
-def reset_heads():
+def reset_heads(cv_log_loss=CV_LOG_LOSS, cv_source='PLAN_P2.md §5.11'):
     """Main text: the heads of the decisions and reset reports, by task, with their mean CV log-loss on A."""
     columns, rows = markdown_table(output_data('models_report', 'models_report.chosen_heads()', 'text/markdown'))
     if columns[2:] != list(TASKS):
         raise ValueError(f'unexpected columns {columns}')
-    lines = [header('models_report.ipynb: chosen_heads(); CV log-loss from PLAN_P2.md §5.11'),
+    lines = [header(f'models_report.ipynb: chosen_heads(); CV log-loss from {cv_source}'),
              r'\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', r'\toprule',
              r'Head & Read by & Sudoku & Maze & GSM8K\\', r'\midrule']
     for row in rows:
         key = {'$W$': 'W', '$F$': 'F', r'$F \mid W$': 'F|W', '3 cases': '3 cases'}[row[0].split(':')[0]]
-        routes = [escape(route) + rf' \lossnote{{{loss}}}' for route, loss in zip(row[2:], CV_LOG_LOSS[key])]
+        routes = [escape(route) + rf' \lossnote{{{loss}}}' for route, loss in zip(row[2:], cv_log_loss[key], strict=True)]
         lines.append(f'{HEAD_NAMES[key]} & {escape(row[1])} & ' + ' & '.join(routes) + r'\\')
     lines += [r'\bottomrule', r'\end{tabular*}']
     return '\n'.join(lines) + '\n'
@@ -508,11 +509,12 @@ TABLES = {
 }
 
 
-def write_tables():
+def write_tables(cv_log_loss=CV_LOG_LOSS, cv_source='PLAN_P2.md §5.11'):
     folder = PAPER / 'tables'
     folder.mkdir(parents=True, exist_ok=True)
     for name, build in TABLES.items():
-        (folder / f'{name}.tex').write_text(build())
+        table = build(cv_log_loss, cv_source) if name == 'reset_heads' else build()
+        (folder / f'{name}.tex').write_text(table)
         print(f'tables/{name}.tex')
 
 

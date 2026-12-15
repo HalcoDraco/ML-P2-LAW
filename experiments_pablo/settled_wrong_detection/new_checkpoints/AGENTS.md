@@ -1,6 +1,6 @@
 # Adaptive stopping with the team's checkpoints
 
-Read [the parent study instructions](../AGENTS.md), [Pablo's notes and cluster rules](../../AGENTS.md) and the [sciCORE procedure](../../../AGENT_DOCUMENTATION.md#10-scicore-the-a100-cluster-of-the-university-of-basel). Pablo approved the 2026-12-15 overnight run and its verification on A100s and CPUs. This request excludes the paper. Keep the parent study's reports and data intact.
+Read [the parent study instructions](../AGENTS.md), [Pablo's notes and cluster rules](../../AGENTS.md) and the [sciCORE procedure](../../../AGENT_DOCUMENTATION.md#10-scicore-the-a100-cluster-of-the-university-of-basel). Pablo approved the 2026-12-15 overnight run and its verification on A100s and CPUs. Keep the parent study's reports and data intact.
 
 ## Reports
 
@@ -9,6 +9,12 @@ All three reports finished on 2026-12-15. The final audit (Slurm job 36682366) p
 Open [models_report.ipynb](models_report.ipynb), [reset_policies.ipynb](reset_policies.ipynb) and [settled_detection.ipynb](settled_detection.ipynb). Templates have no outputs. The reporting jobs rebuild each notebook from the corresponding parent notebook, run the same views in a fresh kernel and publish it atomically after checking the outputs. The results paragraphs come from [summaries.py](summaries.py). Rerun [reports.py](reports.py) to refresh both the prose and the plots.
 
 Use A for training, cross-validation and cutoff selection and B for evaluation throughout. Per split, Sudoku has 1,000 problems over 11 settings, Maze 500 over 11 and GSM8K 128 over 5. This gives 17,140 runs on each split. The optional heads report also needs stage 16's comparison, the separate signal-selection results and the keep-answer cutoffs. The optional per-slot report needs the earlier per-slot versions, losses and comparisons. Those extra experiments are outside this replication.
+
+## Paper
+
+[Adaptive stopping](paper/main.pdf) follows the original paper's layout and uses the new reports. [build_assets.py](paper/build_assets.py) regenerates the figures and tables from the executed notebooks and [the exported figure data](paper/figures/data.json). Run the command in [main.tex](paper/main.tex) from the repo root and add `--export` to refresh the figure data on sciCORE. Table A3 gives the B+s log-loss fit with weight decay. Dashes mark the exploratory variants without new measurements.
+
+Build the PDF from `paper/main.tex` with LaTeX Workshop or pdfLaTeX. The sciCORE build uses New TX and CM-Super in the repo cache, with `TEXMFHOME`, `TEXMFCONFIG` and `TEXMFVAR` pointing to `.cache/law-paper/texmf`, `.cache/law-paper/config` and `.cache/law-paper/var` respectively.
 
 ## Checkpoints and isolation
 

@@ -282,7 +282,7 @@ def frontier_figure(data, policy=FRONTIER_POLICY):
     return fig
 
 
-def best_figure(data):
+def best_figure(data, pass_limit=TOP):
     """The most accurate cutoffs on A: accuracy minus the full run's (top) and passes taken (bottom) on the reset
     part's test sets, for the references and policies 1 to 5, one mark per rule with its 95% interval."""
     import matplotlib.pyplot as plt
@@ -310,7 +310,7 @@ def best_figure(data):
                         markeredgecolor='white', markeredgewidth=0.4, zorder=4)
             ax.axvline((x[2] + x[3]) / 2, color=HAIRLINE, linewidth=0.8, zorder=0.4)
             ax.grid(False, axis='x')
-        bottom.set(ylim=(0, TOP), yticks=(0, 50, 100))
+        bottom.set(ylim=(0, pass_limit), yticks=(0, 50, 100))
         if col:
             bottom.tick_params(axis='y', labelleft=False)
         top.set_title(f"{TEST_NAMES[task]} ({SPLIT_NAMES[entry['test']]}), full run "
@@ -334,7 +334,7 @@ FIGURE_MAKERS = {'settled_detection': settled_figure, 'reset_accuracy_and_passes
                  'reset_frontier': frontier_figure}
 
 
-def draw(path=DATA, folder=FIGURES, names=tuple(FIGURE_MAKERS)):
+def draw(path=DATA, folder=FIGURES, names=tuple(FIGURE_MAKERS), *, reset_pass_limit=TOP):
     import matplotlib
 
     matplotlib.use('pdf')
@@ -343,7 +343,8 @@ def draw(path=DATA, folder=FIGURES, names=tuple(FIGURE_MAKERS)):
     style()
     data = json.loads(Path(path).read_text())
     for name in names:
-        fig = FIGURE_MAKERS[name](data)
+        options = {'pass_limit': reset_pass_limit} if name == 'reset_accuracy_and_passes' else {}
+        fig = FIGURE_MAKERS[name](data, **options)
         out = Path(folder) / f'{name}.pdf'
         fig.savefig(out, metadata={'CreationDate': None, 'ModDate': None, 'Creator': None, 'Producer': None})
         plt.close(fig)
