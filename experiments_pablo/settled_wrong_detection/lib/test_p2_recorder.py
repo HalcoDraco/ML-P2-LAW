@@ -191,10 +191,18 @@ class RecorderTests(unittest.TestCase):
             reference = {'settled_wrong_detection': {'version': 1, 'mode': 'first', 'settings': {'seed': 7}}}
             (out / 'meta.json').write_text(json.dumps(reference))
             self.assertEqual(hidden_states.replay_reference(out, {'seed': 7}), reference)
+            source = dict(repo='team/models', revision='abcd', path='model.ckpt')
+            reference['settled_wrong_detection']['settings']['checkpoint_source'] = dict(
+                source, submodule='hf/models')
+            (out / 'meta.json').write_text(json.dumps(reference))
+            settings = dict(seed=7, checkpoint_source=source)
+            self.assertEqual(hidden_states.replay_reference(out, settings), reference)
+            with self.assertRaisesRegex(ValueError, 'different settings or format'):
+                hidden_states.replay_reference(out, dict(settings, checkpoint_source=dict(source, revision='1234')))
             reference['settled_wrong_detection']['version'] = hidden_states.VERSION_2
             (out / 'meta.json').write_text(json.dumps(reference))
             with self.assertRaisesRegex(ValueError, 'different settings or format'):
-                hidden_states.replay_reference(out, {'seed': 7})
+                hidden_states.replay_reference(out, settings)
 
 
 if __name__ == '__main__':

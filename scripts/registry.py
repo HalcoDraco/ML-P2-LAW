@@ -2,8 +2,9 @@
 """The registry of runnable models, models.toml, for every script here.
 (Named registry, not models: the lab code has a package `models`.)
 
-A model is one of the lab's sampling scripts plus a released checkpoint in one of the lab's
-Hugging Face repos (the submodules hf/<name>). The scripts take a model name:
+A model is one of the lab's sampling scripts plus a checkpoint from Hugging Face.
+The registry pins it through a lab submodule or an explicit download revision.
+The scripts take a model name:
   scripts/download.sh <model>              downloads its checkpoint
   scripts/run_lab_sample.sh <model>        runs the lab's own evaluation
   scripts/record_trajectories.py <model>   records per-step trajectories
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]  # the repo root
 LAB = ROOT / 'github' / 'law'
 REGISTRY = ROOT / 'models.toml'
 TASK_OF_MODE = {'gsm8k_eval': 'gsm8k', 'sudoku_eval': 'sudoku', 'maze_eval': 'maze'}
-FIELDS = {'description', 'lab_script', 'checkpoint', 'env', 'paper'}
+FIELDS = {'description', 'lab_script', 'checkpoint', 'env', 'paper', 'hf'}
 
 
 @dataclass(frozen=True)
@@ -35,10 +36,11 @@ class Model:
   name: str
   description: str
   lab_script: str  # under github/law/scripts/sample/, without .sh
-  repo: str        # the lab repo: submodule hf/<repo>
+  repo: str        # repository name used in the local checkpoint path
   path: str        # the checkpoint's path inside it
   env: dict        # environment for the lab script
   paper: dict      # {temperature: {nfe: accuracy %}}
+  hf: dict | None = None  # explicit Hugging Face repo, revision and checksums for a direct download
 
   @property
   def script(self):
@@ -71,9 +73,18 @@ class Model:
     return self.paper.get(float(temperature), {}).get(int(steps))
 
   def source(self):
-    """Hugging Face repo id, submodule and pinned revision of the checkpoint."""
+    """Hugging Face repo id, path and pinned revision of the checkpoint."""
+    if self.hf is not None:
+      return {'repo': self.hf['repo'], 'path': self.path, 'revision': self.hf['revision']}
     return {'repo': hf_repo_id(self.repo), 'submodule': f'hf/{self.repo}', 'path': self.path,
             'revision': _git(ROOT / 'hf' / self.repo, 'rev-parse', 'HEAD')}
+
+
+def checkpoint_identity(source):
+  """The pinned source of the weights, independent of how they were downloaded."""
+  if source is None:
+    return None
+  return {key: value for key, value in source.items() if key != 'submodule'}
 
 
 def _git(path, *args):
@@ -102,7 +113,7 @@ def load():
     repo, path = m['checkpoint'].split(':', 1)
     paper = {float(t): {int(k): float(v) for k, v in table.items()} for t, table in m.get('paper', {}).items()}
     models[name] = Model(name, m.get('description', ''), m['lab_script'], repo, path,
-                         {k: str(v) for k, v in m.get('env', {}).items()}, paper)
+                         {k: str(v) for k, v in m.get('env', {}).items()}, paper, m.get('hf'))
   return models
 
 
@@ -146,8 +157,14 @@ def main():
     m = models[args[1]]
     values = {'MODEL_NAME': m.name, 'MODEL_TASK': m.task or '', 'MODEL_SCRIPT': m.script,
               'MODEL_CKPT': m.checkpoint, 'MODEL_REPO': m.repo, 'MODEL_IN_REPO': m.path}
+    if m.hf is not None:
+      values.update(MODEL_HF_REPO=m.hf['repo'], MODEL_HF_REVISION=m.hf['revision'])
     for k, v in values.items():
       print(f'{k}={shlex.quote(str(v))}')
+    if m.hf is not None:
+      checksums = {m.path: m.hf['sha256'], **m.hf.get('files', {})}
+      for key, items in (('MODEL_HF_FILES', checksums), ('MODEL_HF_SHA256', checksums.values())):
+        print(f'{key}=({shlex.join(items)})')
     for k, v in m.env.items():
       print(f'export {k}={shlex.quote(v)}')
   else:

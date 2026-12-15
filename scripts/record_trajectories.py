@@ -1337,8 +1337,12 @@ def main():
     if args.route_b or (p2_bundles is not None and args.repeat_from is not None):
       # Part 2's replays (mode third) also repeat the version-1 first recordings of part 1.
       reference = hidden_states.replay_reference(args.repeat_from, study_settings)
-  model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
-                                         strict=config.eval.strict_loading, map_location='cpu')
+  import law_compact
+  if law_compact.is_compact(ckpt):
+    model_ = law_compact.load_compact(algo.LAW, ckpt, config=config, tokenizer=tokenizer)
+  else:
+    model_ = algo.LAW.load_from_checkpoint(str(ckpt), tokenizer=tokenizer, config=config,
+                                           strict=config.eval.strict_loading, map_location='cpu')
   gc.collect()  # CPU loading + gc: see shims/law_local_main.py
   model_.to(device)
   if config.eval.disable_ema:

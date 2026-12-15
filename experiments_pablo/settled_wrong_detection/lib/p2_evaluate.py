@@ -44,7 +44,7 @@ from .train_heads import HEADS as PART1_HEADS, Rows
 
 
 STAGE16 = P2 / 'stage16'
-SPLITS = {'sudoku': ('B',), 'maze': ('B',), 'gsm8k': ('B', 'C')}
+SPLITS = {'sudoku': ('B',), 'maze': ('B',), 'gsm8k': ('B', 'C') if 'B4' in CHUNKS['gsm8k'] else ('B',)}
 PART1_SIGNALS = 29  # part 1's pooled and history columns, which part 2 keeps first
 
 

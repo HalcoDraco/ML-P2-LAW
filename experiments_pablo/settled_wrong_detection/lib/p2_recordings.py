@@ -41,6 +41,8 @@ from experiments_pablo.settled_wrong_detection.lib.hidden_states import (  # noq
     P2_ROUTE_B_VERSIONS, ROUTE_B_LOSSES, VERSION_2)
 
 
+# Replications without the historical Part 1 baseline only replay the sampled A chunks.
+PART1_REFERENCE = True
 DATA = part1.DATA
 P2 = DATA / 'p2'
 MODELS_P2 = P2 / 'route_b_models'
@@ -157,7 +159,9 @@ class P2Recording:
                 return 'incomplete'
             return 'done'
         if (study['settings'].get('metrics') != self.spec['metrics']
-                or not all((self.out / name).is_file() for name in (*FIRST_FILES, 'route_b_part1.npz'))
+                or not all((self.out / name).is_file() for name in FIRST_FILES)):
+            return 'incomplete'
+        if PART1_REFERENCE and (not (self.out / 'route_b_part1.npz').is_file()
                 or study.get('route_b_part1', {}).get('sha256') != (sha256(self.part1_bundle)
                                                                      if self.part1_bundle.is_file() else None)):
             return 'incomplete'
@@ -184,7 +188,7 @@ class P2Recording:
         cmd += ['--p2-route-b', *(f'{name}={path}' for name, path in self.bundles().items())]
         if self.mode == 'third':
             cmd += ['--repeat-from', str(self.first)]
-        else:
+        elif PART1_REFERENCE:
             cmd += ['--p2-part1-route-b', str(self.part1_bundle)]
         return cmd
 
@@ -193,6 +197,10 @@ def recordings_p2(losses=('focal',), pilot=False):
     """Part 2's queue: the 69 replays in part 1's order, then the 132 new recordings."""
     runs = [P2Recording(r.task, r.chunk, r.planned_steps, r.T, r.ids, 'third', tuple(losses), pilot)
             for r in part1.recordings(pilot=pilot)]
+    if not PART1_REFERENCE:
+        for r in runs:
+            if r.chunk.startswith('B'):
+                r.mode = 'first_v2'
     splits = queue.load_splits()
     for task, chunks in NEW_CHUNKS.items():
         spec = queue.TASKS[task]

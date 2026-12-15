@@ -46,7 +46,8 @@ ALL = P2 / 'baseline_all'
 def baseline_runs():
     """Every first recording of part 2's rows, as baseline_rules reads them: part 1's 69 and the 132 new ones."""
     new = [r for r in recordings_p2((chosen_loss() or 'focal',)) if r.mode == 'first_v2']
-    return recordings() + new
+    new_keys = {(r.task, r.name) for r in new}
+    return [r for r in recordings() if (r.task, r.name) not in new_keys] + new
 
 
 def check_labels_A(runs, task):

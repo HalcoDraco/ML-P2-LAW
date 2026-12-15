@@ -120,7 +120,7 @@ def claim(run, folder):
     return True
 
 
-def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A):
+def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A, *, claims=None, retries=0):
     """Schedule several jobs sharing one list of recordings. This job starts a recording
     (longest first, at most per_gpu per GPU within its memory, stagger seconds apart on a GPU, only if margin times
     its estimate ends before the job's time limit) only after claiming it in data/claims/, and skips those claimed
@@ -143,6 +143,8 @@ def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A)
                                                       if end else ''))
     running, load = {}, {g: [] for g in gpus}
     last_start = {g: -math.inf for g in gpus}
+    claims = claims or data / 'claims'
+    attempts = Counter()
     failures, made, stop = 0, 0, None
     while running or (todo and stop is None):
         for proc in [p for p in running if p.poll() is not None]:
@@ -154,6 +156,9 @@ def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A)
                 note(f"done {r.out.relative_to(data)} on GPU {g} in {(time.time() - t0) / 60:.1f} min (GPU stage "
                      f"{meta['gpu_stage_s'] / 60:.1f} min): {round(meta['accuracy_final'] * meta['num_problems'])}/"
                      f"{meta['num_problems']} right at the last pass")
+            elif attempts[r.out] <= retries:
+                note(f'Retrying {r.out.relative_to(data)} after exit {proc.returncode}')
+                todo.insert(0, r)
             else:
                 failures += 1
                 note(f'FAILED {r.out.relative_to(data)} on GPU {g} (exit {proc.returncode}); see its run.log')
@@ -176,8 +181,9 @@ def run_shared(runs, gpus, per_gpu, workers, stagger, margin=2.0, data=RESETS_A)
                 break
             r, g = choice
             todo.remove(r)
-            if r.status() == 'done' or not claim(r, data / 'claims'):
+            if r.status() == 'done' or (not attempts[r.out] and not claim(r, claims)):
                 continue
+            attempts[r.out] += 1
             if r.out.exists():
                 aside = r.out.with_name(r.out.name + f'.failed-{datetime.datetime.now():%Y%m%d-%H%M%S}')
                 shutil.move(str(r.out), str(aside))

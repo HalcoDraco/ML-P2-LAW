@@ -33,7 +33,11 @@ if _is_eval_run(sys.argv[1:]):
   _original_load = _lightning_module._load_from_checkpoint
 
   def _load_on_cpu(cls, checkpoint_path, map_location=None, *args, **kwargs):
-    model = _original_load(cls, checkpoint_path, map_location or 'cpu', *args, **kwargs)
+    import law_compact
+    if law_compact.is_compact(checkpoint_path):
+      model = law_compact.load_compact(cls, checkpoint_path, config=kwargs['config'], tokenizer=kwargs['tokenizer'])
+    else:
+      model = _original_load(cls, checkpoint_path, map_location or 'cpu', *args, **kwargs)
     gc.collect()
     return model
 

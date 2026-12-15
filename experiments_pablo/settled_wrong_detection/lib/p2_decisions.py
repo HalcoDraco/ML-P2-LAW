@@ -133,7 +133,7 @@ def cutoffs(entry):
     return [np.inf if c is None else c for c in entry['score_cutoffs']]
 
 
-def main():
+def main(*, part1_reference=True):
     if THRESHOLDS.exists():
         raise SystemExit(f'{THRESHOLDS} exists: the cutoffs were chosen already, before B and C were read')
     frozen = {}
@@ -145,8 +145,9 @@ def main():
         ways = choose_ways(oof, selected['heads'])
         frozen[task] = dict(criterion=CRITERION, ways=ways, stage13_sha256=selected['stage13_sha256'],
                             stage14_sha256={name: sha256(STAGE14 / task / name)
-                                            for name in ('selected.json', 'models.joblib')},
-                            part1_reference=dict(stage7_sha256=sha256(DATA / 'stage7' / 'thresholds.json')))
+                                            for name in ('selected.json', 'models.joblib')})
+        if part1_reference:
+            frozen[task]['part1_reference'] = dict(stage7_sha256=sha256(DATA / 'stage7' / 'thresholds.json'))
         for way, entry in ways.items():
             saved = sum(s['passes_saved'] for s in entry['settings'])
             budget = sum(s['budgeted_passes'] for s in entry['settings'])

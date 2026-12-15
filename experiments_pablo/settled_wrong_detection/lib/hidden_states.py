@@ -10,6 +10,8 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from scripts.registry import checkpoint_identity
+
 from .features import SLOT_NAMES, SLOT_TRANSFORMS, pass_grid, slot_signals, transform_slot_signals
 
 
@@ -187,12 +189,18 @@ def trajectory_hashes(arrays):
     return hashes
 
 
+def _sampling_identity(settings):
+    if settings is None or 'checkpoint_source' not in settings:
+        return settings
+    return settings | {'checkpoint_source': checkpoint_identity(settings['checkpoint_source'])}
+
+
 def replay_reference(path, settings, version=VERSION):
     """The first recording to repeat. Part 2's replays (mode 'third') also repeat version-1 first recordings."""
     reference = json.loads((Path(path) / 'meta.json').read_text())
     study = reference.get('settled_wrong_detection', {})
     if (study.get('version') != version or study.get('mode') != 'first' or
-            study.get('settings') != settings):
+            _sampling_identity(study.get('settings')) != _sampling_identity(settings)):
         raise ValueError(f'{path}: the first recording has different settings or format')
     return reference
 

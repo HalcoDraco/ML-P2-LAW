@@ -26,7 +26,7 @@ import numpy as np
 from . import features
 from .hidden_states import (ROUTE_A_NAMES, ROUTE_A_NAMES_V2, ROUTE_B_MODELS, ROUTE_B_NAMES, ROUTE_B_NAMES_V2,
                             VERSION_2)
-from .p2_recordings import P2, chosen_loss, recordings_p2
+from .p2_recordings import PART1_REFERENCE, P2, chosen_loss, recordings_p2
 from .run_recordings import DATA, ROOT, recordings
 
 
@@ -114,11 +114,12 @@ def verify_new(run):
     assert np.array_equal(rows['W'], correct[1][:, passes - 1] == 0)
     assert np.array_equal(rows['F'], correct[1, :, -1] == 0)
     check_routes(run, n, passes)
-    with np.load(folder / 'route_b_part1.npz', allow_pickle=False) as data:
-        b = data['vectors']
-        assert tuple(data['models']) == ROUTE_B_MODELS and tuple(data['names']) == ROUTE_B_NAMES
-        assert np.array_equal(data['passes'], passes)
-        assert b.shape == (n, len(passes), len(ROUTE_B_MODELS), len(ROUTE_B_NAMES)) and np.isfinite(b).all()
+    if PART1_REFERENCE:
+        with np.load(folder / 'route_b_part1.npz', allow_pickle=False) as data:
+            b = data['vectors']
+            assert tuple(data['models']) == ROUTE_B_MODELS and tuple(data['names']) == ROUTE_B_NAMES
+            assert np.array_equal(data['passes'], passes)
+            assert b.shape == (n, len(passes), len(ROUTE_B_MODELS), len(ROUTE_B_NAMES)) and np.isfinite(b).all()
     hashes = study['trajectory_hashes']
     return meta, tuple(hashes[key] for key in ('prompt_ids', 'topk_id0', 'sample_id0'))
 

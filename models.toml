@@ -6,10 +6,10 @@
 # and scripts/build_dashboard.py reads the paper's numbers from it. List the models with
 #   .venv/bin/python scripts/registry.py
 #
-# Adding a model (AGENT_DOCUMENTATION.md §4.7): add a [<name>] table below. If the checkpoint
-# is in a new Hugging Face repo of the lab, first add that repo as a submodule:
-# scripts/lab.sh add <owner>/<name>. If the lab script has a mode= that no model has yet
-# (a new task), the recorder and the dashboard need that task too (§4.7).
+# Adding a model (AGENT_DOCUMENTATION.md §4.7): add a [<name>] table below.
+# For a new public lab repository, use scripts/lab.sh add <owner>/<name>.
+# For a direct team download, pin the source in the model's hf table.
+# A new task also needs support in the recorder and dashboard (§4.7).
 #
 #   description  one line
 #   lab_script   the lab's sampling script, under github/law/scripts/sample/, without .sh.
@@ -18,6 +18,8 @@
 #   checkpoint   "<lab repo>:<path>", the file hf/<lab repo>/<path>. It is downloaded to
 #                checkpoints/<path> for hf/law and to
 #                checkpoints/<lab repo>/<path> for any other lab repo.
+#   hf           optional direct-download table with repo, revision and sha256.
+#                Its optional files table lists other paths and SHA-256 digests.
 #   env          (optional) environment for the lab script, e.g. DIFFICULTY for Sudoku
 #   [<name>.paper]  (optional) accuracy (%) the paper reports: "<T>" = { <NFE> = accuracy }
 
@@ -111,3 +113,35 @@ lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only"
 checkpoint = "LAW-cs433:maze/noreg-seed1/19999-80000.ckpt"
 [maze-hard-noreg.paper]
 "1" = { 800 = 91.7 }
+
+# Team checkpoints for the adaptive stopping replication. Same inference settings as the releases.
+[sudoku-persistent-8-injection]
+description = "Hard Sudoku, persistent training over eight steps with carry injection"
+lab_script = "sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2"
+checkpoint = "law-epfl-unibas:sudoku-persistent-8-with-injection/86-16327.ckpt"
+env = { DIFFICULTY = "hard" }
+[sudoku-persistent-8-injection.hf]
+repo = "jromerodiaz/law-epfl-unibas"
+revision = "073ec30926fcc7e8460ac55c7e5d06bececd7f6c"
+sha256 = "1d1e1b218c53785d7ed2239cd4e821905cba3d606220a94f0440e2b9744c42d8"
+
+[maze-persistent-8]
+description = "Maze-Hard, persistent training over eight steps"
+lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only-temperature-rng-2"
+checkpoint = "law-epfl-unibas:maze-persistent-8/21052-84211.ckpt"
+[maze-persistent-8.hf]
+repo = "jromerodiaz/law-epfl-unibas"
+revision = "073ec30926fcc7e8460ac55c7e5d06bececd7f6c"
+sha256 = "98860e08fddc28b8205caa8e24049abe55c60f8b5a71ef129c84daf13127cee7"
+
+[gsm8k-correction]
+description = "GSM8K, verified program correction from FT15k EMA, update 200"
+lab_script = "tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512"
+checkpoint = "law-epfl-unibas:gsm8k/model.ckpt"
+[gsm8k-correction.hf]
+repo = "jromerodiaz/law-epfl-unibas"
+revision = "073ec30926fcc7e8460ac55c7e5d06bececd7f6c"
+sha256 = "94c283ae746674e9f3c891a9bee9b17e8d110995c08821e4bf302e1a7d8db900"
+[gsm8k-correction.hf.files]
+"gsm8k/config.yaml" = "4805a452a66e5347454be1b1577d8f56a36bd75a0d2409bcf1335f3f2c6f46e2"
+"gsm8k/tokenizer.json" = "6b472e47d81d7f0d014614226e11eee213757dc807542e38490da0321f872991"

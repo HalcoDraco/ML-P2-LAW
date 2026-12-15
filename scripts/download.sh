@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Download real checkpoints into checkpoints/, at the revision our submodule of the lab's
-# Hugging Face repo is pinned to. The same files, in the same place, as `scripts/lab.sh
-# download`, but with the venv's `hf` CLI (no pipx needed), and every named .ckpt is checked
-# against the sha256 of its Git LFS pointer.
+# Download checkpoint files into checkpoints/ with the venv's hf CLI. A named model
+# uses the pinned lab submodule or the direct source in models.toml. Check the files
+# against the registry checksums or the submodule's Git LFS pointers.
 #
 #   scripts/download.sh <model>                 # a model of models.toml
 #   scripts/download.sh <path in hf/law>...     # any file of hf/law
@@ -21,10 +20,36 @@ usage() { sed -n '2,15p' "$0"; echo; "$PY" "$ROOT/scripts/registry.py" 2>/dev/nu
 [ $# -gt 0 ] || usage
 [ -x "$HF" ] || { echo "Missing $HF: run scripts/setup_env.sh first" >&2; exit 1; }
 
+export HF_HOME="$ROOT/.cache/huggingface"
+export HF_XET_CHUNK_CACHE_SIZE_BYTES=0
+unset MODEL_HF_REPO
+
+download_direct_checkpoint() {
+  local dest="$ROOT/checkpoints/$MODEL_REPO"
+  local index path
+  local -a missing=() checksums=()
+  for index in "${!MODEL_HF_FILES[@]}"; do
+    path="${MODEL_HF_FILES[$index]}"
+    checksums+=("${MODEL_HF_SHA256[$index]}  $path")
+    if [[ ! -f "$dest/$path" ]]; then
+      missing+=("$path")
+    fi
+  done
+  if ((${#missing[@]})); then
+    "$HF" download "$MODEL_HF_REPO" "${missing[@]}" --revision "$MODEL_HF_REVISION" --local-dir "$dest"
+  fi
+  (cd "$dest" && printf '%s\n' "${checksums[@]}" | sha256sum --check)
+}
+
 # A single argument without '/' is a model name (hf paths always have a folder).
 if [ $# -eq 1 ] && [[ "$1" != */* && "$1" != -* ]]; then
   shell="$("$PY" "$ROOT/scripts/registry.py" shell "$1")" || exit 1
   eval "$shell"
+  if [[ -n "${MODEL_HF_REPO:-}" ]]; then
+    echo "[download] model $MODEL_NAME from $MODEL_HF_REPO at $MODEL_HF_REVISION"
+    download_direct_checkpoint
+    exit 0
+  fi
   echo "[download] model $MODEL_NAME: hf/$MODEL_REPO/$MODEL_IN_REPO"
   set -- --repo "$MODEL_REPO" "$MODEL_IN_REPO"
 fi
@@ -41,8 +66,6 @@ REV="$(git -C "$ROOT/hf/$SUB" rev-parse HEAD)"
 DEST="$ROOT/checkpoints"
 [ "$SUB" = law ] || DEST="$ROOT/checkpoints/$SUB"
 
-export HF_HOME="$ROOT/.cache/huggingface"   # keep HF state in the repo's .cache/
-export HF_XET_CHUNK_CACHE_SIZE_BYTES=0      # don't keep a second copy of each checkpoint in a cache
 "$HF" download "${URL#https://huggingface.co/}" "$@" --revision "$REV" --local-dir "$DEST"
 
 # Verify every .ckpt named explicitly (not --include patterns) against its LFS pointer.

@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-14.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-15.**
 
 ## Index
 
@@ -31,7 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-14.*
+*As of 2026-12-15.*
+
+- **Adaptive stopping with the team's checkpoints.** The replication finished and passed the audit at 05:06 CET on 2026-12-15. On B, full-run accuracy was 95.75% for Sudoku, 89.84% for Maze and 57.97% for GSM8K. At the Chain cutoffs chosen for the 100% target on A, those tasks saved 94.0%, 94.0% and 64.5% of passes on B and retained 100.00%, 99.88% and 100.54% of their full-run accuracy, respectively. [Reports](settled_wrong_detection/new_checkpoints/AGENTS.md#reports) · [Verification](settled_wrong_detection/new_checkpoints/data/verified.json)
 
 - **Clock alignment pilot (H21).** Four calls per clock on the same 64 clock values reproduce the earlier repairs of the 256-pass schedule in the two dashboard examples. A single clock hold suffices for Maze #0, while Sudoku #28 depends on the earlier trajectory. [Pilot results](clock_alignment/README.md) · [Matched-clock figure](clock_alignment/matched_clocks.pdf)
 - **Sudoku clock calibration (H21).** Two short continuations attribute a small early gain towards the true digit to the raw-input loss, with similar or slightly smaller rollout moves and a median stable-solve lead of zero. A clock fitted to the estimated carry-only progress solved 493/512 held-out puzzles at 64 passes and $T=1$, versus 494/512 with the linear clock. [Results](clock_calibration/README.md)

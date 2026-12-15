@@ -62,7 +62,10 @@ GRID = 256                        # cutoffs per axis, before never and always
 CRITERION = ("For each accuracy on A (pooled over its settings), the pair of cutoffs with the fewest passes on A "
              "among those that reach it, ties to the first pair on the grid; the corners of A's staircase, replayed "
              "on B and C.")
-TESTS_SHOWN = {'sudoku': 'B', 'maze': 'B', 'gsm8k': 'BC'}  # the report's test sets: GSM8K's two pooled
+TESTS_SHOWN = {task: ''.join(splits) for task, splits in SPLITS.items()}
+TEST_TEXT = 'B and C' if 'BC' in TESTS_SHOWN.values() else 'B'
+if TEST_TEXT == 'B':
+    CRITERION = CRITERION.replace('B and C', 'B')
 POINTS = ('top', 'full')  # the most accurate corner on A; the cheapest on A at least as accurate on A as the full runs
 
 
@@ -254,6 +257,8 @@ def runs_of(task, split):
     """[Runs] of a split, each with its 5 fresh runs."""
     if split == 'A':
         return align(recorded_a(task), [fresh_by_setting(read_split(SCORES / f'{task}_A.npz'))])
+    if not has_earlier_resets():
+        return align(recorded_test(task, split), [fresh_by_setting(read_split(SCORES / f'{task}_{split}.npz'))])
     old = {key: (s.ids, s.wrong, s.scores) for key, s in selected_fresh(task, split).items()}
     return align(recorded_test(task, split), [old, fresh_by_setting(read_split(SCORES / f'{task}_{split}.npz'))])
 
@@ -416,10 +421,16 @@ def tables(task, workers=1):
     return path
 
 
+def has_earlier_resets():
+    # The original study filled gaps in earlier recordings. A new replication
+    # records every fresh run in the frontier queue.
+    return json.loads(SELECTION.read_text()).get('recorded_before_frontier') != 0
+
+
 def inputs_of(task):
     return dict(scores={split: sha256(SCORES / f'{task}_{split}.npz') for split in ('A', *SPLITS[task])},
-                reset_scores={split: sha256(RESET_SCORES / f'{task}_{split}.npz') for split in SPLITS[task]},
-                selection=sha256(SELECTION))
+                reset_scores={split: sha256(RESET_SCORES / f'{task}_{split}.npz') for split in SPLITS[task]}
+                if has_earlier_resets() else {}, selection=sha256(SELECTION))
 
 
 def check_stage15(task, way, data, done_cuts, doomed_cuts):
@@ -735,7 +746,7 @@ def passes_against_accuracy(zoom=None):
     handles.append(Line2D([], [], **settled_style))
     settled = (f"Settled detection, Chain: {', '.join(map(str, SETTLED_TARGETS))}% of accuracy preserved "
                "(right to left)")
-    title = 'Passes taken against accuracy, by policy (at most k resets): cutoffs chosen on A, replayed on B and C'
+    title = f'Passes taken against accuracy, by policy (at most k resets): cutoffs chosen on A, replayed on {TEST_TEXT}'
     if zoom is not None:
         title += f"; from {zoom:g} points below the full run's accuracy"
     fig.legend(handles, [rpt.METHODS[w] for w in WAYS] + ["Full run's accuracy", "Full run's passes", settled],

@@ -367,7 +367,7 @@ def accuracy_and_passes():
     axes[1, 0].set_ylabel("Passes taken\n(share of the full runs')")
     fig.supxlabel('Each policy and reference at its most accurate cutoffs on A, per rule; policy $k$ makes at most $k$ '
                   'resets', color=rpt.INK2, fontsize=9.5)
-    rule_legend(fig, 'Accuracy and passes at the most accurate cutoffs on A, replayed on B and C')
+    rule_legend(fig, f'Accuracy and passes at the most accurate cutoffs on A, replayed on {rf.TEST_TEXT}')
     plt.show()
 
 

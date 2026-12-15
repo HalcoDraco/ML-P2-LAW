@@ -82,6 +82,7 @@ from .replay_rules import RunGrid, first_hit
 from . import report as rp
 
 
+TEST_TEXT = 'B and C' if 'C' in rp.SPLITS['gsm8k'] else 'B'
 OUT = P2 / 'settled_detection'
 CHOICES = OUT / 'choices.npz'
 LEARNED = {'chain_risk': ('W', 'F_given_W'), 'cases_risk': ('cases',), 'or_rule': ('W', 'F')}  # the heads each reads
@@ -334,7 +335,16 @@ def score_rows(task, split):
     if (list(rows['routes']) != list(ROUTES) or list(rows['options']) != list(OPTIONS)
             or list(rows['binary_heads']) != list(BINARY_HEADS)):
         raise ValueError(f'{task} {split}: other configurations than stage 13')
-    return layout(rows), rows, rp.signal_rows(task, split)
+    signals = rp.signal_rows(task, split)
+    # Different CPU implementations of log10 can round the same signal to
+    # opposite sides of a strict cutoff. Replay the exact archived scores
+    # after checking the source signals. Older choice files have no archive.
+    if split == 'A' and CHOICES.is_file():
+        saved = choices()[1].get(f'{task}/signals')
+        if saved is not None:
+            np.testing.assert_allclose(signals, saved, rtol=2e-15, atol=1e-15)
+            signals = saved
+    return layout(rows), rows, signals
 
 
 def rule_scores(rows, rule, combination):
@@ -595,11 +605,13 @@ def describe_combination(rule, combination):
                                                                                 strict=True))
 
 
-def main(workers=1):
+def main(workers=1, *, archive_signals=False):
     arrays, meta = {}, dict(criterion=CRITERION, heads_criterion=HEADS_CRITERION, specs=list(br.SPECS),
                             models=list(MODELS), routes=list(ROUTES), options=list(OPTIONS), tasks={})
     for task in rp.TASKS:
-        settings, _, _ = score_rows(task, 'A')
+        settings, _, signals = score_rows(task, 'A')
+        if archive_signals:
+            arrays[f'{task}/signals'] = signals
         ends = ends_of(settings)
         info = dict(inputs=inputs_hash(task), settings=[[g.N, g.T] for g, _ in settings],
                     full_correct=ends['full'], budget=ends['budget'], seconds={}, area_on_A={}, cv_area_on_A={},
@@ -1033,7 +1045,7 @@ def accuracy_preserved_against_passes_saved():
     order = (*RULES, 'oracle')
     handles = [Line2D([], [], **({'linewidth': 1.6} | STYLES[r])) for r in order]
     fig.legend(handles, [LABELS[r] for r in order], loc='outside upper center', ncols=len(order),
-               title='Accuracy preserved against passes saved on B and C, heads and cutoffs chosen on A',
+               title=f'Accuracy preserved against passes saved on {TEST_TEXT}, heads and cutoffs chosen on A',
                title_fontproperties=rp.TITLE_FONT)
     plt.show()
 
@@ -1077,7 +1089,7 @@ def cutoffs_at_targets():
     frame.columns = pd.MultiIndex.from_tuples(frame.columns)
     frame.index = pd.MultiIndex.from_tuples(frame.index, names=['Task', 'Rule', 'Stops when'])
     return frame.style.set_caption('Cutoffs chosen on A for each target, on the probabilities the flags read: one '
-                                   'for all settings of a task, applied unchanged on B and C; off: the flag never '
+                                   f'for all settings of a task, applied unchanged on {TEST_TEXT}; off: the flag never '
                                    'fires')
 
 
