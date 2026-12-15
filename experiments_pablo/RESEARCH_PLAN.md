@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-15.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-16.**
 
 ## Index
 
@@ -31,9 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-15.*
+*As of 2026-12-16.*
 
-- **From-scratch pass curricula** (2026-12-15). All four Hard Sudoku variants finished. Their exact-match scores at 180 NFE are 96.60%, 94.35%, 94.95% and 92.95%, with 95.80% for the released seed-1 control. Pablo paused all four Maze variants to free the A100s. Their verified checkpoints for variants 1–4 are at updates 29,731, 26,218, 16,663 and 16,619. Final Maze validation is pending. [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
+- **From-scratch pass curricula** (2026-12-16). All eight trainings finished. Hard Sudoku variants 1–4 scored 96.60%, 94.35%, 94.95% and 92.95% exact match at 180 NFE, with 95.80% for the released seed-1 reference. Maze-Hard variants 1–4 scored 89.60%, 91.20%, 82.60% and 87.10% valid solutions at 800 NFE, with 86.80% for the released seed-1 reference. [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
 - **Settled and wrong detection, stage 2, pilot, complete on sciCORE.** Job `35276605` verified 69 recordings of 8 problems by 8 passes, including 1,024 sampled problem-passes and 38 exact trajectory matches across repeated settings. It took 7 min 44 s on one A100 and wrote 3.58 GB. [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 3, first recordings, complete on sciCORE.** Jobs `35313466` and `35354502` produced and verified all 69 recordings (50.63 GB), including 19,060 sampled problem-passes in A, and rebuilt the dashboard. Stage 3 used 1.87 GPU-h and 61.31 CPU-h (0.50 CHF internal or 1.99 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat)
 - **Stage 4, Route B's per-slot models, complete on sciCORE.** Job `35359655` fit 18 models on A in 3 min 54 s. The three recorder bundles and whole-problem fold assignments passed verification. The job used 0.065 GPU-h and 0.26 CPU-h (0.014 CHF internal or 0.054 CHF external academic). [Study status](settled_wrong_detection/AGENTS.md#status-for-the-next-chat) · [Model report](settled_wrong_detection/route_b_stage_4_models_report.ipynb)
@@ -344,6 +344,16 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | `steps256_T1_n16_bs16_check-recorder` (= the recording `raw_data/maze-hard/steps256_T1_n16_bs16_seed1_20261117-131851`, identical grids) | 256 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 1 min 1 s (recording: 71 s) |
 | `raw_data/maze-hard/steps16_T1_n16_bs16_seed1_20261129-105036` (recording only) | 16 | 1 | 16 | 87.5% (14/16; exact 14/16) | – (90.9 at 4 NFE, 92.2 at 800) | 10 s |
 | `raw_data/maze-hard/steps64_T1_n16_bs16_seed1_20261129-105048` (recording only) | 64 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 20 s |
+
+**Pass curricula, Maze-Hard (2026-12-15).** Final EMA models evaluated on 1,000 validation mazes at 800 NFE and $T=1$ with sampling seed 1. Valid solutions preserve the maze and mark any shortest path. [Training schedules](pass_curriculum/README.md#schedules-and-compute)
+
+| Schedule | Valid solutions | Valid-solution accuracy | Exact grid match | Slurm job |
+|---|---:|---:|---:|---|
+| Released seed-1 reference | 868 | 86.80% | 78.40% | `36584371` (control evaluation) |
+| 1. Linear to the end | 896 | 89.60% | 81.60% | `36729501` |
+| 2. Exponential segments | 912 | 91.20% | 83.70% | `36729502` |
+| 3. Linear to halfway | 826 | 82.60% | 77.40% | `36729503` |
+| 4. Linear to halfway with longer chains | 871 | 87.10% | 79.90% | `36729504` |
 
 **Settled and wrong detection, stage 4.** Slot-change log-loss in nats on the held-out folds of A, weighted equally across runs. The “ever” target covers changes through the final pass. [Training results](settled_wrong_detection/data/route_b_models/training.json)
 
