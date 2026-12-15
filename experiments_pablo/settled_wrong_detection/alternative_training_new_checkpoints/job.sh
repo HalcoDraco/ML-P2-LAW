@@ -11,4 +11,4 @@ echo "$(date) $SLURM_JOB_ID $(hostname) $*"
 if [[ "$SLURM_JOB_PARTITION" == a100* ]]; then
   nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
 fi
-exec .venv/bin/python -u -m "experiments_pablo.settled_wrong_detection.new_checkpoints.$@"
+exec .venv/bin/python -u -m "experiments_pablo.settled_wrong_detection.alternative_training_new_checkpoints.$@"

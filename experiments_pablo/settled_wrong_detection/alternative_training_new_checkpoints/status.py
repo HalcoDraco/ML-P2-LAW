@@ -58,8 +58,8 @@ def finish(stats):
     event = (f"\n**{now}** · Team checkpoints on sciCORE. {outcome} "
              f"Through the final verification jobs, {gpu:.3f} GPU-h and {cpu:.3f} CPU-h cost CHF {stats['CHF']:.3f}, "
              f"bringing Pablo’s recorded total to CHF {total:.3f}. "
-             "[Allocations](settled_wrong_detection/new_checkpoints/data/accounting.json) · "
-             "[Study](settled_wrong_detection/new_checkpoints/AGENTS.md)\n")
+             "[Allocations](settled_wrong_detection/alternative_training_new_checkpoints/data/accounting.json) · "
+             "[Study](settled_wrong_detection/alternative_training_new_checkpoints/AGENTS.md)\n")
     note = PABLO / 'RESEARCH_NOTEBOOK.md'
     if event.split(' · ', 1)[1] not in note.read_text():
         with note.open('a') as handle:

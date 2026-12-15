@@ -32,7 +32,7 @@ def main():
     parser.add_argument('--export', action='store_true', help='refresh figures/data.json from the study data')
     args = parser.parse_args()
     if args.export:
-        from experiments_pablo.settled_wrong_detection.new_checkpoints import setup_study
+        from experiments_pablo.settled_wrong_detection.alternative_training_new_checkpoints import setup_study
 
         assert setup_study.HERE == STUDY
         FIGURES.mkdir(parents=True, exist_ok=True)

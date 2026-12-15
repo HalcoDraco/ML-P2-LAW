@@ -28,7 +28,7 @@ The three registered models come from the team's `jromerodiaz/law-epfl-unibas` r
 
 GSM8K continues the FT15k EMA with supervised program correction. Its compact export omits the usual Lightning training metadata. [law_compact.py](../../../shims/law_compact.py) loads its state strictly and uses the same EMA evaluation path. The CPU check compares the tokenizer with the supplied tokenizer and all 130 EMA parameter tensors with the team's native loader. We keep the parent experiment's full temperature and pass grid.
 
-Run from the repo root. Source `scripts/scicore/env.sh` in every shell. In a fresh Python process import [setup_study.py](setup_study.py) before any analysis modules, since paths and splits are bound on import. The raw files, fits, logs and manifests live under the ignored `new_checkpoints/data/`. The original study supplies the problem split and code. Its metadata, where available, is used only to check the original inputs and clock.
+Run from the repo root. Source `scripts/scicore/env.sh` in every shell. In a fresh Python process import [setup_study.py](setup_study.py) before any analysis modules, since paths and splits are bound on import. The raw files, fits, logs and manifests live under the ignored `alternative_training_new_checkpoints/data/`. The original study supplies the problem split and code. Its metadata, where available, is used only to check the original inputs and clock.
 
 ## Dependency order
 
@@ -43,7 +43,7 @@ Run from the repo root. Source `scripts/scicore/env.sh` in every shell. In a fre
 
 ```bash
 source scripts/scicore/env.sh
-n=experiments_pablo/settled_wrong_detection/new_checkpoints
+n=experiments_pablo/settled_wrong_detection/alternative_training_new_checkpoints
 .venv/bin/python "$n/status.py"
 tail -n 12 "$n/data/queue.log"
 squeue -u "$USER" -o "%i %j %T %M %S %R"
