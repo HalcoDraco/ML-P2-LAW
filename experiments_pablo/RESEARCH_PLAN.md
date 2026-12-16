@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-15.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-16.**
 
 ## Index
 
@@ -31,7 +31,9 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-15.*
+*As of 2026-12-16.*
+
+- **From-scratch pass curricula** (2026-12-16). All eight trainings finished. Hard Sudoku variants 1–4 scored 96.60%, 94.35%, 94.95% and 92.95% exact match at 180 NFE, with 95.80% for the released seed-1 reference. Maze-Hard variants 1–4 scored 89.60%, 91.20%, 82.60% and 87.10% valid solutions at 800 NFE, with 86.80% for the released seed-1 reference. After correcting for eight paired bootstrap comparisons, Maze-Hard variant 2 was the only significant gain, at +4.40 percentage points with a confidence interval of [+1.60, +7.30]. [Accuracy comparison](settled_wrong_detection/pass_curriculum_checkpoints/accuracy_comparison.md) · [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
 
 - **Adaptive stopping with the team's checkpoints.** The replication finished and passed the audit at 05:06 CET on 2026-12-15. On B, full-run accuracy was 95.75% for Sudoku, 89.84% for Maze and 57.97% for GSM8K. At the Chain cutoffs chosen for the 100% target on A, those tasks saved 94.0%, 94.0% and 64.5% of passes on B and retained 100.00%, 99.88% and 100.54% of their full-run accuracy, respectively. [Reports](settled_wrong_detection/adaptive_stopping_replication/AGENTS.md#reports) · [Verification](settled_wrong_detection/adaptive_stopping_replication/data/verified.json) · [Paper](settled_wrong_detection/adaptive_stopping_replication/paper/main.pdf)
 
@@ -331,6 +333,16 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_20261116-214936` (**`gauss` init**, O9; recording only) | 256 | 1 | 128 | 91.4% (117/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 55 s |
 | `raw_data/sudoku-hard/steps256_T1_n128_bs64_seed1_gaussinit_flow_20261116-215232` (**`gauss` init, `flow` update**, O9; recording only) | 256 | 1 | 128 | 69.5% (89/128) | (96.5 at 180 NFE with the LAW sampler) | 2 min 53 s |
 
+**Pass curricula, Hard Sudoku (2026-12-14).** Final EMA models evaluated on 2,000 validation puzzles at 180 NFE and $T=1$ with sampling seed 1. [Training schedules](pass_curriculum/README.md#schedules-and-compute)
+
+| Schedule | Solved | Exact match | Slurm job |
+|---|---:|---:|---|
+| Released seed-1 reference | 1,916 | 95.80% | `36584371` (control evaluation) |
+| 1. Linear to the end | 1,932 | 96.60% | `36602856` |
+| 2. Exponential segments | 1,887 | 94.35% | `36602857` |
+| 3. Linear to halfway | 1,899 | 94.95% | `36588817_3` |
+| 4. Linear to halfway with longer chains | 1,859 | 92.95% | `36588817_4` |
+
 Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exact match in parentheses):
 
 | Run | NFE | T | n | Accuracy | Paper | Duration |
@@ -340,6 +352,16 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | `raw_data/maze-hard/steps64_T1_n16_bs16_seed1_20261129-105048` (recording only) | 64 | 1 | 16 | 93.8% (15/16; exact 15/16) | – (90.9 at 4 NFE, 92.2 at 800) | 20 s |
 
 **Clock alignment (H20, 2026-12-14).** Across the matched 64-, 256- and 2,048-pass recordings of these 16 mazes ($T = 1$, seed 1, RTX 2060), maze #0 becomes stably correct at passes 32, 113 and 870 ($t = 0.516$, 0.563 and 0.576), with the same three argmax cells changing. The lab's clock on the 2,048-pass run eventually reaches 15/16, and the constant $t = 1$ run plateaus at 14/16 from pass 8. [Long refinement](long_refinement/README.md) · [Notebook](RESEARCH_NOTEBOOK.md)
+
+**Pass curricula, Maze-Hard (2026-12-15).** Final EMA models evaluated on 1,000 validation mazes at 800 NFE and $T=1$ with sampling seed 1. Valid solutions preserve the maze and mark any shortest path. [Training schedules](pass_curriculum/README.md#schedules-and-compute)
+
+| Schedule | Valid solutions | Valid-solution accuracy | Exact grid match | Slurm job |
+|---|---:|---:|---:|---|
+| Released seed-1 reference | 868 | 86.80% | 78.40% | `36584371` (control evaluation) |
+| 1. Linear to the end | 896 | 89.60% | 81.60% | `36729501` |
+| 2. Exponential segments | 912 | 91.20% | 83.70% | `36729502` |
+| 3. Linear to halfway | 826 | 82.60% | 77.40% | `36729503` |
+| 4. Linear to halfway with longer chains | 871 | 87.10% | 79.90% | `36729504` |
 
 **Settled and wrong detection, stage 4.** Slot-change log-loss in nats on the held-out folds of A, weighted equally across runs. The “ever” target covers changes through the final pass. [Training results](settled_wrong_detection/data/route_b_models/training.json)
 
