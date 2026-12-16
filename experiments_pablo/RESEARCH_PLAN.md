@@ -33,7 +33,7 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 *As of 2026-12-16.*
 
-- **From-scratch pass curricula** (2026-12-16). All eight trainings finished. Hard Sudoku variants 1–4 scored 96.60%, 94.35%, 94.95% and 92.95% exact match at 180 NFE, with 95.80% for the released seed-1 reference. Maze-Hard variants 1–4 scored 89.60%, 91.20%, 82.60% and 87.10% valid solutions at 800 NFE, with 86.80% for the released seed-1 reference. After correcting for eight paired bootstrap comparisons, Maze-Hard variant 2 was the only significant gain, at +4.40 percentage points with a confidence interval of [+1.60, +7.30]. [Accuracy comparison](settled_wrong_detection/pass_curriculum_checkpoints/accuracy_comparison.md) · [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
+- **From-scratch pass curricula** (2026-12-16). All eight trainings finished. Hard Sudoku variants 1–4 scored 96.60%, 94.35%, 94.95% and 92.95% exact match at 180 NFE, with 95.80% for the released seed-1 reference. Maze-Hard variants 1–4 scored 89.60%, 91.20%, 82.60% and 87.10% valid solutions at 800 NFE, with 86.80% for the released seed-1 reference. The adaptive-stopping replication checkpoints scored 96.30% and 89.70% under the same respective settings. After correcting for all ten paired bootstrap comparisons, Maze-Hard variant 2 had the only significant gain, at +4.40 percentage points with a confidence interval of [+1.50, +7.30]. [Accuracy comparison](settled_wrong_detection/pass_curriculum_checkpoints/accuracy_comparison.md) · [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
 
 - **Adaptive stopping with the team's checkpoints.** The replication finished and passed the audit at 05:06 CET on 2026-12-15. On B, full-run accuracy was 95.75% for Sudoku, 89.84% for Maze and 57.97% for GSM8K. At the Chain cutoffs chosen for the 100% target on A, those tasks saved 94.0%, 94.0% and 64.5% of passes on B and retained 100.00%, 99.88% and 100.54% of their full-run accuracy, respectively. [Reports](settled_wrong_detection/adaptive_stopping_replication/AGENTS.md#reports) · [Verification](settled_wrong_detection/adaptive_stopping_replication/data/verified.json) · [Paper](settled_wrong_detection/adaptive_stopping_replication/paper/main.pdf)
 
@@ -342,6 +342,7 @@ Hard Sudoku, `sudoku-hard` (runs under `runs/sudoku-hard/`):
 | 2. Exponential segments | 1,887 | 94.35% | `36602857` |
 | 3. Linear to halfway | 1,899 | 94.95% | `36588817_3` |
 | 4. Linear to halfway with longer chains | 1,859 | 92.95% | `36588817_4` |
+| Adaptive-stopping replication · `sudoku-persistent-8-injection` | 1,926 | 96.30% | `36920064` |
 
 Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exact match in parentheses):
 
@@ -362,6 +363,7 @@ Maze-Hard 20×20, `maze-hard` (runs under `runs/maze-hard/`; valid solution, exa
 | 2. Exponential segments | 912 | 91.20% | 83.70% | `36729502` |
 | 3. Linear to halfway | 826 | 82.60% | 77.40% | `36729503` |
 | 4. Linear to halfway with longer chains | 871 | 87.10% | 79.90% | `36729504` |
+| Adaptive-stopping replication · `maze-persistent-8` | 897 | 89.70% | 82.40% | `36920064` |
 
 **Settled and wrong detection, stage 4.** Slot-change log-loss in nats on the held-out folds of A, weighted equally across runs. The “ever” target covers changes through the final pass. [Training results](settled_wrong_detection/data/route_b_models/training.json)
 
