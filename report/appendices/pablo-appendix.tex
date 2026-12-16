@@ -6,12 +6,36 @@
 % under Table A7 (the reset part's procedure) come from the main text's Section 6 of 2026-12-13 and the legend of
 % reset_policies.ipynb.
 \begingroup
-\setlength{\parskip}{2pt}
 \newcommand{\note}[1]{{\footnotesize #1\par}\vspace{2pt}}
 % Short notes under a table, one item each.
 \newenvironment{notes}{\footnotesize\begin{itemize}[leftmargin=8pt,itemsep=1pt]}{\end{itemize}}
 
-\begin{minipage}{\textwidth}
+\paragraph{Features and predictor configurations.}
+At each pass $s$, a small trained model reads inputs visible during sampling and makes predictions, called heads. The inputs are signals of LAW's prediction: the entropy of \(\hat p_s\) and the Jensen–Shannon (JS) divergence between \(\hat p_s\) and \(\hat p_{s-1}\), the hidden states of the transformer blocks $f_\theta$ and predictions from an auxiliary model that uses those states to estimate, at each answer position, whether the most likely token will change in later passes (Table~\ref{as:perslot}). Every input also includes the pass \(s\), its diffusion time \(t_s\), \(N\), and the sampling temperature \(T\). This allows each predictor to be used across all evaluated passes, budgets, and temperatures.
+
+We compare 10 \emph{routes}. Each one combines the input features with a boosted tree, logistic regression, or small GRU (Tables~\ref{as:inputs} and~\ref{as:routes}). Each route is trained with either log-loss or focal loss, giving 20 configurations per head and task.
+
+\paragraph{Prediction targets.}
+We record full LAW runs and label whether the argmax-decoded answer is
+wrong at pass $s$ ($W_s=1$) and at the final pass $N$ ($F=1$).
+We call a currently correct answer \emph{done}. An answer that is
+currently wrong is \emph{on its way} if the final answer is correct
+and \emph{doomed} if the final answer is also wrong.
+In the probabilities below, $W$ denotes the event $W_s=1$.
+The 3-case head predicts these cases directly.
+The OR rule uses $p(W)p(F)$ to approximate the probability that the
+answer is wrong both now and at the final pass, assuming independence
+conditional on the features at pass $s$.
+
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{The four prediction heads for adaptive inference.}
+\label{as:prediction_heads}
+\vspace{2pt}
+{\small\setlength{\tabcolsep}{2pt}\input{tables/adaptive-prediction-heads}}
+\end{minipage}\par
+\vspace{4pt}
+
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{The inputs at pass $s$: computed at every generated slot $\ell$ (the answer's positions), then pooled over these slots. Every route also reads the clock, $\ln s$, $t_s$, $\ln N$ and $\ln T$, left out of the sizes.}
 \label{as:inputs}
 \vspace{2pt}
@@ -22,7 +46,7 @@
 \end{minipage}\par
 
 \vspace{5pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{The ten routes. Each reads, besides the clock, an input of Table~\ref{as:inputs} or other routes' logits, and fits all four heads, with log-loss or with focal loss: 20 configurations per head and task.}
 \label{as:routes}
 \vspace{2pt}
@@ -39,7 +63,7 @@
 \end{minipage}\par
 
 \vspace{5pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \begin{minipage}[t]{0.485\textwidth}
 \vspace{0pt}
 \captionof{table}{Route B's per-slot models: held-out AUPRC over A's 5 folds, mean over the 4 horizons. B$-$s reads only the hidden states and the clock. Focal: $\gamma=2$, and $\alpha=0.25$ weighting the positive class. Dashes mark unmeasured variants.}
@@ -60,7 +84,7 @@
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Settled detection rules (Section~\ref{sec:adaptive-methods}): when each stops a run, its heads (route, loss) and its cutoffs for the 100\% target (others: Table~\ref{as:cutoffs}).}
 \label{as:settled_heads}
 \vspace{2pt}
@@ -86,8 +110,19 @@
 {\footnotesize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.08}\input{tables/settled_areas_on_a}}
 \end{minipage}\par
 
+\phantomsection
+\label{app:adaptive-fitting}
+\paragraph{Fitting predictors and selecting cutoffs.}
+Each predictor configuration takes the simplest of its complexity options (Table~\ref{as:routes}) within one standard error of the best held-out log-loss over A's 5 folds of problems, then is refit on all of A. A stopping or reset rule combines heads, each from one of its 20 configurations, with cutoffs, all chosen on A. The cutoffs come from a search over their combinations, which keeps the best for the aim at hand (the most passes saved at a target accuracy for early stopping, the highest accuracy for reset policies), one for all the settings of a task. Every choice is made on A's runs scored by models that never saw them (cross-validation over A's 5 folds), and tested once on B. Intervals are 95\% bootstrap intervals over 2,000 resamples of the test problems; a difference is \emph{resolved} if its interval excludes 0.
+
+\paragraph{Restart limits.}
+A restart draws fresh noise at $t=1$ and uses the same per-attempt
+budget $N$ and temperature $T$. We evaluate limits of $k=1,\ldots,5$
+restarts. After the $k$th restart, the policy ignores further
+\emph{doomed} flags and runs until a \emph{done} flag or pass $N$.
+
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Heads of the reset part (stage 14's choice): per task and head, the configuration with the lowest mean log-loss cross-validated on A (gray) among its 20.}
 \label{as:reset_heads}
 \vspace{2pt}
@@ -103,7 +138,7 @@
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Criteria for raising the \emph{done} and \emph{doomed}
 flags under each restart rule.}
 \label{as:rules}
@@ -112,7 +147,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{The most accurate cutoffs on A, as probabilities of Table~\ref{as:rules}'s rules, for stopping at either flag and for policies 1 and 5: one for all settings of a task.}
 \label{as:decision_cutoffs}
 \vspace{2pt}
@@ -120,7 +155,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Settled detection at each target: passes saved and accuracy preserved (\%) on the test sets with the heads and cutoffs chosen on A, and the area above 95\%. Intervals (95\%, over problem resamples) for the 100\% target and the area.}
 \label{as:targets}
 \vspace{2pt}
@@ -128,7 +163,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Accuracy minus the full run's (points) under policies 1 to 5 at their most accurate cutoffs on A, with 95\% intervals; bold: resolved.}
 \label{as:reset_gains}
 \vspace{2pt}
@@ -139,7 +174,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Passes taken (share of the full runs') by the references and each policy at its most accurate cutoffs on A, and the mean number of resets per run reset (1 under both policies 1).}
 \label{as:reset_passes}
 \vspace{2pt}
@@ -147,8 +182,8 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
-\begin{minipage}[b]{0.35\textwidth}
+\noindent\begin{minipage}{\textwidth}
+\begin{minipage}[b]{0.43\textwidth}
 \includegraphics[width=\linewidth]{reset_by_ending.png}
 \end{minipage}\hfill
 \begin{minipage}[b]{0.54\textwidth}
@@ -159,7 +194,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \captionof{table}{Runs reset under policies 1 and 5 at their most accurate cutoffs on A, all and the doomed ones at the doomed flag (the others are done or on its way): how many, and the share (\%) ending right had they continued (doomed ignored) and after the resets.}
 \label{as:reset_cases}
 \vspace{2pt}
@@ -167,7 +202,7 @@ flags under each restart rule.}
 \end{minipage}\par
 
 \vspace{4pt}
-\begin{minipage}{\textwidth}
+\noindent\begin{minipage}{\textwidth}
 \begin{minipage}[c]{0.32\textwidth}
 \includegraphics[width=\linewidth]{cases_policy_1.png}
 \end{minipage}\hfill

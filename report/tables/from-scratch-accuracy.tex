@@ -1,11 +1,13 @@
 \begin{tabular}{@{}lcc@{}}
 \toprule
-Training strategy & Sudoku (180 NFE) & Maze (800 NFE) \\
+& Sudoku & Maze \\
+Training strategy & 180 NFE & 800 NFE \\
 \midrule
-Released LAW & 95.95\% & 86.40\% \\
-On-policy & 94.15\%* & 88.60\% \\
-\quad + injection & 94.60\% & 72.40\%* \\
-Persistent & 94.40\% & \textbf{89.90\%}* \\
-\quad + injection & \textbf{96.25\%} & 86.00\% \\
+\textsc{Baseline} LAW & 95.95\% & 86.40\% \\
+\textsc{On-policy} (75/25) & 94.15\%* & 88.60\% \\
+\textsc{On-policy} (100\% rollouts) & 95.70\% & 70.50\% \\
+\midrule
+\textsc{Persistent States} (75/25) & 94.40\% & \textbf{89.90\%}* \\
+\textsc{Persistent States} (100\% rollouts) & 95.20\% & 59.80\% \\
 \bottomrule
 \end{tabular}%

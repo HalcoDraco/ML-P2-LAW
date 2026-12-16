@@ -8,6 +8,27 @@
 \usepackage[accepted]{icml2026}
 \setcitestyle{numbers,square,comma}
 
+% Keep the space after headings and use the same space before them.
+\newlength{\headingparskip}
+\setlength{\headingparskip}{\parskip}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\makeatletter
+\let\report@startsection\@startsection
+\renewcommand{\@startsection}[6]{%
+  \ifdim #5>\z@
+    % ICML uses negative before-skips for standalone headings.
+    \def\report@heading{\report@startsection{#1}{#2}{#3}%
+      {\dimexpr -#5-\headingparskip\relax}{\dimexpr #5+\headingparskip\relax}{#6}}%
+  \else
+    \def\report@heading{\report@startsection{#1}{#2}{#3}{#4}{#5}{#6}}%
+  \fi
+  \report@heading
+}
+\AddToHook{cmd/@afterheading/before}{\@afterindentfalse}
+\makeatother
+
+
 \icmltitlerunning{Better Starts, Earlier Stops}
 \captionsetup{hypcap=false}
 \hypersetup{pdfsubject={Refinement in LAW},pdfpagelayout=OneColumn}
@@ -43,14 +64,14 @@
 \input{sections/methods}
 \input{sections/experimental-setup}
 
-\section{Results}
-\input{sections/jacobo}
-\input{sections/roger}
-\input{sections/pablo}
+\input{sections/results}
 \FloatBarrier
+\input{sections/conclusions}
 
-\input{references}
+\clearpage
+\input{sections/generative-ai-disclosure}
 \input{sections/ethics}
+\input{references}
 
 \onecolumn
 \input{appendices/appendix}

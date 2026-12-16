@@ -10,3 +10,24 @@
 
 \subsection*{Interpreting LAW: Latent Structure and Adaptability}
 \input{appendices/roger-appendix}
+
+\subsection*{Inference schedule sweep}
+\label{app:schedules}
+\noindent\begin{minipage}{\textwidth}
+\centering
+\includegraphics[width=\linewidth]{law-schedules.pdf}
+\captionof{figure}{Problem-level accuracy (\%) for released LAW checkpoints
+at 256 NFE. Rows show time conditioning schedules $t$ and columns show
+temperature schedules $T$. Bold marks the best score for each task and
+underlining marks the lowest. Linear at $T=1$ is the reference for Sudoku
+and Maze.}
+\label{fig:schedules}
+\end{minipage}\par
+
+\subsection*{Fine-tuning from released checkpoints}
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{Accuracy at $T=1$ after fine-tuning released LAW checkpoints. Bold scores exceed the released baseline in this evaluation.}
+\label{tab:additional-fine-tuning}
+\centering\small
+\input{tables/fine-tuning-accuracy}
+\end{minipage}\par

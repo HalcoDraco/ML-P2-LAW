@@ -1,0 +1,59 @@
+\section{Results}
+\label{sec:results}
+
+We first compare training strategies at fixed inference budgets, then examine how adaptive stopping and restarting trade accuracy against denoiser calls. We also evaluate how inference schedules affect accuracy.
+
+\subsection{Training on model-generated states}
+\label{sec:training-results}
+
+With \textsc{Persistent States}, mixing standard denoising and rollout training in a 75/25 ratio raises Maze accuracy by 3.50 percentage points over \textsc{Baseline} (paired 95\% CI $[1.3,5.7]$, Holm-adjusted $p=0.0491$). On Sudoku, the same strategy achieves 94.40\% accuracy compared with 95.95\% for \textsc{Baseline}, a difference that does not reach significance after Holm correction ($p=0.0776$). The Sudoku model still solves over 94\% of puzzles while training on its own intermediate states, as it does during inference.
+
+\addvspace{6pt}
+\noindent\begin{minipage}{\columnwidth}
+\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Asterisks mark Holm-adjusted $p<0.05$ against \textsc{Baseline} LAW.}
+\label{tab:scratch-mixed}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\input{tables/from-scratch-accuracy}
+\end{minipage}\par
+\vspace{5pt}
+
+We use a linear diffusion-time schedule $t$ with fixed sampling temperature $T=1$. At matched temperatures, different time schedules showed no significant differences on Sudoku or Maze (although a fixed $t$ significantly reduced accuracy in some settings (Appendix Figure~\ref{fig:schedules})).
+
+\subsection{Accuracy and cost under adaptive inference}
+\label{sec:adaptive-results}
+
+We next test how many passes adaptive inference saves while preserving full-run accuracy on the Sudoku, Maze, and GSM8K checkpoints described in Section~\ref{sec:model-details}.
+
+\paragraph{Stopping once correctness is likely to have settled.}
+On test set B, only 0.7\% of Sudoku runs, 1.3\% of Maze runs, and 6.7\% of GSM8K runs end correctly after being wrong at pass $N/4$ or later. Conversely, 0\%, 0.2\%, and 1.4\%, respectively, are correct at some pass and end incorrectly. These late changes determine how much accuracy a policy can retain when it reduces the number of passes.
+
+Chain ranks first on A. At its 100\% accuracy-preservation target selected on A, it saves 94.0\% of passes on Sudoku, 94.0\% on Maze, and 64.5\% on GSM8K on B. It retains 100.00\%, 99.88\%, and 100.54\% of the accuracy of the corresponding full runs of the same checkpoints. Values above 100\% reflect a net gain in correct answers relative to full runs. We also test 99\%, 98\%, and 95\% targets, which reduce the passes still taken by up to two thirds. Table~\ref{as:settled_results} reports the 100\% and 98\% targets and the oracle at the 100\% target. Table~\ref{as:targets} reports all four targets.
+
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{Chain, the rule ranked first on A, on B: passes saved and accuracy preserved (\%) at its cutoffs chosen on A for each target. Accuracy preserved exceeds 100\% when the stops gain more right answers than they lose.}
+\label{as:settled_results}
+\vspace{1pt}
+{\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\linewidth}{6pt}\input{tables/settled_main}}}
+\end{minipage}
+
+In Figure~\ref{as:settled}, \emph{One signal across settings} uses a simple threshold on a single signal per flag, such as token entropy or Jensen--Shannon divergence between successive predictions, with the same rule across all $(N,T)$ settings of a task. Averaged over the 95--100\% accuracy-preservation range, Chain saves 1.7 additional percentage points of passes on Sudoku and 9.6 on both Maze and GSM8K relative to this baseline. All three intervals exclude zero. On Maze, it also saves 6.0 points more than the strongest baseline, which chooses a separate signal per setting.
+
+\paragraph{Restarting trajectories unlikely to recover.}
+With cutoffs selected to maximize accuracy on A, the Sudoku restart policies improve on the full run by 0.25--0.27 points with one restart and up to 0.54 points with five, using 7--11\% of the full-run passes. The corresponding intervals exclude zero. These policies use 68--102\% of the full-run passes on Maze and 79--108\% on GSM8K. The gains on those tasks are inconclusive, and the 3-case rule with one restart reduces GSM8K accuracy by 2.34 points, with an interval excluding zero (Figure~\ref{as:reset} and Tables~\ref{as:reset_gains} and~\ref{as:reset_passes}).
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=.82\linewidth]{reset_accuracy_and_passes.pdf}
+\caption{Resetting doomed runs on the test sets, each policy and reference at its most accurate cutoffs on A: accuracy minus the full run's (points, top) and passes taken (\% of the full runs', bottom), one mark per rule with its 95\% interval; thin lines join policies 1 to 5. References: \emph{done alone} (doomed ignored), \emph{stop at either flag} (doomed also stops the run and keeps its answer) and \emph{policy~1 (full run)}, whose one fresh run makes its $N$ passes with no flag.}
+\label{as:reset}
+\end{figure*}
+
+Selecting cutoffs for compute efficiency changes the trade-off. On B, the policy allowing five restarts reaches full-run accuracy at about 6\% of the passes on Sudoku and Maze and about 69\% on GSM8K (Figure~\ref{as:frontier}). Chain without restarts uses 6\%, 6\%, and 35.5\% of the passes at its 100\% target, with the retained accuracy reported above.
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=.80\linewidth]{reset_frontier.pdf}
+\caption{Passes taken against accuracy under policy~5 on the test sets: for every accuracy on A, each rule's cutoffs with the fewest passes on A. Black: settled detection's Chain, with no reset, at its 100, 99 and 95\% targets (right to left). Dashed: the full run's accuracy; gray: its passes. Insets: the framed region, from 3 points below the full run's accuracy.}
+\label{as:frontier}
+\end{figure*}
+
+The restart policy uses the distinction between \emph{done} and \emph{doomed} to decide whether to keep the answer or discard the current state and start again. Its value depends on which runs the policy selects and how often a fresh attempt recovers. On Sudoku, 87--92\% of restarted runs are doomed. One restart fixes 7--8\% of those runs, and allowing up to five fixes 13--14\%. On Maze, only 10--23\% of restarted runs are doomed and 2--4\% of those are fixed. On GSM8K, 61--70\% are doomed and 8--12\% are fixed (Table~\ref{as:reset_cases} and Figure~\ref{as:reset_a}).
