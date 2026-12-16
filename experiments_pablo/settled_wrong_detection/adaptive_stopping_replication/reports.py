@@ -15,7 +15,7 @@ LINKS = {
     'reset_policies': '[Frontier](data/p2/reset_frontier/results.json) · [Most accurate cutoffs]'
                       '(data/p2/reset_best_accuracy/results.json) · [One reset on A](data/p2/resets_a/runs.npz)',
     'settled_detection': '[Heads and cutoffs chosen on A](data/p2/settled_detection/choices.npz)'}
-INIT = 'from experiments_pablo.settled_wrong_detection.alternative_training_new_checkpoints import setup_study'
+INIT = 'from experiments_pablo.settled_wrong_detection.adaptive_stopping_replication import setup_study'
 RESET_SETUP = '''from experiments_pablo.settled_wrong_detection.lib import report as rp
 import matplotlib.pyplot as plt
 plt.rcParams.update(rp.STYLE)
@@ -37,7 +37,7 @@ def template(name):
     preamble = cells[1].source
     where = preamble.index('from experiments_pablo.')
     cells[1].source = ('# Run with the repository’s .venv kernel.\n' + preamble[preamble.index('import sys'):where]
-                       + INIT + '\nfrom experiments_pablo.settled_wrong_detection.alternative_training_new_checkpoints import summaries\n'
+                       + INIT + '\nfrom experiments_pablo.settled_wrong_detection.adaptive_stopping_replication import summaries\n'
                        'from IPython.display import Markdown, display\n' + preamble[where:])
     if name == 'reset_policies':
         cells[1].source = cells[1].source.replace('reset_policies.setup()', RESET_SETUP)

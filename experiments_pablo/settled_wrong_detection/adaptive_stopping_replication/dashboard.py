@@ -38,9 +38,13 @@ def main():
         rel = Path(run.spec['model']) / run.name
         link = RAW / rel
         link.parent.mkdir(parents=True, exist_ok=True)
+        target = Path(os.path.relpath(run.first, link.parent))
+        assert (run.first / 'metrics.npz').is_file()
+        if link.is_symlink() and link.readlink() != target:
+            link.unlink()
         if not link.is_symlink():
-            link.symlink_to(run.first, target_is_directory=True)
-        assert link.resolve() == run.first and (link / 'metrics.npz').exists()
+            link.symlink_to(target, target_is_directory=True)
+        assert link.resolve() == run.first
         paths.append(rel)
     assert len(set(map(bd.experiment_id, paths))) == len(paths) == 1176
     with ProcessPoolExecutor(max_workers=int(os.environ['SLURM_CPUS_PER_TASK']),
