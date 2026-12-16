@@ -1,0 +1,55 @@
+\begingroup
+\setlength{\parskip}{2pt}
+
+\begin{minipage}{\textwidth}
+\captionof{table}{Accuracy (\%) after 64 extra passes on 500 initially solved problems per task. The last column compares keeping and resetting the state when the time schedule restarts.}
+\label{interp:full_revision}
+\vspace{4pt}
+{\small\renewcommand{\arraystretch}{1.12}\input{tables/revision_full_table}}\par
+\vspace{5pt}
+{\small Holding the clock keeps the time value at the original run's final value. The no-change rows use the
+original prompt. Brackets show paired 95\% bootstrap intervals in percentage points. Bold marks
+differences that survive correction for multiple comparisons among prompt edits.\par}
+\vspace{3pt}
+{\small For math replacements, the gap remains 67 points in 430 cases with matched token lengths.
+Of 337 cases solved only after a reset, 295 yield runnable programs with wrong answers
+when the state is kept; four repeat the old number.\par}
+\vspace{3pt}
+{\small For answer-preserving rewordings, 282/500 kept-state runs reach the correct answer
+during the 64 new passes, and 47 lose it by the end. After a reset, the corresponding
+counts are 406 and 8. Counts exclude the initial solved state. Wording, copied
+text in code and token alignment can all affect adaptation.\par}
+\end{minipage}\par
+
+\vspace{6pt}
+\begin{minipage}{\textwidth}
+\captionof{table}{Gain from keeping the state in math at each budget, in percentage points. Positive values favor keeping it. Intervals are 95\% paired bootstrap estimates. Both clocks restart.}
+\label{interp:math_budgets}
+\vspace{4pt}
+{\small\renewcommand{\arraystretch}{1.18}\input{tables/math_budget_table}}\par
+\vspace{5pt}
+{\small Tables~\ref{interp:full_revision}--\ref{interp:math_budgets} use 5,000 paired bootstrap draws of 250 source-pair blocks,
+each containing both revision directions. Holm correction covers 156 comparisons.\par}
+\end{minipage}\par
+
+\vspace{6pt}
+\begin{minipage}{\textwidth}
+\captionof{table}{Principal components needed to explain 90\% of the variation. Each task uses eight answer positions
+per problem across 1,000 problems. Width is the original number of coordinates per vector.}
+\label{interp:full_dimensions}
+\vspace{4pt}
+{\small\renewcommand{\arraystretch}{1.18}\input{tables/dimension_readouts_table}}\par
+\vspace{5pt}
+{\small Small brackets and Fig.~\ref{interp:geometry}c bands show 95\% resampling ranges with the measured directions held fixed. The math geometry study uses TinyGSM. The revision study uses GSM8K and GSM-Plus.\par}
+\vspace{3pt}
+{\small Profile shapes persist with unit-length vectors. From 512 to 1,000 problems,
+middle dimensions change by at most one. TinyGSM's next-pass state grows from 110 to
+116, while grid states stay at 8 and 1. Similar endpoints are expected near convergence,
+since input is the preceding pass's $c$.\par}
+\end{minipage}\par
+
+\vspace{8pt}
+{\small Spatial maps use Transformer block 4 of 8 and all coordinates of blank Sudoku or open Maze cells,
+excluding self-pairs and the first eighth of passes. Final-pass geometry uses 64 passes
+(TinyGSM/Sudoku) or 128 (Maze). All runs use frozen checkpoints, temperature $\tau=1$ and argmax decoding.\par}
+\endgroup

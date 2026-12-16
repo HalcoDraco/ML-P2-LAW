@@ -1,0 +1,36 @@
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Models}
+\label{sec:models}
+
+\paragraph{Architecture.}
+Duo and LAW use a bidirectional Diffusion Transformer (DiT) to predict all answer positions in parallel~\citep{deschenaux2026law,peebles2023dit,sahoo2025duality}. In Duo, a reverse diffusion step samples a new sequence of discrete tokens. In LAW, the prediction $\hat p$ yields the expected embedding $c=\hat p E$ that becomes the next pass's input.  At each pass, the DiT embeds the noise level $\sigma(t)=-\log\alpha_t$ and passes it through the transformer blocks and output layer through adaptive layer normalization. 
+
+\paragraph{Inference strategies.}
+Across inference runs we fix the number of denoiser calls $N$ and the number of answer positions depending on the task (Section~\ref{sec:model-details}). The baseline uses a constant temperature $T=1$ and a linear time schedule that starts at $t=1$ and decreases toward $t=0$ by $\Delta t=1/N$. We compare alternative time schedules with fixed and linearly annealed temperatures.
+
+\paragraph{Training configurations.}
+The released LAW model trains on short denoising trajectories~\citep{deschenaux2026law}. The first pass starts from discretely corrupted answers at time $t$. When a second pass is used, it starts from the first pass's expected embeddings at $t-1/L$, where $L$ is the sequence length. The loss is computed on the last prediction. We compare two ways to expose the model to the longer trajectories encountered at inference.
+
+\emph{On-policy rollouts.} Starting from uniformly sampled tokens at $t=1$, we unroll $M$ passes with fixed model weights and supervise the final prediction. The first $M-1$ passes run without gradients. We allocate 10\% of the probability mass to one pass, 50\% to two passes, and 40\% to longer rollouts, weighted by $\log((M+1)/M)$.
+
+\emph{Persistent states.} Departing again from $t=1$, at each pass, we compute the loss against the clean answer, save the expected embeddings predicted at that pass, and update the model weights. The next pass on the same example takes those saved embeddings as input and uses the updated weights. We backpropagate through one pass at a time. After $K=8$ passes in the main comparisons, we replace the sample with a new one.
+
+For both methods, we mix standard denoising and training on model-generated states in a 75/25 ratio.
+
+\subsection{Adaptive stopping}
+\label{sec:adaptive-methods}
+\paragraph{Stopping features.}
+At each pass $s$, a small trained model reads inputs visible during sampling and makes predictions, called heads. The inputs are signals of LAW's prediction: the entropy of \(\hat p_s\) and the Jensen–Shannon (JS) divergence between \(\hat p_s\) and \(\hat p_{s-1}\), the hidden states of the transformer blocks $f_\theta$ and predictions from an auxiliary model that uses those states to estimate, at each answer position, whether the most likely token will change in later passes (Table~\ref{as:perslot}). Every input also includes the pass \(s\), its diffusion time \(t_s\), \(N\), and the sampling temperature \(T\). This allows each predictor to be used across all evaluated passes, budgets, and temperatures.
+
+We compare 10 \emph{routes}. Each one combines the input features with a boosted tree, logistic regression, or small GRU (Tables~\ref{as:inputs} and~\ref{as:routes}). Each route is trained with either log-loss or focal loss, giving 20 configurations per head and task.
+
+\paragraph{Early stopping.}
+We record full LAW runs and label whether the argmax-decoded answer is wrong at pass \(s\) (\(W_s=1\)) and at the final pass \(N\) (\(F=1\)). A correct answer at \(s\) is \textit{done}. An incorrect answer is \textit{on its way} if the final answer is correct, and \textit{doomed} if the final answer is also incorrect.
+
+At pass $s$, we predict whether the current answer is wrong ($W$), whether the final answer will be wrong ($F$), and whether the final answer will be wrong given that the current answer is wrong ($F\mid W$). A fourth head directly predicts the three cases: \emph{done},\emph{on its way}, and \emph{doomed}.
+
+Once we get the probabilities, deciding to stop can lose a correct final answer when the current answer is wrong but would become correct if continued. \textit{Chain} estimates this risk as $p(W)[1-p(F\mid W)]$ and stops when it falls below $c$. In the 3-case rule, the predicted probability of \emph{on its way} is used directly. The OR rule stops when the current answer is likely correct or when the run is likely doomed. It approximates the probability of being wrong both now and at the end by $p(W)p(F)$, assuming independence given the features at pass $s$. Each rule returns the decoded answer at the first pass that meets its stopping criterion (Table~\ref{as:settled_heads}).
+
+\paragraph{Restarting.} A \emph{done} flag returns the current answer, while a \emph{doomed} flag starts a new run on the same problem from fresh noise, with the same pass budget $N$ and temperature $T$. We compare four rules for raising these flags (Table~\ref{as:rules}). We test restart limits of $k=1,\ldots,5$. After the $k$th restart, the policy ignores further \emph{doomed} flags and continues until a \emph{done} flag or pass $N$. All passes across attempts count toward the total inference cost. We select the heads and tune the cutoffs on set A to maximize accuracy, then evaluate on set B (Section~\ref{sec:evaluation}).

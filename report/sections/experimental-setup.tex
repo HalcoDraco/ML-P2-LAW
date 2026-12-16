@@ -1,0 +1,37 @@
+\section{Experimental setup}
+\label{sec:setup}
+
+\subsection{Model details}
+\label{sec:model-details}
+
+We use the same pre-normalized Diffusion Transformer (DiT) backbone as Duo, with task-specific model sizes following the original LAW study~\citep{sahoo2025duality,deschenaux2026law}. Sudoku and Maze use 8 blocks and 8 attention heads, with hidden widths of 512 and 256 and sequence lengths of 180 and 800, respectively. The mathematical reasoning model uses 12 blocks, 12 heads, a hidden width of 768, and a 512-token context with the SmolLM tokenizer. The answer spans 89 positions in Sudoku and 400 in Maze. In GSM8K, the tokenized prompt of length $P$ leaves $512-P$ answer positions (prompt remains untouched). We use released checkpoints for the inference schedule sweep and frozen checkpoints for representation analysis. We evaluate adaptive inference on the team's \href{https://huggingface.co/jromerodiaz/law-epfl-unibas}{released checkpoints}: persistent Sudoku with carry injection, persistent Maze with an intact carry, and the GSM8K checkpoint fine-tuned on program corrections.
+
+\subsection{Data}
+
+\paragraph{Sudoku-Hard.} We use LAW's Sudoku subset from Kim et al.~\citep{kim2026selfcorrection}, split of 48,000 training grids and 2,000 validation grids~\citep{deschenaux2026law}. Each $9\times9$ puzzle has 30 prefilled cells.
+
+\paragraph{Maze-Hard.} We use LAW's $20\times20$ adaptation of Wang et al.'s Maze-Hard benchmark~\citep{wang2025hrm,deschenaux2026law}, with 1,000 training and 1,000 evaluation mazes. Each maze has a shortest path of at least 71 cells, including the start and goal. 
+
+\paragraph{GSM8K.} This grade-school math problem dataset contains problem prompts and their numerical answers~\citep{cobbe2021gsm8k}. \textbf{GSM-Plus} is the GSM8K-extended version ~\citep{li2024gsmplus}; while \textbf{TinyGSM} pairs the problems with Python solutions~\citep{liu2023tinygsm}. 
+
+\subsection{Training details}
+\label{sec:evaluation}
+
+\paragraph{Implementation and hyperparameters.}
+We train each checkpoint on a single NVIDIA L40S GPU with an effective batch size of 256 and bfloat16 precision. We use AdamW with learning rate $3\times10^{-4}$, betas $(0.9,0.999)$, zero weight decay, 2,500 warmup updates, a constant learning rate thereafter, and a gradient clipping norm of 1.0. We evaluate exponential moving average weights with decay 0.9999. We use cross-entropy for the persistent rollout branch. In the mixed Maze runs, standard denoising uses the negative evidence lower bound (NELBO), and generated-state supervision uses cross-entropy. 
+
+\paragraph{Training compute.}
+We match the estimated training compute of the released LAW baselines within each task, following the accounting in the original study~\citep{deschenaux2026law}. We take one forward pass to cost $F$ and approximate a backward pass as $2F$. An on-policy rollout of $M$ passes therefore costs $(M+2)F$, and a persistent rollout update costs $3F$. We account for the 75/25 mixture when estimating the average cost per update and use it to set the number of updates for each configuration.
+
+\paragraph{Evaluation.}
+We measure exact grid match on Sudoku, accept any valid shortest path on Maze, and score GSM8K predictions by executing the generated Python program and checking its returned answer. The training comparisons use 180 NFE for Sudoku and 800 NFE for Maze at $T=1$. The inference schedule ablation uses 256 NFE. For the from-scratch 75/25 comparison, we pair outcomes on the same problems and use two-sided exact McNemar tests with Holm correction, along with paired bootstrap intervals for accuracy differences.
+
+\paragraph{Adaptive inference splits.}
+
+For adaptive inference, we record trajectories from the team checkpoints on two sets of problems, A and B. We fit and select predictors and thresholds on A and evaluate them on B. A and B hold runs of the three tasks, Sudoku, Maze and GSM8K: every problem at every setting $(N,T)$ of its task (listed under Table~\ref{as:routes}); problems $\times$ settings $=$ runs:
+
+{\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.0}
+\input{tables/adaptive-data-splits}}
+
+Each predictor configuration takes the simplest of its complexity options (Table~\ref{as:routes}) within one standard error of the best held-out log-loss over A's 5 folds of problems, then is refit on all of A. A stopping or reset rule combines heads, each from one of its 20 configurations, with cutoffs, all chosen on A. The cutoffs come from a search over their combinations, which keeps the best for the aim at hand (the most passes saved at a target accuracy for early stopping, the highest accuracy for reset policies), one for all the settings of a task. Every choice is made on A's runs scored by models that never saw them (cross-validation over A's 5 folds), and tested once on B. Intervals are 95\% bootstrap intervals over 2,000 resamples of the test problems; a difference is \emph{resolved} if its interval excludes 0.
+
