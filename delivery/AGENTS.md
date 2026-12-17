@@ -17,6 +17,32 @@ So:
 - Write every path in `delivery/` relative to `delivery/`, as if it were the repo root: no `../`, no `experiments_pablo/...`.
 - Nothing delivered may refer to the PDF, this file or `CLAUDE.md`.
 
+## Structure
+
+The user chose this layout on 2026-12-17: our own structure, not LauzHack's template. The delivery is built step by step: first the parts the team is sure to keep, then possibly others. Experiments the report does not use go in `other_experiments/`, described in its README.
+
+| Path | What goes there |
+|---|---|
+| `README.md` | The README the PDF requires. Its sections are placeholders (`<!-- To fill -->`) |
+| `pyproject.toml` | Makes `src/law_refinement` installable with `pip install -e .`. It declares no dependencies |
+| `requirements.txt` | Exact versions of every package, Python 3.12 |
+| `.gitignore` | Only what the delivered code writes: the anchored `/.cache/`, `/checkpoints/`, `/data_cache/`, `/raw_data/`, plus Python files, `.env` and weights. Add any new local output folder here |
+| `src/law_refinement/` | All Python code, in one package with one subpackage per part: `common` (registry, downloads, datasets, scoring, recordings), `training`, `schedule_sweep`, `adaptive_stopping`, `interpretability` |
+| `src/shims/` | Patches that run the lab's code (`flash_attn` stand-in, CPU loading, compact checkpoint). Not installed: scripts put it on `PYTHONPATH` |
+| `scripts/` | Entry points: setup, downloads, one command per result, cluster jobs |
+| `configs/` | `models.toml`, training and evaluation configs |
+| `notebooks/` | Notebook reports, thin: a setup cell, then one function call per cell, as in the current notebooks. The code stays in the package |
+| `data/`, `results/` | Small shipped inputs, and the derived results the report's tables and figures are rebuilt from |
+| `tests/` | pytest tests, moved here from beside the modules (`test_*.py`) |
+| `external/` | The lab's LAW code (see decision 3) |
+| `other_experiments/` | Experiments the report does not use |
+
+Conventions:
+- Import code as `law_refinement.<part>`. Rewrite the repo-root imports (`scripts.registry`, `experiments_pablo.settled_wrong_detection.lib`, `BAIGES.interpretability`) and drop `sys.path` hacks.
+- Compute repository paths in one module, not with `Path(__file__).parents[k]` in each file.
+- The `.gitkeep` files only hold empty folders in git. Delete each one when its folder gets real files.
+- **No `AGENTS.md` or `CLAUDE.md` anywhere in `delivery/`**, except the two at its root, which are deleted at the end. When copying a source folder, leave out its `AGENTS.md`, `CLAUDE.md`, `SKETCH*.md` and `PLAN*.md`.
+
 ## Gitignored files survive branch switches
 
 `git switch` leaves ignored files alone, and they stay on disk at the root after the final replacement:
@@ -30,7 +56,7 @@ So:
 | `experiments_pablo/config_sweep/data/`, `.../figures/` | 2.5 GB of recordings |
 | `__pycache__/`, LaTeX build files of `experiments_pablo/settled_wrong_detection/paper/`, `runs/**/rank_*.json`, `experiments_pablo/long_refinement/queue.log` | small leftovers |
 
-- The root `.gitignore` also applies inside `delivery/` now. After the replacement only the delivery's own `.gitignore` applies, so it must cover whatever of the above stays on disk. Check a path with `git check-ignore -v <path>`.
+- The root `.gitignore` also applies inside `delivery/` now. After the replacement only the delivery's own `.gitignore` applies, and it covers only what the delivered code writes. The other leftovers then show up as untracked: never stage them. Check a path with `git check-ignore -v <path>`.
 - Stage files by explicit path, never `git add -A` or `git add .` at the root. Before each commit, read `git status --short` and `git diff --cached --stat`.
 - `delivery/` is untracked until committed on `ML-delivery`, so it follows the user across `git switch`.
 
@@ -75,7 +101,7 @@ Ask about these instead of deciding them:
 
 1. **Scope.** Deliver only what the report's results need, plus the shared infrastructure (recommended), or more.
 2. **Who can open the link.** The repo is private. Making it public exposes every branch and the whole history, including `main`'s notes and this branch's PDF and agent files. The alternative is giving the graders access.
-3. **Lab code.** Keep `github/law` as a pinned submodule (small, clearly the lab's) or vendor a copy. The `hf/*` submodules only point to checkpoints, and `scripts/download.sh` can replace them.
+3. **Lab code** in `external/`. Keep `github/law` as a pinned submodule (small, clearly the lab's) or vendor a copy, with its license. GitHub's "Download ZIP" leaves submodules out, while the PDF asks that the submission contain everything needed to run. The `hf/*` submodules only point to checkpoints, and `scripts/download.sh` can replace them.
 4. **Team checkpoints.** The root AGENTS.md calls `jromerodiaz/law-epfl-unibas` private. Graders must be able to download them, or the README must say how to retrain them.
 5. **Data only on sciCORE.** The adaptive-stopping recordings, fits and executed notebooks and the training outputs are not on this PC. One option: ship the small derived results (e.g. `paper/figures/data.json`, CSV tables) that rebuild the report's tables and figures locally, plus the scripts and jobs that regenerate the raw data.
 6. **Unmerged branch** `origin/baiges/report-review`. Check with Roger that it is final, then copy from it (`git archive origin/baiges/report-review <path> | tar -x -C <dest>`).

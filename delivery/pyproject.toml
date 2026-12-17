@@ -1,0 +1,17 @@
+# Makes src/law_refinement importable everywhere (scripts, notebooks, tests): pip install -e .
+# Exact dependency versions are pinned in requirements.txt, installed before this package.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "law-refinement"
+version = "1.0.0"
+description = "Better Starts, Earlier Stops: Training and Adaptive Inference in LAW (EPFL CS-433, Project 2)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["law_refinement*"]  # src/shims is not installed: our scripts put it on PYTHONPATH
