@@ -10,7 +10,7 @@ Diffusion models learn to reverse a noising process by training on examples at d
 \paragraph{Maze-Hard.} We use LAW's $20\times20$ adaptation of Wang et al.'s Maze-Hard benchmark~\citep{wang2025hrm,deschenaux2026law}, with 1,000 training and 1,000 evaluation mazes. Each maze has a shortest path of at least 71 cells, including the start and goal. 
 \paragraph{GSM8K.} This grade-school math problem dataset contains problem prompts and their numerical answers~\citep{cobbe2021gsm8k}.
 \paragraph{Adaptive inference dataset.}
-We curate 2 splits A and B, each one containing 1,000 Sudoku puzzles, 500 mazes, and 128 GSM8K problems. We run LAW once per problem and inference configuration, using 11 configurations each for Sudoku and Maze and 5 for GSM8K (Appendix Table~\ref{as:routes}). This yields 17,140 trajectories per split and 34,280 in total.
+We curate 2 splits A and B, each one containing 1,000 Sudoku puzzles, 500 mazes, and 128 GSM8K problems. We run LAW once per problem and inference configuration, using 11 configurations each for Sudoku and Maze and 5 for GSM8K. Appendix Tables~\ref{tab:grid} and~\ref{tab:weights} list the settings and checkpoints. This yields 17,140 trajectories per split and 34,280 in total.
 
 \subsection{LAW models.}
 We use task-specific model sizes following the original LAW study~\citep{sahoo2025duality,deschenaux2026law}. Sudoku and Maze use 8 blocks and 8 attention heads, with hidden widths of 512 and 256 and sequence lengths of 180 and 800, respectively. The mathematical reasoning model uses 12 blocks, 12 heads, a hidden width of 768, and a 512-token context with the SmolLM tokenizer. The answer spans 89 positions in Sudoku and 400 in Maze. In GSM8K, the tokenized prompt of length $P$ leaves $512-P$ answer positions.
@@ -23,6 +23,8 @@ The \textsc{Baseline} LAW model trains with one denoising pass in 10\% of update
 \textsc{Persistent States}. Also from $t=1$, now we update the weights after every pass, using the loss against the clean answer and backpropagating through that pass only. After $M=8$ passes in the main comparisons, we replace the sample with a new one.
 
 For both methods, we mix standard denoising and training on model-generated states in a 75/25 ratio.
+
+For GSM8K, several programs can solve the same problem, so we keep drafts that return the correct answer. For failed drafts, we ask an LLM to make small repairs and verify the revised answer by execution (Appendix~\ref{app:math}).
 
 \paragraph{Inference.}
 The baseline uses a constant temperature $T=1$ and a linear time schedule that starts at $t=1$ and decreases toward $t=0$ by $\Delta t=1/N$. Different $t$ schedules were tested schedules and showed no significant differences at matched temperatures. We therefore use the linear schedule and $T=1$ for our training comparisons. Appendix Figure~\ref{fig:schedules} shows the full sweep. Across inference runs we set the number of answer tokens depending on the task fix and $N$ independently, which raises the following section.

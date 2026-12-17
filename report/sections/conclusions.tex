@@ -21,6 +21,8 @@ updates while holding the 75/25 mixture, training budget, and
 cross-entropy on rollout updates fixed. Extending NELBO to model-generated
 trajectories would require a separate derivation.
 
+At 64 passes, reusing a solved GSM8K state rather than starting from fresh noise improves accuracy by 3.0 points after quantity changes and reduces it by 32.6 points after answer-preserving rewordings, suggesting that reuse depends on which parts of the draft remain applicable (Appendix~\ref{app:state}).
+
 \paragraph{Deciding when to stop.}
 Chain saves most denoiser calls while preserving nearly all full-run
 accuracy on each evaluated task. Restarting provides a further accuracy
