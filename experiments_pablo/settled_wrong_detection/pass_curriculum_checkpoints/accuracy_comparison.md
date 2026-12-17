@@ -12,3 +12,5 @@
 | Maze-Hard | V3 · Linear to halfway | 82.60% [80.20%, 84.90%] | −4.20 | [−6.70, −1.80] | No | Decrease | [−7.70, −0.70] | Decrease |
 | Maze-Hard | V4 · Linear to halfway with longer chains | 87.10% [85.00%, 89.10%] | +0.30 | [−2.00, +2.60] | Yes | No | [−3.00, +3.60] | No |
 | Maze-Hard | Replication · `maze-persistent-8` | 89.70% [87.80%, 91.50%] | +2.90 | [+0.70, +5.10] | No | Gain | [−0.20, +6.10] | No |
+
+To recompute the accuracy and paired intervals from the original per-problem evaluations, run `.venv/bin/python train_law/paired_accuracy.py curriculum .cache/pass_curriculum` from the repository root. The command uses the pilot controls and the four final curriculum checkpoints per task, plus the two replication checkpoints. See the [reproduction instructions](../../../train_law/README.md#reproducing-the-training-comparisons).

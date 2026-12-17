@@ -28,13 +28,13 @@ GSM8K & 128 & $\{64,128,256\}\times\{0.1\}$ & $\{64\}\times\{0.3,1\}$ & 640\\
 \bottomrule
 \end{tabular*}}
 
-\summarytable{Inference checkpoints. $K$ is the number of passes in a persistent-state training cycle.}{tab:weights}{
+\summarytable{Inference checkpoints. $K$ is the number of passes in a persistent-state training cycle. The Sudoku team checkpoint uses carry injection and scores 96.25\% under the 180-pass training-comparison protocol. Table~\ref{tab:scratch-mixed} reports the separate checkpoint without carry injection (94.40\%).}{tab:weights}{
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrr@{}}
 \toprule
 Task & Released LAW & Team checkpoint & Blocks & Width & Length\\
 \midrule
-Sudoku & Seed 1 & Persistent $K=8$ with perturbation & 8 & 512 & 180\\
-Maze & Seed 1 & Persistent $K=8$ & 8 & 256 & 800\\
+Sudoku & Seed 1 & Persistent $K=8$ with carry injection & 8 & 512 & 180\\
+Maze & Seed 1 & Persistent $K=8$ without carry injection & 8 & 256 & 800\\
 GSM8K & TinyGSM FT50k & FT15k with program revisions & 12 & 768 & 512\\
 \bottomrule
 \end{tabular*}}

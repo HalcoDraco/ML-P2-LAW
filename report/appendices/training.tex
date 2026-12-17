@@ -15,11 +15,10 @@ Scratch runs use seed 1, PyTorch Lightning, one L40S, BF16, EMA weights, batch s
 \summarytable{From-scratch accuracy (\%) at 180 passes on Sudoku and 800 on Maze, $T=1$.}
 {tab:training-ablation}{\footnotesize\input{tables/from-scratch-accuracy}}
 
-On Maze, the 25\% persistent variant gains 3.50 pp over its control
-(paired 95\% interval 1.30--5.70, Holm-adjusted $p=0.0491$).
+On Maze the 25\% persistent variant gains 3.50 pp (paired 95\% CI $[1.30,5.70]$, Holm-adjusted $p=0.0491$). We use 200,000 paired resamples per interval and adjust the exact two-sided McNemar tests across 54 comparisons in the 75/25 sweep, including injection variants.
 
 \subsection{Fine-tuning from released checkpoints}
 \begin{minipage}[t]{.46\linewidth}
-\vspace{0pt}\captionof{table}{Fine-tuning without perturbations, at $T=1$, with 180 passes on Sudoku and 800 on Maze.}\label{tab:additional-fine-tuning}
+\vspace{0pt}\captionof{table}{Fine-tuning without perturbations, at $T=1$, with 180 passes on Sudoku and 800 on Maze. The Sudoku control uses the same released weights as Table~\ref{tab:scratch-mixed}, rerun on an RTX 4090 instead of a TITAN.}\label{tab:additional-fine-tuning}
 \centering\footnotesize\input{tables/roger-fine-tuning-accuracy}
 \end{minipage}

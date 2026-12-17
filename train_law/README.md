@@ -51,3 +51,50 @@ Las pruebas contrastaron las recetas con los archivos de sciCORE y las reservas 
 La prueba de entrenamiento compara cada variante con su implementación histórica en CPU. Usa una capa, ancho 32, secuencia de 16 y batch de cuatro para poder contrastar siete actualizaciones con la misma semilla. Se comprueban pérdidas, pesos finales, estado del generador aleatorio y, cuando corresponde, los tensores del pool persistente. La prueba de evaluación usa los checkpoints publicados completos, dos ejemplos reales por tarea, tres pases y las rejillas oficial, lineal y logarítmica. Estas pruebas cubren la lógica de las actualizaciones y el camino de evaluación. La igualdad bit a bit del checkpoint final en la GPU histórica requiere repetir el entrenamiento completo.
 
 La comprobación numérica se puede repetir con la copia histórica de sciCORE o con sus scripts extraídos manteniendo sus directorios. Desde la raíz de la copia nueva, ejecuta `.venv/bin/python train_law/checks/compare_training.py /ruta/a/la/copia/historica`. [Prueba de equivalencia](checks/compare_training.py)
+
+## Reproducing the training comparisons
+
+From the repository root, use the project Python environment (NumPy and SciPy).
+
+```sh
+.venv/bin/python train_law/paired_accuracy.py scratch > /tmp/law-scratch-comparisons.csv
+.venv/bin/python train_law/paired_accuracy.py curriculum .cache/pass_curriculum > /tmp/law-curriculum-comparisons.csv
+```
+
+The scratch command uses the checked-in correctness vectors in
+`results/paired-outcomes.json.gz`. The vectors are in shared validation order
+within each task and carry the validation ground-truth fingerprint. The script
+recomputes all 54 two-sided McNemar tests and adjusts them together. Its paired
+percentile intervals use 200,000 bootstrap draws with seed 20261216. The
+rollout-only rows in Table 1 are descriptive because this archive covers the
+75/25 sweep.
+
+The curriculum command reads the original LAW `results.json` files from
+the cluster. It matches outcomes by validation problem and reports accuracy
+intervals, paired difference intervals, and Bonferroni intervals over all ten
+differences. It uses 200,000 paired draws with seed 20261216. The paths are
+relative to the repository on sciCORE and come from the pilot control
+(36584371), the Sudoku and Maze variant arrays (36588817 and 36588826),
+and the team checkpoint evaluation (36920064). The aggregate accuracy table
+does not contain enough information to reconstruct the paired intervals.
+
+### Checkpoint and evaluation provenance
+
+All accuracy figures below are for the official sampler at temperature 1.
+Sudoku uses 180 calls and Maze uses 800.
+
+| Result | Checkpoint or training job | Evaluation job | Accuracy |
+| --- | --- | --- | --- |
+| Table 1 Sudoku released control | LAW-cs433 seed 1, `81-15385.ckpt` | `35190435_9` on TITAN | 1,919/2,000 (95.95%) |
+| Fine-tuning appendix Sudoku released control | Same LAW-cs433 seed 1 checkpoint | `36288618` on RTX 4090 | 1,921/2,000 (96.05%) |
+| Table 1 Sudoku Persistent 75/25, without injection | `36327396`, `86-16327.ckpt` | `36327404` | 1,888/2,000 (94.40%) |
+| Sudoku Persistent 75/25, with injection | `36327397`, `86-16327.ckpt` | `36327405` | 1,925/2,000 (96.25%) |
+| Table 1 Maze Persistent 75/25, without injection | `36327400`, final checkpoint at update 84,211 | `36327413` | 899/1,000 (89.90%) |
+
+The training manifests link the injected Sudoku recipe to job `36327397`
+and the unperturbed Maze recipe to job `36327400`. These are the matching
+source jobs for the registered uploads `sudoku-persistent-8-injection`
+(`86-16327.ckpt`) and `maze-persistent-8` (`21052-84211.ckpt`),
+respectively. The registry pins the published SHA-256 digests. To verify the
+upload lineage byte for byte, hash the original Slurm checkpoint files and
+compare with the corresponding entries in [models.toml](../models.toml).

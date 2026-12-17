@@ -4,13 +4,13 @@
 \subsection{Training on model-generated states}
 \label{sec:training-results}
 
-With \textsc{Persistent States}, mixing standard denoising and rollout training in a 75/25 ratio raises Maze accuracy by 3.50 percentage points over \textsc{Baseline} (paired 95\% CI $[1.3,5.7]$, Holm-adjusted $p=0.0491$). On Sudoku, the same strategy achieves 94.40\% accuracy compared with 95.95\% for \textsc{Baseline}, a difference that does not reach significance ($p=0.0776$). The Sudoku model still solves over 94\% of puzzles while training on its own intermediate states, as it does during inference.
+With \textsc{Persistent States}, mixing standard denoising and rollout training in a 75/25 ratio raises Maze accuracy by 3.50 percentage points over \textsc{Baseline} (paired 95\% CI $[1.3,5.7]$, Holm-adjusted $p=0.0491$). On Sudoku, the same strategy achieves 94.40\% accuracy compared with 95.95\% for \textsc{Baseline}, a difference of $-1.55$ points (paired 95\% CI $[-2.55,-0.55]$, Holm-adjusted $p=0.0776$). The Sudoku model still solves over 94\% of puzzles while training on its own intermediate states, as it does during inference.
 
 To see how much standard denoising contributes, we compare the 75/25 mixture with training exclusively on rollouts from uniform noise at $t=1$. Both rollout-only variants score below \textsc{Baseline}, with larger drops on Maze. On Maze, the 75/25 mixture scores higher than rollout-only training for both \textsc{On-policy} (88.60\% vs. 70.50\%) and \textsc{Persistent States} (89.90\% vs. 59.80\%; Table~\ref{tab:scratch-mixed}).  The \textsc{Persistent States} runs use eight-pass linear trajectories. The Maze comparison also changes the training loss from NELBO to cross-entropy.
 
 \addvspace{6pt}
 \noindent\begin{minipage}{\columnwidth}
-\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Bold: above \textsc{Baseline}. Asterisk: significantly different from \textsc{Baseline}, above or below (Holm-adjusted $p<0.05$).}
+\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. All rollout variants use no carry injection. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Bold marks scores above \textsc{Baseline}. Asterisks mark 75/25 comparisons with Holm-adjusted $p<0.05$.}
 \label{tab:scratch-mixed}
 \centering\small
 \setlength{\tabcolsep}{2pt}
