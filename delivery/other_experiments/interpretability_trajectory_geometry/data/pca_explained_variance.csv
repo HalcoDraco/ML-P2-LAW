@@ -1,4 +1,0 @@
-task,id,position,pc1_variance,pc2_variance,selection
-math,tinygsm_67,112,0.9502002895421734,0.0413106668789753,problem nearest median late middle-layer dimension; middle relevant tracked slot
-sudoku,sudoku_202612044,132,0.9801960223597592,0.0085481972319793,problem nearest median late middle-layer dimension; middle relevant tracked slot
-maze,maze_45,613,0.9809301706734012,0.0149202319877324,problem nearest median late middle-layer dimension; middle relevant tracked slot

@@ -1,2 +1,0 @@
-[2026-11-14 15:42:27,622][__main__][INFO] - Starting GSM8K eval.
-[2026-11-14 15:42:30,625][dataloader][INFO] - Preparing GSM8K test dataset from /home/pablo/ML-P2-LAW/github/law/data/gsm8k_test.json

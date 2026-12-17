@@ -1,7 +1,0 @@
-{
-  "official/16": {
-    "accuracy": 0.9505,
-    "correct": 1901,
-    "total": 2000
-  }
-}

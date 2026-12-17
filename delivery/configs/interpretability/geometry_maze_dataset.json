@@ -1,9 +1,0 @@
-{
-  "task": "maze",
-  "seed": 202612010,
-  "selection": "inputs only; no model outcomes",
-  "dataset": "laboratory Maze-Hard validation",
-  "source_sha256": "1fae204be8ab63f279063fa179b4bd88da906890d0bf39b51ad1b8af932067d2",
-  "count": 1000,
-  "sha256": "da4d9987c93c06d1b9cc3b17f3efda1b9b2d9aa12374572efc00f70e58d588ca"
-}

@@ -1,230 +1,0 @@
-[run_lab_sample] command (cwd /home/pablo/ML-P2-LAW/github/law):
-  /home/pablo/ML-P2-LAW/experiments_pablo/.venv/bin/python -u -m law_local_main mode=gsm8k_eval eval.checkpoint_path=/home/pablo/ML-P2-LAW/experiments_pablo/checkpoints/tinygsm/finetune/law/finetune_tinygsm_law_ee_replace_p10_p90_elbo_last_only_temperature_rng_3_bs_512/2-50000.ckpt data=gsm8k-test data.tokenizer_name_or_path=HuggingFaceTB/SmolLM-135M data.data_path=/home/pablo/ML-P2-LAW/github/law/data/gsm8k_test.json data.cache_dir=/home/pablo/ML-P2-LAW/experiments_pablo/data_cache model=small-loop model.length=512 model.mode_embedding=False algo=law sampler=law sampler.steps=64 sampler.temperature_schedule=constant-1.0 gsm8k.bootstrap_size=1000 gsm8k.output_dir=/home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps64_T1.0_nall_20261114-154223 loader.eval_batch_size=128 trainer.num_nodes=1 trainer.devices=1 hydra.run.dir=/home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune/law/finetune-tinygsm-law-ee-replace-p10-p90-elbo-last-only-temperature-rng-3-bs-512/steps64_T1.0_nall_20261114-154223 loader.eval_batch_size=8
-[law_local_main] eval run: checkpoints load on the CPU, then gc.collect()
-Seed set to 1
-CONFIG
-├── mode
-│   └── gsm8k_eval                                                              
-├── sudoku
-│   └── output_dir: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetun
-│       batch_size: 64                                                          
-│                                                                               
-├── maze
-│   └── output_dir: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetun
-│       batch_size: 16                                                          
-│       eval_split: valid                                                       
-│       max_examples: null                                                      
-│                                                                               
-├── gsm8k
-│   └── input_file: null                                                        
-│       output_dir: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetun
-│       timeout: 5.0                                                            
-│       bootstrap_size: 1000                                                    
-│                                                                               
-├── seed
-│   └── 1                                                                       
-├── allow_tf32
-│   └── True                                                                    
-├── cudnn_benchmark
-│   └── True                                                                    
-├── compile_backbone
-│   └── False                                                                   
-├── neg_infinity_mode
-│   └── large-finite                                                            
-├── loader
-│   └── global_batch_size: 512                                                  
-│       eval_global_batch_size: 512                                             
-│       batch_size: 512                                                         
-│       eval_batch_size: 8                                                      
-│       num_workers: 12                                                         
-│       pin_memory: true                                                        
-│                                                                               
-├── confidence_denoiser
-│   └── confidence_score: entropy                                               
-│       gamma: 0                                                                
-│                                                                               
-├── training
-│   └── ema: 0.9999                                                             
-│       antithetic_sampling: true                                               
-│       importance_sampling: false                                              
-│       sampling_eps: 0.001                                                     
-│       change_of_variables: false                                              
-│       loss_precision: bf16                                                    
-│       finetune_path: ''                                                       
-│       finetune_from_ema: false                                                
-│       sampling_eps_min: 0.001                                                 
-│       sampling_eps_max: 1.0                                                   
-│       resample: false                                                         
-│                                                                               
-├── eval
-│   └── checkpoint_path: /home/pablo/ML-P2-LAW/experiments_pablo/checkpoints/tin
-│       strict_loading: true                                                    
-│       disable_ema: false                                                      
-│       compute_generative_perplexity: false                                    
-│       perplexity_batch_size: 8                                                
-│       compute_perplexity_on_sanity: false                                     
-│       gen_ppl_eval_model_name_or_path: gpt2-large                             
-│       generate_samples: true                                                  
-│       generate_samples_every_n_steps: 0                                       
-│       generated_samples_path: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tin
-│       results_json_path: null                                                 
-│       compute_hidden_corr: false                                              
-│                                                                               
-├── optim
-│   └── weight_decay: 0                                                         
-│       lr: 0.0003                                                              
-│       beta1: 0.9                                                              
-│       beta2: 0.999                                                            
-│       eps: 1.0e-08                                                            
-│                                                                               
-├── trainer
-│   └── _target_: lightning.Trainer                                             
-│       accelerator: cuda                                                       
-│       num_nodes: 1                                                            
-│       devices: 1                                                              
-│       accumulate_grad_batches: 1                                              
-│       gradient_clip_val: 1.0                                                  
-│       precision: bf16                                                         
-│       num_sanity_val_steps: 2                                                 
-│       max_steps: 1000000                                                      
-│       log_every_n_steps: 100                                                  
-│       limit_train_batches: 1.0                                                
-│       limit_val_batches: 1.0                                                  
-│       val_check_interval: 5000                                                
-│       check_val_every_n_epoch: null                                           
-│                                                                               
-├── wandb
-│   └── project: debug                                                          
-│       entity: null                                                            
-│       notes: null                                                             
-│       group: null                                                             
-│       job_type: null                                                          
-│       tags:                                                                   
-│       - log-linear                                                            
-│       - gsm8k_test                                                            
-│       - gsm8k_test                                                            
-│       - law                                                                   
-│                                                                               
-├── checkpointing
-│   └── save_dir: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune/
-│       resume_from_ckpt: true                                                  
-│       resume_ckpt_path: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/f
-│                                                                               
-├── callbacks
-│   └── checkpoint_every_n_steps:                                               
-│         _target_: lightning.pytorch.callbacks.ModelCheckpoint                 
-│         save_top_k: -1                                                        
-│         save_last: true                                                       
-│         dirpath: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune
-│         verbose: true                                                         
-│         auto_insert_metric_name: false                                        
-│         every_n_train_steps: 500                                              
-│       checkpoint_monitor:                                                     
-│         _target_: lightning.pytorch.callbacks.ModelCheckpoint                 
-│         monitor: val/nll                                                      
-│         mode: min                                                             
-│         save_top_k: 1                                                         
-│         save_last: false                                                      
-│         dirpath: /home/pablo/ML-P2-LAW/experiments_pablo/runs/tinygsm/finetune
-│         filename: best                                                        
-│         auto_insert_metric_name: false                                        
-│         verbose: true                                                         
-│       learning_rate_monitor:                                                  
-│         _target_: lightning.pytorch.callbacks.LearningRateMonitor             
-│         logging_interval: step                                                
-│                                                                               
-├── data
-│   └── train: gsm8k_test                                                       
-│       valid: gsm8k_test                                                       
-│       tokenizer_name_or_path: HuggingFaceTB/SmolLM-135M                       
-│       wrap: false                                                             
-│       cache_dir: /home/pablo/ML-P2-LAW/experiments_pablo/data_cache           
-│       data_path: /home/pablo/ML-P2-LAW/github/law/data/gsm8k_test.json        
-│       separator: \n                                                           
-│       streaming: false                                                        
-│       insert_train_eos: true                                                  
-│       insert_valid_eos: true                                                  
-│                                                                               
-├── model
-│   └── name: small-loop                                                        
-│       type: dit_loop                                                          
-│       hidden_size: 768                                                        
-│       cond_dim: 128                                                           
-│       length: 512                                                             
-│       n_blocks: 12                                                            
-│       n_heads: 12                                                             
-│       dropout: 0.1                                                            
-│       mode_embedding: false                                                   
-│       block: prenorm                                                          
-│       norm: layer                                                             
-│       norm_eps: null                                                          
-│       embed_norm: false                                                       
-│       embed_norm_init: null                                                   
-│       spectral_norm: false                                                    
-│       spectral_norm_iters: 1                                                  
-│                                                                               
-├── strategy
-│   └── _target_: lightning.pytorch.strategies.DDPStrategy                      
-│       find_unused_parameters: false                                           
-│                                                                               
-├── noise
-│   └── type: log-linear                                                        
-│       eps: 0.001                                                              
-│       alpha_min: null                                                         
-│       alpha_max: null                                                         
-│       adaptive: false                                                         
-│                                                                               
-├── lr_scheduler
-│   └── _target_: transformers.get_constant_schedule_with_warmup                
-│       num_warmup_steps: 2500                                                  
-│                                                                               
-├── prior
-│   └── type: none                                                              
-│       latent_width: 0                                                         
-│       latent_height: 0                                                        
-│                                                                               
-├── algo
-│   └── name: law                                                               
-│       backbone: dit                                                           
-│       parameterization: mean                                                  
-│       time_conditioning: true                                                 
-│       T: 0                                                                    
-│       causal_attention: false                                                 
-│       adaLN: true                                                             
-│       diffusion_type: uniform                                                 
-│       loss: elbo                                                              
-│       pass_objective: mean                                                    
-│       pass_count_probabilities:                                               
-│       - 0                                                                     
-│       - 1                                                                     
-│       stop_gradient_between_passes: true                                      
-│       advance_time_between_passes: true                                       
-│       dt: 0.001953125                                                         
-│       carry_regularization:                                                   
-│         temperature:                                                          
-│           enabled: false                                                      
-│           range_scale: 2.0                                                    
-│           resample_per_pass: false                                            
-│         gaussian_std: 0.0                                                     
-│         rotation_fraction: 0.0                                                
-│                                                                               
-└── sampler
-    └── predictor: law                                                          
-        steps: 64                                                               
-        steps_policy: full                                                      
-        noise_removal: ancestral                                                
-        temperature_schedule: constant-1.0                                      
-        use_float64: false                                                      
-        p_nucleus: 1.0                                                          
-        num_sample_batches: 2                                                   
-        num_sample_log: 2                                                       
-                                                                                
-[2026-11-14 15:42:27,622][__main__][INFO] - Starting GSM8K eval.
-Seed set to 1
-/home/pablo/ML-P2-LAW/experiments_pablo/.venv/lib/python3.12/site-packages/lightning/pytorch/utilities/migration/utils.py:56: The loaded checkpoint was produced with Lightning v2.6.5, which is newer than your current Lightning version: v2.5.1
-/home/pablo/ML-P2-LAW/experiments_pablo/.venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py:1617: FutureWarning: `clean_up_tokenization_spaces` was not set. It will be set to `True` by default. This behavior will be deprecated in transformers v4.45, and will be then set to `False` by default. For more details check this issue: https://github.com/huggingface/transformers/issues/31884
-  warnings.warn(
-[2026-11-14 15:42:30,625][dataloader][INFO] - Preparing GSM8K test dataset from /home/pablo/ML-P2-LAW/github/law/data/gsm8k_test.json
-Tokenizing GSM8K test:   0%|          | 0/1319 [00:00<?, ? examples/s]Tokenizing GSM8K test:  26%|██▌       | 338/1319 [00:00<00:00, 3364.35 examples/s]Tokenizing GSM8K test:  52%|█████▏    | 691/1319 [00:00<00:00, 3455.25 examples/s]Tokenizing GSM8K test:  89%|████████▉ | 1172/1319 [00:00<00:00, 3147.46 examples/s]Tokenizing GSM8K test: 100%|██████████| 1319/1319 [00:00<00:00, 3201.81 examples/s]
-Saving the dataset (0/1 shards):   0%|          | 0/1319 [00:00<?, ? examples/s]Saving the dataset (1/1 shards): 100%|██████████| 1319/1319 [00:00<00:00, 498943.63 examples/s]Saving the dataset (1/1 shards): 100%|██████████| 1319/1319 [00:00<00:00, 486269.40 examples/s]
-Rank 0 sampling:   0%|          | 0/165 [00:00<?, ?it/s]Rank 0 sampling:   1%|          | 1/165 [00:29<1:21:17, 29.74s/it]Rank 0 sampling:   1%|          | 2/165 [00:59<1:20:50, 29.76s/it]Rank 0 sampling:   2%|▏         | 3/165 [01:28<1:19:26, 29.42s/it]Rank 0 sampling:   2%|▏         | 4/165 [01:56<1:17:18, 28.81s/it]Rank 0 sampling:   3%|▎         | 5/165 [02:24<1:16:13, 28.58s/it]Rank 0 sampling:   4%|▎         | 6/165 [02:53<1:15:47, 28.60s/it]Rank 0 sampling:   4%|▍         | 7/165 [03:21<1:14:52, 28.44s/it]Rank 0 sampling:   5%|▍         | 8/165 [03:49<1:14:02, 28.29s/it]Rank 0 sampling:   5%|▌         | 9/165 [04:17<1:13:41, 28.34s/it]Rank 0 sampling:   6%|▌         | 10/165 [04:45<1:13:02, 28.28s/it]Rank 0 sampling:   7%|▋         | 11/165 [05:14<1:12:34, 28.27s/it]Rank 0 sampling:   7%|▋         | 12/165 [05:43<1:13:17, 28.74s/it]Rank 0 sampling:   8%|▊         | 13/165 [06:13<1:13:43, 29.10s/it]Rank 0 sampling:   8%|▊         | 14/165 [06:44<1:14:11, 29.48s/it]Rank 0 sampling:   9%|▉         | 15/165 [07:14<1:13:57, 29.58s/it]Rank 0 sampling:  10%|▉         | 16/165 [07:43<1:13:25, 29.57s/it]Rank 0 sampling:  10%|█         | 17/165 [08:13<1:12:48, 29.52s/it]Rank 0 sampling:  11%|█         | 18/165 [08:42<1:12:23, 29.55s/it]Rank 0 sampling:  12%|█▏        | 19/165 [09:12<1:12:09, 29.66s/it]Rank 0 sampling:  12%|█▏        | 20/165 [09:42<1:11:50, 29.73s/it]Rank 0 sampling:  13%|█▎        | 21/165 [10:11<1:11:05, 29.62s/it]Rank 0 sampling:  13%|█▎        | 22/165 [10:41<1:10:23, 29.54s/it]Rank 0 sampling:  14%|█▍        | 23/165 [11:10<1:09:27, 29.35s/it]Rank 0 sampling:  15%|█▍        | 24/165 [11:40<1:09:28, 29.56s/it]Rank 0 sampling:  15%|█▌        | 25/165 [12:09<1:09:01, 29.58s/it]Rank 0 sampling:  16%|█▌        | 26/165 [12:39<1:08:25, 29.54s/it]Rank 0 sampling:  16%|█▋        | 27/165 [13:08<1:08:07, 29.62s/it]Rank 0 sampling:  17%|█▋        | 28/165 [13:38<1:07:28, 29.55s/it]Rank 0 sampling:  18%|█▊        | 29/165 [14:08<1:07:33, 29.80s/it]Rank 0 sampling:  18%|█▊        | 30/165 [14:38<1:07:16, 29.90s/it]Rank 0 sampling:  19%|█▉        | 31/165 [15:09<1:07:04, 30.03s/it]Rank 0 sampling:  19%|█▉        | 32/165 [15:39<1:06:27, 29.98s/it]Rank 0 sampling:  20%|██        | 33/165 [16:08<1:05:46, 29.90s/it]Rank 0 sampling:  21%|██        | 34/165 [16:38<1:05:18, 29.91s/it]Rank 0 sampling:  21%|██        | 35/165 [17:08<1:04:39, 29.84s/it]Rank 0 sampling:  22%|██▏       | 36/165 [17:38<1:04:04, 29.80s/it]Rank 0 sampling:  22%|██▏       | 37/165 [18:07<1:03:30, 29.77s/it]Rank 0 sampling:  23%|██▎       | 38/165 [18:37<1:02:54, 29.72s/it]Rank 0 sampling:  24%|██▎       | 39/165 [19:07<1:02:20, 29.69s/it]Rank 0 sampling:  24%|██▍       | 40/165 [19:36<1:01:47, 29.66s/it]Rank 0 sampling:  25%|██▍       | 41/165 [20:06<1:01:27, 29.74s/it]Rank 0 sampling:  25%|██▌       | 42/165 [20:36<1:00:55, 29.72s/it]Rank 0 sampling:  26%|██▌       | 43/165 [21:06<1:00:35, 29.80s/it]Rank 0 sampling:  27%|██▋       | 44/165 [21:35<59:44, 29.62s/it]  Rank 0 sampling:  27%|██▋       | 45/165 [22:04<58:53, 29.44s/it]Rank 0 sampling:  28%|██▊       | 46/165 [22:32<57:33, 29.02s/it]Rank 0 sampling:  28%|██▊       | 47/165 [23:00<56:22, 28.67s/it]Rank 0 sampling:  29%|██▉       | 48/165 [23:28<55:27, 28.44s/it]Rank 0 sampling:  30%|██▉       | 49/165 [23:56<54:37, 28.25s/it]Rank 0 sampling:  30%|███       | 50/165 [24:23<53:53, 28.12s/it]Rank 0 sampling:  31%|███       | 51/165 [24:52<53:50, 28.34s/it]Rank 0 sampling:  32%|███▏      | 52/165 [25:21<53:37, 28.47s/it]Rank 0 sampling:  32%|███▏      | 53/165 [25:49<52:57, 28.37s/it]Rank 0 sampling:  33%|███▎      | 54/165 [26:17<52:23, 28.32s/it]Rank 0 sampling:  33%|███▎      | 55/165 [26:45<51:39, 28.17s/it]Rank 0 sampling:  34%|███▍      | 56/165 [27:13<51:03, 28.11s/it]Rank 0 sampling:  35%|███▍      | 57/165 [27:41<50:33, 28.09s/it]Rank 0 sampling:  35%|███▌      | 58/165 [28:09<50:10, 28.13s/it]Rank 0 sampling:  36%|███▌      | 59/165 [28:37<49:37, 28.09s/it]Rank 0 sampling:  36%|███▋      | 60/165 [29:05<49:02, 28.02s/it]Rank 0 sampling:  37%|███▋      | 61/165 [29:33<48:30, 27.98s/it]Rank 0 sampling:  38%|███▊      | 62/165 [30:02<48:27, 28.23s/it]Rank 0 sampling:  38%|███▊      | 63/165 [30:31<48:35, 28.59s/it]Rank 0 sampling:  39%|███▉      | 64/165 [31:01<48:30, 28.82s/it]Rank 0 sampling:  39%|███▉      | 65/165 [31:31<48:35, 29.15s/it]Rank 0 sampling:  40%|████      | 66/165 [32:01<48:47, 29.57s/it]Rank 0 sampling:  41%|████      | 67/165 [32:31<48:13, 29.53s/it]Rank 0 sampling:  41%|████      | 68/165 [32:59<47:22, 29.31s/it]Rank 0 sampling:  42%|████▏     | 69/165 [33:29<47:13, 29.51s/it]Rank 0 sampling:  42%|████▏     | 70/165 [33:59<46:31, 29.39s/it]Terminated                 python -u -m main mode=gsm8k_eval eval.checkpoint_path="${CKPT_PATH}" data=gsm8k-test data.tokenizer_name_or_path=HuggingFaceTB/SmolLM-135M data.data_path="${REPO_ROOT}/data/gsm8k_test.json" data.cache_dir="${CACHE_DIR}" model=small-loop model.length=512 model.mode_embedding=False algo=law sampler=law sampler.steps="${STEPS}" sampler.temperature_schedule=constant-"${TEMPERATURE}" gsm8k.bootstrap_size=1000 gsm8k.output_dir="${OUTPUT_DIR}" loader.eval_batch_size=128 trainer.num_nodes="${NUM_NODES}" trainer.devices="${DEVICES}" hydra.run.dir="${OUTPUT_DIR}"

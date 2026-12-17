@@ -1,7 +1,0 @@
-{
-  "official/180": {
-    "accuracy": 0.9605,
-    "correct": 1921,
-    "total": 2000
-  }
-}

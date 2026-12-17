@@ -3,18 +3,16 @@
 #
 #   source scripts/scicore/env.sh
 #
-# Pablo's rule (experiments_pablo/AGENTS.md, "Pablo's compute clusters"): create, edit or delete
-# nothing outside the repo's folder. Every tool and cache that would default to the home
-# directory (~/.cache, ~/.local, ~/.config, ~/.nv, ~/.triton, ~/.ipython, ...) is pointed into the
-# repo's git-ignored .cache/ instead. No module is loaded: the venv brings its own CUDA runtime
-# (torch wheels) and its own Python (uv-managed, in .cache/uv-python).
-#
-# AGENT_DOCUMENTATION.md §10 describes the sciCORE setup; this file changes nothing locally.
+# Nothing is created, edited or deleted outside the repo's folder: every tool and cache that would
+# default to the home directory (~/.cache, ~/.local, ~/.config, ~/.nv, ~/.triton, ~/.ipython, ...)
+# is pointed into the repo's git-ignored .cache/ instead. No module is loaded: the venv brings its
+# own CUDA runtime (torch wheels) and its own Python (uv-managed, in .cache/uv-python).
+# Sourcing this file changes nothing outside the current shell, apart from creating these folders.
 
 _law_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export LAW_ROOT="$_law_root"
 
-# uv (a static binary, extracted from its PyPI wheel into .cache/tools/uv; no installer ran) and
+# uv (a static binary, extracted from its PyPI wheel into .cache/tools/uv, so no installer runs) and
 # everything it writes: package cache, managed Pythons, tools.
 export PATH="$_law_root/.cache/tools/uv:$PATH"
 export UV_CACHE_DIR="$_law_root/.cache/uv"
@@ -32,7 +30,7 @@ export XDG_CONFIG_HOME="$_law_root/.cache/xdg/config"
 export XDG_STATE_HOME="$_law_root/.cache/xdg/state"
 export PIP_CACHE_DIR="$_law_root/.cache/pip"
 export PYTHONNOUSERSITE=1               # ignore ~/.local/lib/python3.x/site-packages
-export PYTHONPYCACHEPREFIX="$_law_root/.cache/pycache"   # no __pycache__ in github/law
+export PYTHONPYCACHEPREFIX="$_law_root/.cache/pycache"   # no __pycache__ in src/ or external/law
 export HF_HOME="$_law_root/.cache/huggingface"
 export TORCH_HOME="$_law_root/.cache/torch"
 export TORCHINDUCTOR_CACHE_DIR="$_law_root/.cache/torchinductor"

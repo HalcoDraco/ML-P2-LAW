@@ -1,3 +1,0 @@
-script: schedule_sweep.py
-model: sudoku-hard
-arguments: []

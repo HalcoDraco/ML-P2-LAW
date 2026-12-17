@@ -1,12 +1,4 @@
-[submodule "hf/law"]
-	path = hf/law
-	url = https://huggingface.co/nadjushenka12/law
-	branch = main
-[submodule "github/law"]
-	path = github/law
+[submodule "external/law"]
+	path = external/law
 	url = https://github.com/ilievanadezhda/law
-	branch = main
-[submodule "hf/LAW-cs433"]
-	path = hf/LAW-cs433
-	url = https://huggingface.co/aerdna/LAW-cs433
 	branch = main

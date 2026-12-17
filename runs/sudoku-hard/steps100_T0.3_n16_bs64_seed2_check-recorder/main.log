@@ -1,4 +1,0 @@
-[2026-11-16 19:06:30,187][__main__][INFO] - Starting Sudoku eval.
-[2026-11-16 19:06:31,782][dataloader][INFO] - Loading sudoku dataset from /home/pablo/ML-P2-LAW/experiments_pablo/data_cache/sudoku_hard_first16/sudoku_hard_train48000_valid2000_seed42.
-[2026-11-16 19:06:38,218][__main__][INFO] - Sudoku accuracy: 14/16 (87.50%)
-[2026-11-16 19:06:38,218][__main__][INFO] - Results saved to /home/pablo/ML-P2-LAW/experiments_pablo/runs/sudoku-hard/steps100_T0.3_n16_bs64_seed2_check-recorder/results.json

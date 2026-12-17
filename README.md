@@ -1,183 +1,136 @@
-# ML-P2-LAW
+# Better Starts, Earlier Stops: Training and Adaptive Inference in LAW
 
-Our team's repo for the LAW research project with the lab (paper: [*Loopholing All the Way: Language Modeling with pure Self-Conditioning*](https://arxiv.org/abs/2610.30068)). Everything we write goes here: code, notebooks, notes and results.
+Code for our EPFL CS-433 Project 2 (Machine Learning for Science) on LAW (*Loopholing All the Way*, arXiv 2610.30068).
 
-## Goal
+Pablo González Monfort, Roger Baiges Trilla, Jacobo Romero Díaz (EPFL), Andrea Miele (Universität Basel).
 
-**Find out when to stop reasoning in the LAW model.** LAW refines a continuous state for a fixed number of steps and turns it into tokens only after the last one. We want to know when that refinement can stop without losing accuracy, judging from signals visible during sampling: how confident the model is, how much its prediction still changes between steps, and whether the answer has stopped changing. Stopping early saves compute and can keep a correct answer from being overwritten. The papers in `related_work/` (Prophet, SchED, *Time Is a Feature*) ask the same question for other diffusion language models; we borrow their ideas. [AGENTS.md](AGENTS.md#research-objective) has the details.
+## Overview
 
-## What's in here
+We study how LAW learns from its own intermediate states and how to recognize when a prediction is ready to return or a run should restart. The experiments cover hard Sudoku, Maze-Hard, and Python program synthesis for GSM8K. This repository includes the training and evaluation code, the recorded job configurations, and the evidence needed to rebuild the figures and tables below on a CPU.
 
-| Folder | What it is | Can we edit it? |
-|---|---|---|
-| `hf/law/` | The lab's main [Hugging Face repo](https://huggingface.co/nadjushenka12/law): OWT and TinyGSM checkpoints, plus READMEs describing each run | No, read-only |
-| `hf/LAW-cs433/` | The lab's [Hugging Face repo for hard Sudoku and Maze](https://huggingface.co/aerdna/LAW-cs433): 3 Sudoku and 4 Maze checkpoints, with their configs | No, read-only |
-| `github/law/` | The lab's [code](https://github.com/ilievanadezhda/law): training, sampling and evaluation | No, read-only |
-| `models.toml` | The models we can run: one of the lab's sampling scripts plus a released checkpoint, with the paper's numbers | Yes |
-| `scripts/` | Our tools: `lab.sh` for the lab folders, and the scripts that set up the environment, download checkpoints, run and record models, build the dashboard and share recordings | Yes |
-| `shims/`, `env/` | Local patches that run the lab's code without flash-attn on a small GPU; the pinned packages of our venv | Yes |
-| `dashboard/` | A static page that plots every recording. Its data (`dashboard/data/`) is built locally | Yes (`data/` is never committed) |
-| `runs/` | Results of the lab's own evaluation, one folder per model | Yes |
-| `AGENT_DOCUMENTATION.md`, `NOTATION.md` | Every procedure in detail; the notation and the definitions of the recorded metrics | Yes |
-| `experiments_pablo/` | Pablo's research plan and notebook, and his studies (`settled_wrong_detection/`, `long_refinement/`, `config_sweep/`) | Pablo's |
-| [BAIGES/](BAIGES/README.md) | Internal-state coordination, representation geometry and prompt-revision experiments, with compact evidence, reproducible analyses and the editable report | Yes |
-| `related_work/` | PDFs of the related papers and a diagram comparing the samplers | Yes |
-| `checkpoints/`, `data_cache/`, `raw_data/`, `exports/`, `.venv/`, `.cache/` | Downloaded checkpoints, datasets, recordings, archives of recordings, the Python environment and caches, created on demand | Local only, never committed |
-| Anything else | Our own work | Yes, commit and push freely |
+## Repository structure
 
-## How the lab folders work
+| Path | Contents |
+|---|---|
+| `src/law_refinement/` | Our Python package, installed in editable mode by the setup |
+| `src/law_refinement/common/` | Shared tools to run LAW: model registry, checkpoint downloads, datasets, scoring, per-pass recordings ([notation and recorded quantities](src/law_refinement/common/NOTATION.md)) |
+| `src/law_refinement/training/` | Training LAW on its own intermediate states, the team's checkpoints, and the other trainings we tried ([README](src/law_refinement/training/README.md)) |
+| `src/law_refinement/schedule_sweep/` | Inference time and temperature schedule sweep ([README](src/law_refinement/schedule_sweep/README.md)) |
+| `src/law_refinement/adaptive_stopping/` | Settled detection and restarts of doomed runs ([README](src/law_refinement/adaptive_stopping/README.md)) |
+| `src/law_refinement/interpretability/` | Latent structure, state reuse after prompt edits and clock alignment ([README](src/law_refinement/interpretability/README.md)) |
+| `src/shims/` | Patches that run the lab's LAW code on our setup, put on `PYTHONPATH` by our scripts (not part of the package) |
+| `scripts/` | Command-line entry points: setup, downloads, one command per result |
+| `configs/` | The model registry (`models.toml`) and one configuration per part, e.g. the checkpoints of the adaptive-stopping study |
+| `notebooks/` | Reports as Jupyter notebooks, each cell calling one function of the package |
+| `data/` | Small data shipped with the code |
+| `results/` | Derived results used by the report, and the figures and tables made from them |
+| `tests/` | Unit tests |
+| `external/` | Third-party code: the lab's LAW implementation |
+| `other_experiments/` | Exploratory experiments and additional views ([README](other_experiments/README.md)) |
+| `outputs/` | Large outputs of the pipelines (recordings, fits, scores), written on demand; not in git |
 
-`github/law/` and every folder in `hf/` are **git submodules**: the lab's repos, nested inside ours. Our repo doesn't store their files, only which version of each we're using. Everyone on the team therefore gets exactly the same version. When the lab updates their repos, we choose when to move to the new version.
+## Installation
 
-We can't push to the lab's repos, and pushing from these folders is disabled. **Don't edit files inside them**, because changes there can't be committed to our repo. To modify the lab's code, copy it into one of our own folders and edit the copy.
-
-**The checkpoints aren't in git.** The `.ckpt` files under `hf/` are small placeholder files. The real ones in `hf/law/` are about 2.5 GB each, about 249 GB for all 99, which is far too big for GitHub. Download only the ones you need (see below).
-
-**The lab uses more than one Hugging Face repo.** Each one gets its own folder in `hf/`. When the lab puts checkpoints in a new repo, add it with `scripts/lab.sh add <owner>/<name>` (it becomes `hf/<name>`), then commit `.gitmodules` and the new folder on their own.
-
-## Getting started
+The setup uses Linux, Python 3.12, and `uv`. Clone with submodules to get the lab's LAW code at the pinned revision. [uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```bash
-git clone git@github.com:HalcoDraco/ML-P2-LAW.git
+git clone --branch ML-delivery --recurse-submodules https://github.com/HalcoDraco/ML-P2-LAW.git
 cd ML-P2-LAW
-scripts/lab.sh init               # fetches every lab repo (a few MB, no checkpoints)
-scripts/setup_env.sh              # .venv: Python 3.12 and the lab's packages (needs uv)
+scripts/setup_env.sh           # installs the pinned requirements and this package in .venv
+source .venv/bin/activate
 ```
 
-Use a plain `git clone`, without `--recurse-submodules`, and let `init` do the rest. If you have git-lfs installed, a recursive clone may start downloading all 249 GB.
+For an existing clone with an empty `external/law`, run `git submodule update --init external/law`. The setup installs the versions in [requirements.txt](requirements.txt), including PyTorch 2.7.0 with CUDA 12.6 wheels. Rendering the adaptive-stopping PDFs also requires a TeX distribution with LaTeX and `newtx` (`newtxtext` and `newtxmath`).
 
-`setup_env.sh` creates `.venv/` with **Python 3.12**, the lab's version, using [uv](https://docs.astral.sh/uv/), and installs `env/requirements.txt` (torch 2.7.0, numpy 1.26.4, the lab's pins). The venv includes the Hugging Face CLI that `scripts/download.sh` uses. You don't need `pip install huggingface_hub`, which fails on Debian/Ubuntu anyway (`externally-managed-environment`, PEP 668). Only `scripts/lab.sh download` needs a system-wide `hf`: `pipx install huggingface_hub`.
+The bundled analyses and tests run on a CPU. We used NVIDIA L40S GPUs for the main training comparisons and A100 40 GB GPUs for adaptive inference and the independent Maze study. The per-study instructions below describe the original batch sizes and resources.
 
-Run every command below from the repo root.
+## Data
 
-**Only viewing the dashboard?** Run `setup_env.sh`, import a teammate's recordings ([Sharing recordings](#sharing-recordings)), then build it ([The dashboard](#the-dashboard)). That needs neither a checkpoint nor the GPU.
+| Dataset | Preparation and scoring |
+|---|---|
+| Hard Sudoku | `python -m law_refinement.common.sudoku_data --difficulty hard` generates LAW's seed-42 split of 48,000 training and 2,000 validation puzzles with 30 givens. A solution must exactly match the target grid. |
+| Maze-Hard | `python -m law_refinement.common.maze_data` generates LAW's seed-42 split of 1,000 training and 1,000 validation mazes on 20×20 grids with a shortest route of at least 71 cells. Any valid shortest path counts. The independent Maze study uses 5,000 fresh boards with seed `43313`. |
+| GSM8K and TinyGSM | The lab's loader fetches the 1,319 official GSM8K test problems and the SmolLM tokenizer through Hugging Face. The GSM8K scorer checks the number returned by the generated program. The training tools use TinyGSM for ordinary updates and GSM8K training questions for revision batches. |
+| Adaptive inference | `data/adaptive_stopping/splits.json` identifies the problems assigned to splits A and B. Each split includes 1,000 Sudoku puzzles, 500 mazes, and 128 GSM8K questions. Fitting, cross-validation and cutoff choice use A, with every run of a problem kept in the same fold. B supplies held-out results. |
+| Interpretability | `data/interpretability/` holds the inputs and recorded evidence for the edit, geometry and clock analyses, including GSM-Plus examples. The interpretability README describes the protocols and the command to check the evidence hashes. |
 
-**On the sciCORE cluster** (Basel's A100s; Pablo's account), run `source scripts/scicore/env.sh` first in every shell and job. It keeps every cache and tool inside the repo. The cluster has no `uv`, so a copy lives in `.cache/tools/uv/`. Datasets, recordings and analyses run as Slurm jobs (`scripts/scicore/*.sbatch`), never on the login node. [AGENT_DOCUMENTATION.md §10](AGENT_DOCUMENTATION.md#10-scicore-the-a100-cluster-of-the-university-of-basel) has the setup, the measured speeds and the job scripts. Recordings made there differ from those of another GPU, so don't mix machines in one comparison.
+The full inference recordings and fits are generated under `outputs/`. The adaptive-stopping notebooks contain executed outputs, and `results/` holds the data used by the figure and table commands. [Adaptive-stopping inputs and pipeline](src/law_refinement/adaptive_stopping/README.md)
 
 ## Models
 
-Everything we run is a **model**: one of the lab's sampling scripts plus a checkpoint the lab released. The models are listed in [`models.toml`](models.toml), and every script takes a model name. To see them, with their task and whether their checkpoint is downloaded:
+The model registry pins the source revision and SHA-256 of each checkpoint. The lab's released models include `sudoku-hard`, `maze-hard`, `gsm8k-ft15k` and `gsm8k-ft50k`. The adaptive-stopping experiments use `sudoku-persistent-8-injection`, `maze-persistent-8`, and `gsm8k-correction` from the team's Hugging Face repository. To download the team checkpoints, use a token with repository access via `HF_TOKEN` or run `HF_HOME="$PWD/.cache/huggingface" hf auth login`. [Model registry](configs/models.toml) · [Team checkpoints](https://huggingface.co/jromerodiaz/law-epfl-unibas)
 
 ```bash
-.venv/bin/python scripts/registry.py
+python -m law_refinement.common.registry
+scripts/download.sh maze-hard
+scripts/download.sh sudoku-persistent-8-injection
 ```
 
-| Model | Task | What |
+`download.sh` writes to `checkpoints/` and verifies the SHA-256 of every required file, including files already present. The training README maps evaluation rows and uploaded checkpoints to job recipes. [Training and checkpoint provenance](src/law_refinement/training/README.md)
+
+## Reproducing the results
+
+Use the commands from the repository root after activating `.venv`. The CPU commands use the bundled evidence.
+
+### Training on model-generated states
+
+The recipes in `configs/training/` record the Hydra configuration of each run. The training README maps Tables 1, A22 and A23 to their source jobs and explains how to change a parameter. [Training recipes](src/law_refinement/training/README.md)
+
+| What | Command or file | Hardware and time |
 |---|---|---|
-| `gsm8k-ft50k` | GSM8K | LAW fine-tuned from Duo for 50k steps: the paper's main GSM8K result |
-| `gsm8k-ft15k`, `gsm8k-scratch` | GSM8K | The same run at 15k steps; LAW trained from scratch |
-| `sudoku-hard`, `sudoku-hard-seed2`, `sudoku-hard-seed3` | hard Sudoku | Three training seeds of the paper's main Sudoku run |
-| `maze-hard`, `maze-hard-seed2`, `maze-hard-seed3` | Maze (20×20) | Three training seeds of the paper's main Maze run |
-| `maze-hard-noreg` | Maze (20×20) | The same run without temperature regularization |
+| One recipe, on this machine's GPU | `python -m law_refinement.training.run run <recipe>`, e.g. `training/sudoku/table2-from-scratch/36327396-train` (Table 1, Persistent States 75/25, Sudoku); `--set <key>=<value>` changes one parameter | One GPU. We used one NVIDIA L40S per training: 4–8 h for Sudoku, 36–48 h for Maze |
+| The same as a Slurm job | `SLURM_ACCOUNT=<account> python -m law_refinement.training.run submit <job ID>` (`scripts/training/batch.sh`) | The job's resources are in `configs/training/catalog.json` |
+| What a recipe passes to the lab's `main.py` | `python -m law_refinement.training.run compose <recipe>` | CPU, seconds |
+| Table 1 paired confidence intervals and Holm-adjusted p-values | `python -m law_refinement.training.paired_accuracy scratch` reads the bundled per-problem outcomes | CPU, seconds |
+| The team's GSM8K checkpoint `gsm8k-correction` | `python -m law_refinement.training.post_training.maths ...` (README: [Post-training](src/law_refinement/training/README.md#post-training-gsm8k-program-correction-and-maze-targets)) | One GPU and an OpenAI API key for the teacher |
+| Maze equivalent-path figures A8–A9 | `python -m law_refinement.training.post_training.maze_figures` | CPU, seconds |
 
-When the lab releases new checkpoints, they become new entries in `models.toml` (AGENT_DOCUMENTATION.md §4.7).
+### Inference schedule sweep
 
-**Download a model's checkpoint:**
+The sweep evaluates five time schedules at seven temperature settings on each task. The recorded Slurm jobs are in `configs/schedule_sweep/`. [Schedule definitions and evaluation protocol](src/law_refinement/schedule_sweep/README.md)
 
-```bash
-scripts/download.sh gsm8k-ft50k        # 2.7 GB
-scripts/download.sh sudoku-hard        # 457 MB
-scripts/download.sh maze-hard          # 128 MB
-```
-
-Checkpoints land in `checkpoints/`, at the same path as in `hf/law/` (`checkpoints/<name>/<path>` for another lab repo `hf/<name>`), and each download is checked against its sha256. `scripts/download.sh` also takes any file of a lab repo: `scripts/download.sh <path in hf/law>`, or `--repo LAW-cs433 <path>`. `scripts/lab.sh download` fetches the same files into the same place with a system-wide `hf`. The Sudoku puzzles and the mazes are generated, not downloaded: the first run of each task generates them once into `data_cache/` (about 13 min for Sudoku, 22 min for Maze).
-
-## Recording a run
-
-This runs a model and saves what it predicts after **every** step:
-
-```bash
-nvidia-smi                                   # check that the GPU is free first
-.venv/bin/python scripts/record_trajectories.py gsm8k-ft50k --num-examples 32 --steps 64 --temperature 0.3
-.venv/bin/python scripts/record_trajectories.py sudoku-hard --num-examples 128 --steps 256 --temperature 1
-.venv/bin/python scripts/record_trajectories.py maze-hard --num-examples 16 --steps 256 --temperature 1
-```
-
-| Option | Meaning | Default |
+| What | Command or file | Hardware and time |
 |---|---|---|
-| `<model>` | which model to run (`--list` shows them) | required |
-| `--num-examples` | first N problems: GSM8K test problems, Sudoku validation puzzles, or Maze validation mazes | 16 |
-| `--steps` | sampling steps (= NFE) | the lab script's: 512 GSM8K, 180 Sudoku, 800 Maze |
-| `--temperature` | sampling temperature T | 1 |
-| `--batch-size` | problems per batch | 4 GSM8K (fits a 6 GB GPU), 64 Sudoku, 16 Maze |
-| `--seed` | random seed: the random starting state and the sampling noise, not the problems | 1 |
-| `--state-update` | how the state moves between steps: `law` (the lab's sampler) or `flow` (a flow-matching step that moves only part of the way; NOTATION.md §3) | `law` |
-| `--init` | the starting state: `tokens` (the lab's random tokens) or `gauss` (random mixtures of tokens, $\mathrm{softmax}(\varepsilon/T)\,E$ with Gaussian $\varepsilon$; NOTATION.md §3) | `tokens` |
+| Figure A7, from the shipped table | `python -m law_refinement.schedule_sweep.figure` reads `results/schedule_sweep/accuracy.csv` and writes `results/schedule_sweep/schedules.pdf` | CPU, seconds |
+| Paired McNemar tests and Holm adjustment | `python -m law_refinement.schedule_sweep.paired_tests` reads the bundled discordance counts | CPU, seconds |
+| One cell: task, time schedule, temperature schedule | `python -m law_refinement.schedule_sweep.full <model> outputs/schedule_sweep/<name> --time-schedule <lab\|cosine\|log\|const1\|const0> --temperature <const2\|const1\|const0\|linear4\|...\|linear1>` | One GPU. We used one NVIDIA A100: under 30 min per cell at 256 passes |
+| The whole grid of a task | `python -m law_refinement.schedule_sweep.full <sudoku-hard\|maze-hard\|gsm8k-ft50k> outputs/schedule_sweep/<name>` | One A100 40 GB: at most 2 h for Sudoku-Hard or Maze-Hard; GSM8K ran in shards |
+| A recorded job on Slurm | `SLURM_ACCOUNT=<account> python -m law_refinement.schedule_sweep.run submit <recipe>` (`scripts/training/batch.sh`) | The job's resources are in `configs/schedule_sweep/catalog.json` |
 
-The output goes to a new folder `raw_data/<model>/steps<S>_T<T>_n<N>_bs<B>_seed<seed>_<date>/` (with `_gaussinit` and `_flow` before the date for `--init gauss` and `--state-update flow`). Time grows with problems × steps. On Pablo's RTX 2060, 16 GSM8K problems × 32 steps take about 1.5 min, 128 Sudoku puzzles × 256 steps about 3.5 min, and 16 mazes × 256 steps about 1.2 min.
+### Adaptive stopping
 
-Each recording also keeps **step 0**: the random starting state the first step reads (the random tokens, or the random mixtures of `--init gauss`), decoded and scored like a step. The dashboard shows it as the first step, so you can see what the model starts from. Only the generated part starts random: the prompt (the question, the puzzle, the maze) is fed clean at every step. The Sudoku clue cells and the maze walls you see in the generated grid are the model's own copy of the prompt, so they start random too.
+The code is in `src/law_refinement/adaptive_stopping/`. [Its README](src/law_refinement/adaptive_stopping/README.md) documents the labels, heads, routes, rules and stages, and how to run them. The checkpoints and the output folder are set in `configs/adaptive_stopping.toml`.
 
-A GSM8K problem is correct when the program the model writes returns the right answer. A Sudoku puzzle is correct when the whole grid equals its unique solution. A maze is correct when the grid marks a shortest path from S to G and copies every other cell of the maze; any shortest path counts, as in the paper, so the recording also keeps exact match with the one labelled path.
+| What | Command or file | Hardware and time |
+|---|---|---|
+| The report's figures and tables, from the shipped results | `python -m law_refinement.adaptive_stopping.pipeline.figures` writes `results/adaptive_stopping/{figures,tables}/` | CPU, about 20 s. The PDFs need LaTeX with the newtx fonts |
+| The numbers in the text | The executed notebooks in `notebooks/adaptive_stopping/`, and `results/adaptive_stopping/checkpoint_comparison.md` | None: the outputs are kept |
+| The whole study, from the checkpoints | `SLURM_ACCOUNT=<account> python scripts/adaptive_stopping/submit.py all` submits 33 Slurm jobs, which write to `outputs/adaptive_stopping/team_checkpoints/` | A100 40 GB GPUs: about 14 GPU-hours and 370 CPU core-hours |
+| Another checkpoint | Edit `[models]` and `output_dir` in `configs/adaptive_stopping.toml`, or set `ADAPTIVE_STOPPING_CONFIG` to an edited copy | The checkpoint needs the architecture of the lab's model for the task |
 
-## The dashboard
+### Interpreting LAW
 
-```bash
-.venv/bin/python scripts/build_dashboard.py   # raw_data/ -> dashboard/data/
-xdg-open dashboard/index.html                  # no server needed
-```
+The interpretability code studies the geometry of refinement states, tests whether those states can be reused after changes to a problem, and compares hidden states across pass budgets. The evidence is in `data/interpretability/` and the protocols are in `configs/interpretability/`. [Interpretability experiments](src/law_refinement/interpretability/README.md)
 
-Rebuild after every new recording. Recordings that have not changed are skipped.
+| What | Command or file | Hardware and time |
+|---|---|---|
+| Figures A4–A6 and Tables A17–A21 from bundled evidence | `python -m law_refinement.interpretability.run assets` writes `results/interpretability/{figures,tables,latex}/` | CPU, seconds |
+| Check the evidence hashes and the numbers | `python -m law_refinement.interpretability.run validate` | CPU, seconds |
+| New data from the checkpoints | `python -m law_refinement.interpretability.run collect revision --help` or use `full-width`, `dimensions`, or `clock` in place of `revision` | One GPU (collected with PyTorch 2.7.1, CUDA 12.8) |
 
-**Pick the run** in the experiment menu at the top of the page. It groups the runs by task. Within a task they are ordered by model, then by steps $N$, temperature $T$, number of problems and seed, and each sampler variant (`gauss init`, `flow update`) sits right under the run it pairs with. The experiments table and the list of the "Compare experiments" group use the same order. A GSM8K run shows the program as text at each step; a Sudoku or Maze run shows the grid. Steps start at 0, the random start.
+## Tests
 
-The **Slots** menu picks which slots the plots use: the generated content (the program, the blank cells, the open cells), the generated copies of the prompt (clues; walls, start and goal), GSM8K's tail (EOS and padding), all generated slots, or the **whole sequence**, which also shows the prompt in the problem views. Wherever a view mixes several kinds of slots, a thin colored strip on top of each token or cell says which kind it is.
-
-The **Settle detection** group asks when a problem has settled, so that sampling can stop: from its settling step on, the correctness of its decode no longer changes. It is off by default; tick it in the **Plots** panel. Pick a signal (entropy, log-gap, JS, TV, token changes, ...) and a threshold: each problem stops at the first step where its signal crosses the threshold, and keeps the answer decoded there. A stop counts as settled when it comes at or after the problem's settling step, and as early before it, even if the answer there happens to be scored right. The group sweeps every threshold and plots the share of problems stopped settled and the number of steps spent against it, marks the threshold that stops every problem settled at the fewest steps, compares the signals, and can make the threshold relax as sampling goes on. Thresholds are chosen per experiment, on the same problems they are scored on. For the same rules with cross-validation, run `.venv/bin/python scripts/stopping_rules.py` (no GPU, about 3 min).
-
-`dashboard/data/` is not committed, so a fresh clone must build it first; until then the page says "No data yet". The first build of a GSM8K recording also downloads its tokenizer (`HuggingFaceTB/SmolLM-135M`, a few MB) into `.cache/huggingface/`, so it needs network once. If it can't, the build still works but shows token ids instead of text; the next build with network fixes those experiments by itself. Sudoku and Maze need no download.
-
-A recording made before 2026-11-17 has no step 0. To add it, `.venv/bin/python scripts/add_step0.py --all` reruns each such recording, checks that the rerun gives the same results, and adds the step-0 files (it takes as long as the recordings did, on the GPU).
-
-## Sharing recordings
-
-Recordings (`raw_data/`) are not in git: they are too large. Send them as an archive instead:
+From the repository root, after the installation:
 
 ```bash
-python3 scripts/recordings.py list                   # your recordings
-python3 scripts/recordings.py export --all           # all of them -> exports/*.tar.gz
-python3 scripts/recordings.py export <tag>           # just one
-python3 scripts/recordings.py import <file.tar.gz>   # add the ones you don't have yet
+python -m unittest discover -s tests -t .
 ```
 
-Import never deletes or overwrites anything: it adds only the recordings you don't already have (compared by a hash of their contents, so it does not matter what the folders are called). If you have A, B, D and import an archive of A, B, C, you end up with A, B, C, D. Rebuild the dashboard afterwards. Adding step 0 to a recording changes its hash: if you imported it before 2026-11-17, delete your copy before importing it again, or you get a second one.
+The 175 tests took about 2½ minutes on a CPU. They use tiny simulated runs, Hydra recipe checks, and the bundled evidence without checkpoints or API keys.
 
-## The lab's own evaluation
+## External code, models and datasets
 
-To score only the final answers, as the paper does, run the lab's own script for a model through our wrapper, `scripts/run_lab_sample.sh`. It runs the lab script unmodified, with our venv, the flash-attn stand-in, checkpoints loaded on the CPU and every output in our folders:
-
-```bash
-NUM_EXAMPLES=32 STEPS=64 TEMPERATURE=0.3 scripts/run_lab_sample.sh gsm8k-ft50k
-NUM_EXAMPLES=128 STEPS=256 TEMPERATURE=1 scripts/run_lab_sample.sh sudoku-hard
-NUM_EXAMPLES=16 STEPS=256 TEMPERATURE=1 scripts/run_lab_sample.sh maze-hard
-.venv/bin/python scripts/summarize_runs.py     # table of all results
-```
-
-Results go to `runs/<model>/`. Without `NUM_EXAMPLES` it runs the whole evaluation set: for GSM8K that takes about 75 s × STEPS on a 6 GB RTX 2060. The wrapper also takes the path of any lab sampling script in place of a model name (AGENT_DOCUMENTATION.md §6).
-
-Run the lab's scripts directly only on a machine with flash-attn and a large GPU. By default they read and write inside `github/law/`, so point them at our folders, with absolute paths, because the scripts change directory:
-
-```bash
-CKPT_PATH=$PWD/checkpoints/owt/baselines/ar-400000.ckpt \
-OUTPUT_DIR=$PWD/runs/owt/baselines/ar \
-CACHE_DIR=$PWD/data_cache \
-  github/law/scripts/sample/owt/baselines/ar.sh
-```
-
-## Getting the lab's updates
-
-This shows the new commits and changed files in each lab repo. Then commit the new versions so the whole team moves to them:
-
-```bash
-scripts/lab.sh update
-git add <the folders it lists> && git commit -m "Bump lab repos" && git push
-```
-
-When a teammate has bumped the versions, a normal `git pull` moves your lab folders too (`init` turns this on).
-
-## Rules
-
-- Never commit checkpoints or other large files. GitHub rejects anything over 100 MB. `.gitignore` already blocks the usual checkpoint formats, `checkpoints/`, `data_cache/`, `raw_data/`, `dashboard/data/` and `exports/`.
-- Don't edit anything inside `hf/` or `github/law/`.
-- Bump the lab versions in a commit of their own. That way it's clear when results changed because the lab's code or checkpoints changed.
-- Check that the GPU is free (`nvidia-smi`) before a run: only one fits at a time on a small GPU.
+- **Model and implementation.** Deschenaux et al., *Loopholing All the Way*. The pinned lab implementation includes the LAW backbone, training loop, sampler and evaluators. [LAW paper](https://arxiv.org/abs/2610.30068) · [Lab repository](https://github.com/ilievanadezhda/law) · [Math checkpoints](https://huggingface.co/nadjushenka12/law) · [Sudoku and Maze checkpoints](https://huggingface.co/aerdna/LAW-cs433)
+- **Architecture and tokenizer.** The implementation builds on Duo (Sahoo et al.), DiT (Peebles and Xie), and the SmolLM tokenizer for math. [Duo](https://proceedings.mlr.press/v267/sahoo25a.html) · [DiT](https://arxiv.org/abs/2212.09748) · [SmolLM](https://huggingface.co/HuggingFaceTB/SmolLM-135M)
+- **Data.** LAW's benchmark implementations derive from Kim et al. for Sudoku and Wang et al. for Maze. Math uses GSM8K (Cobbe et al.) and TinyGSM (Liu et al.). Interpretability also uses GSM-Plus (Li et al.). [Sudoku](https://arxiv.org/abs/2510.01384) · [Maze](https://arxiv.org/abs/2506.21734) · [GSM8K](https://arxiv.org/abs/2110.14168) · [TinyGSM](https://arxiv.org/abs/2312.09241) · [GSM-Plus](https://aclanthology.org/2024.acl-long.163/)
+- **Libraries.** The experiments use PyTorch, Lightning, Hydra, Transformers, scikit-learn, LightGBM, NumPy, pandas, SciPy, Matplotlib and seaborn. The GSM8K teacher uses the OpenAI API. [Package versions](requirements.txt)
