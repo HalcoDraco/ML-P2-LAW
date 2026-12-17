@@ -1,0 +1,28 @@
+\apage{State reuse after prompt edits}{app:state}
+From 544 puzzles, 608 mazes and 872 GSM8K questions, we select 500 per task solved at 64 passes with identical argmax tokens on the last three ($T=1$). Both arms fix the edited prompt. We keep the answer state or draw fresh noise, either restarting the schedule for each budget or holding $t\simeq 0.01563$ for 64 more passes.
+
+\begin{minipage}[b]{.46\linewidth}
+\centering\includegraphics[width=.93\linewidth]{revision_main.pdf}
+\captionof{figure}{Math accuracy (\%) after editing a solved problem. Both runs restart the clock.}\label{interp:revision_curves}
+\end{minipage}\hfill
+\begin{minipage}[b]{.50\linewidth}
+\centering\includegraphics[width=.91\linewidth]{revision_effect.pdf}
+\captionof{figure}{Gain from reuse for paired GSM-Plus edits. Shading gives 95\% intervals.}\label{fig:editgap}
+\end{minipage}
+
+\summarytable{Accuracy (\%) after 64 additional passes. The final column compares keeping and resetting the state with both clocks restarted. Bold marks gains or losses that survive Holm correction over 156 block sign-flip tests.}
+{interp:full_revision}{\footnotesize\renewcommand{\arraystretch}{.98}\input{tables/revision_full_table}}
+
+\summarytable{Effect of keeping the answer state in math, in percentage points. 95\% intervals use 5,000 resamples of 250 source pairs, preserving both directions of a swap. Both clocks restart.}
+{interp:math_budgets}{\footnotesize\tinput{math_budget_table}}
+
+\begin{minipage}[t]{.47\linewidth}
+\vspace{0pt}
+\captionof{table}{Full replacement at 64 passes. Both runs retain the state. Only the clock changes.}
+\label{interp:clock_control}
+\centering\footnotesize\tinput{revision_clock_control}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\linewidth}
+\vspace{0pt}
+Reusing a program helps most when quantities change. Rewording preserves the answer yet reduces accuracy by 32.6 points at 64 passes. After complete replacement, 295 of the 337 cases solved only by a fresh start yield a scorable but wrong number under reuse. Only four repeat the old number.
+\end{minipage}

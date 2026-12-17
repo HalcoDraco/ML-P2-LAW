@@ -1,0 +1,39 @@
+\apage{Training and schedule ablations}{app:training}
+\subsection{Time and temperature at inference}
+We compare the same initial tokens at 256 passes on 2,000 Sudoku puzzles, 1,000 mazes and 1,319 GSM8K questions (50k weights). For $u=(s-1)/(N-1)$ the linear and logarithmic schedules use $1-u$ and $1-\log(1+9u)/\log 10$. The lab grid uses the first $N$ points of $N+1$ evenly spaced times from 1 to $10^{-5}$. Temperatures with arrows use $T_s=T_0(1-u)$. Zero temperature takes the argmax limit.
+
+\summaryfigure{.83\linewidth}{schedules.pdf}
+{Accuracy (\%) by clock $t$ (rows) and temperature $T$ (columns). The separate lab baseline for GSM8K at $T=0.1$ scores 53.45\%. Each cell uses the entire evaluation split.}{fig:schedules}
+
+Changing temperature has a larger observable effect than switching between the varying clocks. On GSM8K the lab clock with $T$ decreasing from 2 to 0 solves 798/1,319, up from 705 at $T=0.1$. Changing the clock as well yields a best observed 806/1,319 ($+7.66$ pp, Holm-adjusted $p<.001$ across 103 baseline comparisons). The best gains in the same sweep are $+1.40$ pp on Sudoku and $+0.20$ pp on Maze. The Maze difference is inconclusive. These maxima were selected on the evaluation data.
+
+None of the 63 contrasts among varying clocks survives Holm correction across 210 clock tests. Holding $t$ fixed can be costly. Setting $t=0$ at $T=1$ costs 17.25 pp on Sudoku. In a separate alignment study on 123 math inputs at $T=0.1$, matching middle-block activations at equal $t$ across 32 and 128 passes lowers mean relative distance from 0.292 to 0.157 compared with matching pass indices. Only 44.7\% of final token sequences agree exactly. Similar internal progress can coexist with different decodes.
+
+\subsection{Training from scratch}
+Scratch runs use seed 1, PyTorch Lightning, one L40S, BF16, EMA weights, batch size 256 and AdamW ($\beta_1=.9$, $\beta_2=.999$, zero weight decay). We use 2,500 warm-up updates, learning rate $3\cdot10^{-4}$ and clipping at 1. We match estimated cost within task: $(M+2)F_0$ for rollouts with one backward pass and $3F_0$ per persistent update, where $F_0$ is one forward pass. On Maze, ordinary training uses NELBO and rollout variants use cross-entropy. Adaptive predictor fitting uses 119.6 CPU core-hours plus 10.6 minutes on A100 for the token predictor.
+
+\summarytable{Accuracy (\%) at 180 passes on Sudoku and 800 on Maze, $T=1$. Left and right panels have separate reference evaluations. The right panel gives changes with simultaneous 95\% intervals across ten tests.}
+{tab:curriculum}{\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrlrr@{}}
+\toprule
+Training states & Sudoku & Maze & Update schedule & Sudoku & Maze\\
+\midrule
+Released LAW & 95.95 & 86.40 & Released LAW & 95.80 & 86.80\\
+25\% rollouts & 94.15 & 88.60 & Linear to end & $+.80$\,\ci{-.50}{2.10} & $+2.80$\,\ci{-.20}{5.80}\\
+100\% rollouts & 95.70 & 70.50 & Exponential & $-1.45$\,\ci{-2.85}{-.05} & $\B{+4.40}$\,\ci{1.50}{7.30}\\
+25\% persistent & 94.40 & \textbf{89.90} & Linear to halfway & $-.85$\,\ci{-2.35}{.65} & $-4.20$\,\ci{-7.70}{-.70}\\
+100\% persistent & 95.20 & 59.80 & Longer chains & $-2.85$\,\ci{-4.55}{-1.25} & $+.30$\,\ci{-3.00}{3.60}\\
+\bottomrule
+\end{tabular*}}
+
+On Maze, the 25\% persistent variant gains 3.50 pp over its control (paired 95\% interval 1.30--5.70, Holm-adjusted $p=0.0491$). In the schedule study the exponential and linear-to-halfway variants each allocate 20,000 one-pass and 60,000 two-pass updates. The exponential schedule reduces the one-pass probability from 50\% to 12.5\% halfway and to zero at the end. The linear-to-halfway schedule removes those updates by the midpoint. The 8.6 pp gap between their observed accuracies motivates replication over seeds.
+
+\subsection{Fine-tuning from released checkpoints}
+\begin{minipage}[t]{.46\linewidth}
+\vspace{0pt}\captionof{table}{Fine-tuning without perturbations, at $T=1$, with 180 passes on Sudoku and 800 on Maze.}\label{tab:additional-fine-tuning}
+\centering\footnotesize\input{tables/fine-tuning-accuracy}
+\end{minipage}\hfill
+\begin{minipage}[t]{.51\linewidth}
+\vspace{0pt}
+In a separate Sudoku continuation, we insert correct or incorrect digit embeddings with probabilities $0.20-0.10t$ and $0.10+0.10t$. The selected run solves 1,953/2,000 puzzles (97.65\%, up from 96.05\%). Only marginal counts are available. The stopping study uses a different, persistent model.
+\end{minipage}

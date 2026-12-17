@@ -1,0 +1,50 @@
+\apage{Program correction in GSM8K}{app:math}
+\subsection{Training and checkpoint selection}
+The LAW study reports a peak around 15,000--20,000 updates for its two-pass math recipe. We use FT15k as the common starting point. We run 500 updates per variant with seed 433, batch 64, microbatch 16, peak learning rate $3\cdot10^{-6}$, 100 warm-up updates, cosine decay and gradient norm clipping at 1. Revision batches replace 5\%, 10\% or 25\% of scheduled TinyGSM batches. We sample a pass uniformly in the latter half of a 32- or 64-pass grid, then train the next prediction at $T=1$ with the preceding state detached.
+
+We keep programs that compute the correct value. Otherwise GPT-6 Luna (medium reasoning) receives the question, draft and reference solution, and proposes a small repair. Programs with no accepted numeric output can be rebuilt. We check length, tokenizer round-trip and numerical correctness. Execution on one input cannot guarantee a generally correct algorithm. No teacher participates in evaluation.
+
+\summarytable{EMA selection at 64 passes on 256 development questions, then comparison on 741 reserved questions. The revision counts refer to the full schedule. Ties within a run favor the earlier checkpoint.}
+{tab:selection}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Revision share & Batches at 32 / 64 & Selected update & Dev. / 256 & Confirmation / 741\\
+\midrule
+FT15k & --- & 0 & 167 & 487\\
+5\% & 19 / 6 & 450 & 173 & 478\\
+10\% & 38 / 12 & 200 & \textbf{175} & \textbf{494}\\
+25\% & 94 / 31 & 250 & 172 & 487\\
+\bottomrule
+\end{tabular*}}
+The 10\% schedule selects update 200, after 174 ordinary TinyGSM batches and 26 revision batches. Table~\ref{tab:repair-counts} accounts for every draft.
+
+\summarytable{Paired GSM8K results for the selected continuation. Each row compares the same questions and initial noise. The primary restricted checker and the broader laboratory grader accept different Python syntax.}
+{tab:gsm}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Evaluation & Passes & Questions & FT15k & Revised & Wins / losses & Gain (pp) [95\% CI]\\
+\midrule
+Official, restricted & 64 & 1,319 & 55.95 & 56.41 & 50 / 44 & $+.45$\,\ci{-.99}{1.90}\\
+Official, lab & 64 & 1,319 & 57.92 & 58.53 & 47 / 39 & $+.61$\,\ci{-.76}{1.97}\\
+Official, lab & 128 & 1,319 & 59.06 & 58.53 & 35 / 42 & $-.53$\,\ci{-1.82}{.76}\\
+Internal, lab & 64 & 3,154 & 64.11 & \textbf{65.25} & 118 / 82 & $+1.14$\,\ci{.25}{2.03}\\
+\bottomrule
+\end{tabular*}}
+
+\subsection{Evidence across evaluation sets}
+Both official 64-pass checks are inconclusive (exact $p=0.606$ and $0.451$). We reconstructed the internal sample from training questions absent from all three selected models' revision batches. It is a retrospective analysis within GSM8K. The 64-pass gain survives Holm adjustment over six exact McNemar comparisons including ranking and fallback policies. At 16 passes, averaging four initializations, accuracy falls from 57.94\% to 54.78\%. The estimated change in the effect from 16 to 64 passes is $+4.30$ pp \ci{3.09}{5.53}. A matched ordinary continuation would help isolate the contribution of the repairs.
+
+\subsection{Training examples behind the selected checkpoint}
+\summarytable{Each draft contributes at most one target. Counts refer to the first 200 updates of the selected run.}{tab:repair-counts}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Draft outcome & Drafts & Kept unchanged & Verified repairs & Excluded\\
+\midrule
+Correct number & 1,013 & 1,013 & 0 & 0\\
+Wrong number & 443 & 0 & 410 & 33\\
+No accepted number & 208 & 0 & 187 & 21\\
+\midrule
+Total & 1,664 & 1,013 & 597 & 54\\
+\bottomrule
+\end{tabular*}}
+The pipeline accepted a verified repair for 597 of 651 unsuccessful drafts (91.7\%). The 1,664 drafts include repeated questions. Of the 1,467 distinct questions, 1,283 occur once, 171 twice and 13 three times.

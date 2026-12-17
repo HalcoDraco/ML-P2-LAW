@@ -1,0 +1,10 @@
+\apage{Restart diagnostics and checkpoint comparison}{app:diagnosis}
+\label{app:replication}
+
+\summaryfigure{.96\linewidth}{reset_accuracy_and_passes.pdf}{Accuracy change and cost on B with accuracy-maximizing cutoffs. Lines link restart limits 1 to 5.}{as:reset}
+\summaryfigure{.96\linewidth}{reset_frontier.pdf}{Accuracy and cost on B with cutoffs chosen on A. The dashed line marks full-run accuracy. Black points use Chain without restarts.}{as:frontier}
+
+\summarytable{Checkpoint comparison on B (\%). Restarts report the highest observed accuracy among limits 1--5. Chain columns report calls saved at the targets tuned on A.}{tab:adaptive-checkpoint-comparison}{
+\tinput{adaptive-checkpoint-comparison}}
+
+Chain's mean savings advantage over a shared threshold on released checkpoints is 0.6, 2.5 and 3.5 pp for Sudoku, Maze and GSM8K. Only the Maze interval excludes zero. In the separate released-model GSM8K restart analysis (B plus 64 questions), Chain with five restarts gains $+1.48$ pp \ci{.19}{2.88} and uses 99.9\% of the original calls. The team checkpoint on B gains $+0.84$ pp \ci{-1.16}{2.94} at 108.1\% of the calls.

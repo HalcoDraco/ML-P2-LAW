@@ -1,0 +1,39 @@
+\pdfbookmark[0]{Appendix guide}{nav-guide}\section*{Appendix}
+\label{app:guide}
+{\footnotesize
+\hyperref[app:protocol]{Protocol} \enspace\textbar\enspace
+\hyperref[app:policy]{Predictors} \enspace\textbar\enspace
+\hyperref[app:stop]{Stopping} \enspace\textbar\enspace
+\hyperref[app:restart]{Restarts} \enspace\textbar\enspace
+\hyperref[app:replication]{Checkpoints} \par
+\hyperref[app:geometry]{Latent dynamics} \enspace\textbar\enspace
+\hyperref[app:state]{Prompt edits} \enspace\textbar\enspace
+\hyperref[app:training]{Training} \enspace\textbar\enspace
+\hyperref[app:targets]{Maze} \enspace\textbar\enspace
+\hyperref[app:math]{GSM8K}\par}
+
+\pdfbookmark[1]{Experimental protocol}{nav-protocol}
+\section{Experimental protocol}\label{app:protocol}
+We fit and select adaptive policies on split A and evaluate on disjoint split B. Each split contains 1,628 problems and 17,140 trajectories per checkpoint group. Sudoku requires the exact grid, Maze accepts any shortest path, and GSM8K checks the number returned by the program. Inference intervals use 2,000 paired bootstrap resamples, grouped by problem. They describe variation across problems at fixed weights, in percentage points (pp) for accuracy differences.
+
+\summarytable{Inference grid. Every problem runs at each listed $(N,T)$ combination.}{tab:grid}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrl lr@{}}
+\toprule
+Task & Problems & Main grid & Other settings & Runs\\
+\midrule
+Sudoku & 1,000 & $\{32,64,128,256,512\}\times\{1\}$ & $\{32,128\}\times\{0.1,0.5,2\}$ & 11,000\\
+Maze & 500 & $\{32,64,128,256,512\}\times\{1\}$ & $\{32,128\}\times\{0.1,0.5,2\}$ & 5,500\\
+GSM8K & 128 & $\{64,128,256\}\times\{0.1\}$ & $\{64\}\times\{0.3,1\}$ & 640\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Inference checkpoints. $K$ is the number of passes in a persistent-state training cycle.}{tab:weights}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrr@{}}
+\toprule
+Task & Released LAW & Team checkpoint & Blocks & Width & Length\\
+\midrule
+Sudoku & Seed 1 & Persistent $K=8$ with perturbation & 8 & 512 & 180\\
+Maze & Seed 1 & Persistent $K=8$ & 8 & 256 & 800\\
+GSM8K & TinyGSM FT50k & FT15k with program revisions & 12 & 768 & 512\\
+\bottomrule
+\end{tabular*}}

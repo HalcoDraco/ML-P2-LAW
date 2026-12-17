@@ -1,0 +1,38 @@
+\input{preamble}
+\begin{document}
+\raggedbottom
+\graphicspath{{figs/}}
+\twocolumn[{
+  \icmltitle{Better Starts, Earlier Stops: Training and Adaptive Inference in LAW}
+  \begin{icmlauthorlist}
+    \icmlauthor{Pablo González Monfort}{epfl}
+    \icmlauthor{Roger Baiges Trilla}{epfl}
+    \icmlauthor{Jacobo Romero Díaz}{epfl}
+    \icmlauthor{Andrea Miele}{basel}
+  \end{icmlauthorlist}
+  \begin{center}
+    \small \textsuperscript{1}École Polytechnique Fédérale de Lausanne (EPFL)\qquad
+    \textsuperscript{2}Universität Basel
+  \end{center}
+  \vskip 0.25in
+}]
+\makeatletter
+% The affiliations appear in the title block.
+\icml@noticeprintedtrue
+\makeatother
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/methods}
+
+\input{sections/results}
+\FloatBarrier
+\input{sections/conclusions}
+
+\clearpage
+\input{sections/generative-ai-disclosure}
+\input{sections/ethics}
+\input{references}
+
+\onecolumn
+\input{appendices/appendix}
+\end{document}

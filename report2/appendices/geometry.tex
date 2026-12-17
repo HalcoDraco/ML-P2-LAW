@@ -1,0 +1,36 @@
+\apage{Latent state dynamics}{app:geometry}
+We measure 1,000 unfiltered inputs per task at $T=1$, using 64 passes for Sudoku and TinyGSM and 128 for Maze. We read the final pass at its input $c_{N-1}$, middle block, last block and output $c_N$.
+
+\summaryfigure{.84\linewidth}{latent_geometry.pdf}
+{Mean cosine of changes in hidden states by cell offset in Sudoku and Maze (left). Effective dimension at four points within the final pass (right). The blank origin excludes self-pairs.}{interp:geometry}
+
+\subsection{Spatial alignment}
+In the two grid models, at block 4 of 8, stack each cell's changes between consecutive passes in a matrix $D_i$. We subtract the mean change across positions at each pass and the mean over time at each position. We measure
+\[
+ a_{ij}=\frac{\langle D_i,D_j\rangle_F}{\lVert D_i\rVert_F\lVert D_j\rVert_F}.
+\]
+The Sudoku map shows shared directions along rows and columns. Maze updates align most closely near the reference cell. We average by offset within each problem before averaging across problems.
+
+We omit the first eighth of passes, self-pairs and numerically inactive positions. We include initially blank Sudoku cells and initially open Maze cells. The inner product sums over passes and all hidden coordinates. We use both signs of every offset. Every eligible cell serves as a reference. To control for proximity in the serialized input we compare pairs at identical sequence separation and with the same unordered pair of output tokens. Maze pairs also match Manhattan distance. A detour adds at least four steps for cells two to six grid steps apart.
+
+\summarytable{Middle-block differences in mean cosine on 872 inputs outside the pilot. Counts exclude problems without eligible matched pairs. Intervals use 5,000 problem resamples. The four tests use 10,000 sign flips and Holm adjustment.}
+{tab:spatial}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Task & Contrast & Problems & Difference [95\% CI] & Adjusted $p$\\
+\midrule
+Sudoku & Same row vs.\ other & 872 & $+.1599$\,\ci{.1584}{.1614} & $<.001$\\
+Maze & Direct route vs.\ detour & 872 & $+.0237$\,\ci{.0232}{.0242} & $<.001$\\
+Maze & Connected vs.\ disconnected & 870 & $+.0115$\,\ci{.0109}{.0121} & $<.001$\\
+TinyGSM & Same identifier vs.\ other & 338 & $+.0151$\,\ci{-.0246}{.0551} & .455\\
+\bottomrule
+\end{tabular*}}
+For math we compare repeated identifiers in generated code. The row effect in Sudoku persists under matching. A column offset is linked to the row length in the serialized puzzle, so the vertical pattern remains descriptive. The code comparison has a much smaller eligible sample (Table~\ref{tab:spatial}).
+
+\subsection{Effective dimension within the final pass}
+From each problem we sample eight eligible positions and reuse them across readouts. For eigenvalues $\lambda_i$ of the centered covariance in decreasing order, $d_{90}$ is the smallest $k$ for which $\sum_{i\leq k}\lambda_i\geq 0.9\sum_i\lambda_i$. This statistic measures the concentration of variance within 8,000 vectors. The size of each vector stays fixed.
+
+\summarytable{Effective dimensions and 95\% resampling ranges with principal directions held fixed.}
+{interp:full_dimensions}{\input{tables/dimension_readouts_table}}
+
+If all probability mass lies on $K$ tokens, their weighted embedding lies in an affine space of dimension at most $K-1$. Nine possible digits and two path labels make the observed eight and one directions plausible. The bound alone cannot predict how variance is distributed. In particular, Maze expands to 34 directions inside the network. TinyGSM follows the reverse profile, consistent with a broader set of possible output tokens.

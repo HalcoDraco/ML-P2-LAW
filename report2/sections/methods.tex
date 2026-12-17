@@ -1,0 +1,37 @@
+\section{Methods \& Experimental Setup}
+\label{sec:methods}
+
+\subsection{Diffusion process.}
+Diffusion models learn to reverse a noising process by training on examples at different noise levels $t$~\citep{ho2020denoising,austin2021structured}. Each answer token is kept with probability $\alpha_t$, which decreases with $t$, and otherwise replaced by a uniformly sampled vocabulary token, so at $t=1$ the answer is fully random. At each reverse step, Duo~\citep{sahoo2025duality} samples new discrete tokens, whereas LAW predicts a distribution \(\hat p\) over the vocabulary at every position and passes the expected embeddings \(c=\hat p E\) to the next pass, where \(E\) are the token embeddings. Tokens are decoded only after the last pass. Both models condition the transformer blocks and output layer on $t$.
+
+\subsection{Data and models}
+\label{sec:model-details}
+We use LAW's Sudoku-Hard ($9\times9$, 30 clues, 48,000 train and 2,000 validation puzzles) and Maze-Hard ($20\times20$, 1,000 train and 1,000 evaluation mazes)~\citep{kim2026selfcorrection,wang2025hrm,deschenaux2026law}. GSM8K supplies grade-school word problems scored by executing generated Python and comparing the returned number~\citep{cobbe2021gsm8k}. Sudoku requires the exact grid. Maze accepts any shortest path. Model sizes and sampling settings appear in Appendix Tables~\ref{tab:weights} and~\ref{tab:grid}.
+
+\paragraph{Inference.}
+We vary the number of passes $N$ and sampling temperature $T$. The default clock decreases linearly from $t=1$ toward zero. Appendix Figure~\ref{fig:schedules} reports the time and temperature sweep. For adaptive inference, disjoint splits A and B each contain 1,000 Sudoku puzzles, 500 mazes and 128 GSM8K questions, yielding 17,140 trajectories per split and checkpoint group.
+
+\paragraph{Training configurations.}
+The \textsc{Baseline} LAW model trains with one denoising pass in 10\% of updates and two in the remaining 90\%~\citep{deschenaux2026law}. The first pass takes a discretely corrupted answer at diffusion time \(t\), and the second takes the resulting expected embeddings at time \(t-1/N\). The loss is computed on the last prediction. Training thus includes at most one pass on a model-generated state, unlike the long rollouts used at inference. We compare two strategies to close this gap.
+
+\textsc{On-policy}. Each run starts from random tokens at $t=1$ instead of an answer corrupted at a sampled $t$. We run $M$ denoising passes with fixed weights and backpropagate the loss through the last one only. We sample $M=1$ with probability 10\%, $M=2$ with 50\%, and allocate the remaining 40\% to longer rollouts in proportion to $\log((M+1)/M)$.
+
+\textsc{Persistent States}. Also from $t=1$, now we update the weights after every pass, using the loss against the clean answer and backpropagating through that pass only. After $M=8$ passes in the main comparisons, we replace the sample with a new one.
+
+For both methods, we mix standard denoising and training on model-generated states in a 75/25 ratio.
+
+\subsection{Adaptive stopping models}
+\label{sec:adaptive-methods}
+
+At pass $s$, predictors use entropy, changes in probabilities, pooled hidden states, a forecast of token changes, and the sampler settings $(s,t_s,N,T)$. Intermediate hidden-state changes align along Sudoku rows and columns and between nearby Maze cells (Appendix Figure~\ref{interp:geometry}). We compare ten combinations of inputs and boosted trees, logistic regression or small GRUs, using log loss or focal loss (Appendix Tables~\ref{as:inputs}--\ref{as:perslot}).
+
+Let $W_s$ denote an incorrect answer at pass $s$ and $F$ an incorrect answer at $N$. The predictors estimate $p(W_s)$, $p(F)$, $p(F\mid W_s)$, or three mutually exclusive cases: correct now, wrong now but correct at $N$, or wrong at both passes.
+
+\paragraph{Stopping/Restarting rules.}
+Once we get the probabilities, we compare three stopping rules. \emph{Chain} estimates the risk that the current answer is wrong but would be corrected by the final pass as $p(W)[1-p(F\mid W)]$. The \emph{3-case} rule predicts this risk directly as $p(\text{on its way})$. Both stop when the risk falls below a threshold. The \emph{OR} rule stops if the current answer is likely correct or if it is likely wrong both now and at the final pass. It estimates the latter probability as $p(W)p(F)$, assuming conditional independence. All three return the answer at the first pass that meets their stopping criterion (Table~\ref{as:settled_heads}).
+
+We also use these predictions to decide when to restart the run. A \emph{done} flag returns the current answer, while a \emph{doomed} flag starts a new run on the same problem from new noise, with the same pass budget $N$ and temperature $T$. We compare four rules for raising these flags (Table~\ref{as:rules}). We test restart limits of $k=1,\ldots,5$. After the $k$th restart, the policy ignores further \emph{doomed} flags and continues until a \emph{done} flag or pass $N$. All passes across attempts count toward the total inference cost. We select the heads and tune the cutoffs on set A to maximize accuracy, then evaluate on set B (Section~\ref{sec:evaluation}).
+
+\subsection{Evaluation}
+\label{sec:evaluation}
+We group trajectories by problem in five-fold cross-validation on A. We select stopping cutoffs to maximize calls saved at each accuracy-retention target and restart cutoffs to maximize accuracy. On B, we use paired 95\% intervals from 2,000 problem-level bootstrap resamples. Training from scratch matches estimated compute within each task. See Appendix~\ref{app:adaptive-fitting} for predictor selection and Appendix~\ref{app:training} for training details.

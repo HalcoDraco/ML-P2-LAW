@@ -1,0 +1,6 @@
+\section{Discussion and Conclusions}
+\label{sec:conclusions}
+
+Training on model-generated states and adapting inference both improve how LAW uses its passes. Under matched estimated training compute, the 75/25 persistent-state mixture raises Maze accuracy from 86.40\% to 89.90\% at 800 calls. This recipe also changes the loss, so a controlled comparison is needed to isolate the effect of persistent states. At inference, Chain saves 94.0\% of calls on Sudoku and Maze and 64.5\% on GSM8K while retaining at least 99.88\% of the corresponding full-run accuracy. Restarts improve accuracy most clearly on Sudoku.
+
+On Maze, supervising valid alternatives also improves continued training at 128 passes. On GSM8K, the official test leaves the benefit of program revision uncertain. A matched ordinary continuation and independent evaluation would help separate the contribution of revisions from continued training.
