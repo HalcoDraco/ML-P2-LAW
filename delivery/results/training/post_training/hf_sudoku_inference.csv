@@ -1,0 +1,3 @@
+checkpoint,passes,n,correct,accuracy,ci_low,ci_high,dataset
+uploaded_scratch,16,2000,1851,92.55,91.4,93.7,first_2000_saved_dynamics_hard_puzzles
+uploaded_scratch,180,2000,1862,93.1,91.95,94.2,first_2000_saved_dynamics_hard_puzzles

@@ -46,3 +46,7 @@ nbclient==0.11.0
 nbconvert==7.17.2
 ipykernel==7.4.0
 ipython==9.18.1
+
+# Optional, not installed by setup_env.sh: only the GSM8K teacher's revision updates
+# (law_refinement.training.post_training.maths --on-policy > 0) need them. The versions used were not recorded:
+#   pip install "openai>=2,<3" python-dotenv

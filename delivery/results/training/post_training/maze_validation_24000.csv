@@ -1,0 +1,9 @@
+variant,nfe,n,valid,exact,valid_alternative,base_gains,base_losses,base_delta_pp,base_ci_low,base_ci_high,reference_gains,reference_losses,reference_delta_pp,reference_ci_low,reference_ci_high
+base,4,1000,847,775,72,0,0,0.0,0.0,0.0,48,42,0.6,-1.2,2.5
+reference,4,1000,841,763,78,42,48,-0.6,-2.4,1.2,0,0,0.0,0.0,0.0
+nearest,4,1000,867,787,80,48,28,2.0,0.3,3.7,64,38,2.6,0.7,4.6
+semantic,4,1000,853,782,71,45,39,0.6,-1.2,2.4,52,40,1.2,-0.7,3.1
+base,16,1000,862,785,77,0,0,0.0,0.0,0.0,38,34,0.4,-1.2,2.1
+reference,16,1000,858,776,82,34,38,-0.4,-2.0,1.3,0,0,0.0,0.0,0.0
+nearest,16,1000,886,802,84,44,20,2.4,0.9,4.0,57,29,2.8,1.0,4.6
+semantic,16,1000,876,803,73,46,32,1.4,-0.3,3.2,50,32,1.8,0.0,3.6

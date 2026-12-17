@@ -34,8 +34,8 @@ The user chose this layout on 2026-12-17: our own structure, not LauzHack's temp
 | `notebooks/` | Notebook reports, thin: a setup cell, then one function call per cell, as in the current notebooks. The code stays in the package |
 | `data/`, `results/` | Small shipped inputs, and the derived results the report's tables and figures are rebuilt from |
 | `tests/` | unittest tests, moved here from beside the modules (`test_*.py`); run `python -m unittest discover -s tests -t .` from the root |
-| `external/` | The lab's LAW code (see decision 3) |
-| `other_experiments/` | Experiments the report does not use: one folder each, with its notebook and the code only it uses, and a row in its README |
+| `external/` | The lab's LAW code: `external/law`, a git submodule pinned to commit `3055c55d` (decision 3), added at the final replacement |
+| `other_experiments/` | Experiments the report does not use: one folder each, with a brief `README.md`, its notebook and the code only it uses; `other_experiments/README.md` lists them |
 | `outputs/` | Not in git (`.gitignore`): the large outputs of the pipelines (recordings, fits, scores), created on demand |
 
 Conventions:
@@ -51,10 +51,13 @@ Conventions:
 |---|---|---|
 | Adaptive stopping (Pablo) | Ported 2026-12-17: the version on the team's checkpoints (A/B splits, no GSM8K C) | `src/law_refinement/adaptive_stopping/` (its `README.md` documents stages, routes and heads), `pipeline/`, `configs/adaptive_stopping.toml`, `notebooks/adaptive_stopping/`, `results/adaptive_stopping/`, `data/adaptive_stopping/splits.json`, `tests/adaptive_stopping/`, `scripts/adaptive_stopping/`, `other_experiments/route_b_perslot_models/` |
 | Shared infrastructure | Ported with it | `src/law_refinement/common/` (with `NOTATION.md`, the quantities the recorder stores), `src/shims/`, `configs/models.toml`, `scripts/download.sh`, `scripts/setup_env.sh`, `scripts/scicore/env.sh` |
-| Training, schedule sweep, GSM8K correction, interpretability | Not started | |
+| Training: Jacobo's On-policy and Persistent States, Pablo's pass curriculum, Roger's GSM8K correction, Maze targets and GSM8K mixture | Ported 2026-12-17 | `src/law_refinement/training/` (its `README.md`: every training, the recipe of each row of Tables 1 and A14), `pass_curriculum/`, `post_training/`, `math_training/`, `interpretability/native.py`, `configs/training/` (254 recipes, `catalog.json`, `law-source.sha256`, `pass_curriculum/`), `scripts/training/`, `results/training/`, `tests/training/`, `other_experiments/gsm8k_teacher_pilots/` |
+| Schedule sweep, interpretability | Not started | |
 
 Checks done on the ported parts (2026-12-17):
 - Adaptive stopping: all modules import; the 110 tests pass, as on `main`; the 11 tables are byte-identical to the report's from line 2 on (line 1 names the delivered generator); 2 of 3 PNGs are byte-identical and the 3 PDFs pixel-identical; the per-slot module is AST-identical to the original and its notebook's outputs are unchanged; a dry run of `submit.py` with a fake `sbatch` submits 33 jobs, and a second run submits none.
+- Training (2026-12-17): the 28 tests pass (about 30 s). On all 83 training recipes, 7 seeded CPU updates of a tiny model give the same losses, weights, RNG state and persistent pools with the delivered strategies as with `train_law/code`, bit for bit; Hydra composes all 254 recipes; `verify` passes (lab files match `external/law`). Pass curriculum: per-update pass counts and schedule hashes identical to the original for all 8 runs, composed training and evaluation configs identical. Roger's code: `maths --dry-run` prints the original's plan, the Maze configs equal the original's, `report_intervals` rebuilds its two interval CSVs byte for byte, `check_loss_path` passes (loss and gradients equal the lab's).
+- `reset_by_ending.png` (2026-12-17): `paper_figures.draw_reset_by_ending()` draws the report's version from `figure_data.json`. No code for it existed. Under matplotlib 3.10.9 it differs from the report's PNG in 99 pixels (tick ends); under the pinned 3.11.2 only text antialiasing differs. The other figures and tables are unchanged (PNGs, tables byte-identical; PDFs pixel-identical).
 - Shared infrastructure: on a tiny `maze-hard` run the delivered recorder writes the same arrays as the original (58 of 58, and 77 of 77 with probes); the registry's checkpoint identities match the old registry for 13 of 13 models; `download.sh` checks sha256 without downloading again.
 
 User's decisions on adaptive stopping (2026-12-17):
@@ -64,11 +67,21 @@ User's decisions on adaptive stopping (2026-12-17):
 - The study's `paper/` folders are not copied. The code that makes the report's figures and tables is kept (`pipeline/figures.py`, `paper_figures.py`, `paper_assets.py`), writing to `results/adaptive_stopping/`.
 - `settled_wrong_detection/pass_curriculum_checkpoints/` goes in later, with the teammates' trainings.
 
+User's decisions, second round (2026-12-17):
+- **Lab code (decision 3): a pinned git submodule** at `external/law` (https://github.com/ilievanadezhda/law, commit `3055c55d42ef9ad2964fc500a95f6d416648bb16`, the one `github/law` holds). Never copy its contents. It is set up at the final replacement, when `delivery/` becomes the root ([Final replacement](#final-replacement-only-when-the-user-asks)). Until then `external/law` is a **temporary symlink** to `../../github/law` for local checks: never commit it.
+- **`tmp_report.pdf`** is the report in progress (build of 2026-12-17 13:28), copied here only as a reference: it shows which contents the report keeps, mainly for the teammates' parts. Read it to decide what to deliver, never link or cite it, and delete it at the end with this file.
+- `reset_by_ending.png`: the delivery must hold the code that draws the report's version. The report will not change.
+- `other_experiments/`: one folder per experiment, each with a brief `README.md`; `other_experiments/README.md` lists them.
+- **Training:** every training the team tried goes to `src/law_refinement/training/`, with a `README.md` explaining them. A training that is really different, does not fit and is not in the report goes to `other_experiments/` instead. Running another variant must take one parameter. Test the structure without training runs: tiny CPU runs, Hydra compose, dry runs.
+
 Open points found while porting (not fixed; tell the user):
-- `results/adaptive_stopping/figures/reset_by_ending.png` is the one the code draws. The report's copy was redrawn by hand (commit 2e49cde, same numbers), and no code draws it.
+- `reset_by_ending.png`: 12 of its numbers (6 shares, 6 interval bounds; the run counts are exact) were read off the report's PNG (±0.22 points), since the exact ones come from `p2/resets_a/runs.npz`, only on sciCORE. `figure_data.json` says so in `reset_by_ending.source`; `pipeline.figures --export` there replaces them.
+- Training: 4 recipes (`maze/law-maze-persistent/35297622`, `sudoku/law-sudoku-persistent/35154443`, `35154445`, `35154447`) name a timing callback `persistent_timing.PersistentTiming` that is in no branch: they compose, but `run` fails on them. Which runs made `sudoku-persistent-8-injection` (36327397 from scratch or 36280760 fine-tuned) and `maze-persistent-8` (probably 36327400) is not recorded. Table 1's Sudoku Persistent 75/25 (94.40%) is the run without injection (36327396); with injection (36327397) scored 96.25%. Table 1's Sudoku baseline is 95.95% (job 35190435) and Table A14's 96.05% (job 36288618), the same checkpoint on other GPUs. The Maze rows of Table 1 have no saved summary.
+- Training recipes keep the cluster's absolute paths (`/scicore/home/<account>/<user>/ML-P2-LAW/...`, 946 times), `wandb.entity` and Slurm user IDs in `catalog.json`, byte-identical so that `verify` works (decision 8). The launcher maps the paths into the repository.
+- Pass curriculum: the code that computed the bootstrap CIs of `results/training/pass_curriculum_accuracy.md` is in no branch; the table is a record. `train.py` requires one A100, as the original. Roger's: `math_training` needs a hand-written `plan.json`; the optional teacher packages are not pinned (versions not recorded); `report_intervals`' CSVs are not the source of Table 1's CIs and Holm p-values, which no delivered code computes.
 - The report's Methods say the heads are selected on A "to maximize accuracy". The code chooses the restart heads by the lowest CV log-loss; only their cutoffs maximize accuracy.
 - `p2_heads.run_units` with `workers <= 1` does not call `_init_worker()`, so with several threads stage 13's GRU fits differ from the refits by about 3e-7 and fail `check_fold`'s 1e-9 check. The study ran on one thread, so its results are unaffected. The test pins one thread.
-- Decision 3: the recordings used lab commit `3055c55d42ef9ad2964fc500a95f6d416648bb16`, so pin that one. `hidden_states.replay_reference` compares `lab_git = git_head(external/law)`. A vendored copy would report the delivery repo's commit, so `--repeat-from` replays would match only within one checkout.
+- The recordings used lab commit `3055c55d42ef9ad2964fc500a95f6d416648bb16`, and `hidden_states.replay_reference` compares `lab_git = git_head(external/law)`: the submodule must stay at that commit. The 35 lab files hashed in `train_law/manifests/law-source.sha256` also match it.
 
 ## Gitignored files survive branch switches
 
@@ -128,7 +141,7 @@ Ask about these instead of deciding them:
 
 1. **Scope.** Deliver only what the report's results need, plus the shared infrastructure (recommended), or more.
 2. **Who can open the link.** The repo is private. Making it public exposes every branch and the whole history, including `main`'s notes and this branch's PDF and agent files. The alternative is giving the graders access.
-3. **Lab code** in `external/`. Keep `github/law` as a pinned submodule (small, clearly the lab's) or vendor a copy, with its license. GitHub's "Download ZIP" leaves submodules out, while the PDF asks that the submission contain everything needed to run. The `hf/*` submodules only point to checkpoints, and `scripts/download.sh` can replace them.
+3. ~~**Lab code** in `external/`~~: decided, a pinned submodule (above). GitHub's "Download ZIP" leaves submodules out, so the README must say to clone with `--recurse-submodules` (or run `git submodule update --init`). The `hf/*` submodules only point to checkpoints and are not kept: `scripts/download.sh` replaces them.
 4. **Team checkpoints.** The root AGENTS.md calls `jromerodiaz/law-epfl-unibas` private. Graders must be able to download them, or the README must say how to retrain them.
 5. **Data only on sciCORE.** The adaptive-stopping recordings, fits and executed notebooks and the training outputs are not on this PC. One option: ship the small derived results (e.g. `paper/figures/data.json`, CSV tables) that rebuild the report's tables and figures locally, plus the scripts and jobs that regenerate the raw data.
 6. **Unmerged branch** `origin/baiges/report-review`. Check with Roger that it is final, then copy from it (`git archive origin/baiges/report-review <path> | tar -x -C <dest>`).
@@ -167,7 +180,7 @@ The report's `references.tex` has the exact references.
 
 ## Final replacement (only when the user asks)
 
-- First delete `AGENTS.md`, `CLAUDE.md` and `project2_description.pdf` from `delivery/`.
-- Remove every tracked path outside `delivery/` (`git rm -r -- . ':(exclude)delivery'`), then `git mv` every entry of `delivery/` to the root, dotfiles such as `.gitignore` included.
-- Submodules: `git rm` also deletes a submodule's working tree and its `.gitmodules` entry. Keep the root gitlink and `.gitmodules` entry of any submodule the delivery keeps.
+- First delete `AGENTS.md`, `CLAUDE.md`, `project2_description.pdf` and `tmp_report.pdf` from `delivery/`, and the temporary symlink `delivery/external/law` (with `external/.gitkeep`).
+- Remove every tracked path outside `delivery/` except the lab submodule (`git rm -r -- . ':(exclude)delivery' ':(exclude)github/law'`), then `git mv` every entry of `delivery/` to the root, dotfiles such as `.gitignore` included.
+- Submodules: `git rm` also deletes a submodule's working tree and its `.gitmodules` entry, so the `hf/*` submodules go. Move the lab's: `mkdir -p external && git mv github/law external/law` (keeps the gitlink at `3055c55d…` and rewrites its `.gitmodules` entry). Check that `.gitmodules` lists only `external/law` with url `https://github.com/ilievanadezhda/law`, that `git ls-tree HEAD external/law` shows commit `3055c55d42ef9ad2964fc500a95f6d416648bb16`, and that `github/` is gone.
 - Before committing, check that `git status --short --ignored` stages nothing unexpected and that `git ls-tree -r --name-only HEAD` matches the delivery. After pushing, test from a fresh `git clone --branch ML-delivery`.

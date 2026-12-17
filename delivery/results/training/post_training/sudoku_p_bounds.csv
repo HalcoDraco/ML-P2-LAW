@@ -1,0 +1,3 @@
+reference,candidate,n,difference_pp,p_upper_bound
+released,rollout_corruption,2000,1.6,0.005536025163897817
+rollout,rollout_corruption,2000,2.95,2.0786097402429134e-06

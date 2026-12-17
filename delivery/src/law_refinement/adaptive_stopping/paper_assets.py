@@ -5,9 +5,9 @@ a GPU: the standard library, numpy and Pillow. pipeline/figures.py runs it after
 
     python -m law_refinement.adaptive_stopping.pipeline.figures
 
-- Figures (results/adaptive_stopping/figures/*.png): reset_by_ending, reset_by_first_right and cases_policy_1, each a
+- Figures (results/adaptive_stopping/figures/*.png): reset_by_first_right and cases_policy_1, each a
   cell's PNG output with its title cropped (the report's caption replaces it) and the notebooks' off-white background
-  made white, at the notebooks' pixel sizes. The PDF figures are drawn by paper_figures.py instead.
+  made white, at the notebooks' pixel sizes. The PDF figures and reset_by_ending.png are drawn by paper_figures.py instead.
 - Tables (results/adaptive_stopping/tables/*.tex): a cell's HTML table (a pandas Styler) or Markdown table, rewritten
   as a LaTeX tabular for the report to \input. Each file names its source on its first line: change this module, not
   the files. They need booktabs, xcolor and these macros of the report's main.tex:
@@ -32,9 +32,8 @@ STUDY = paths.NOTEBOOKS / 'adaptive_stopping'           # the executed notebooks
 PAPER = paths.RESULTS / 'adaptive_stopping'             # figures/ and tables/ are written here
 TASKS = ('Sudoku', 'Maze', 'GSM8K')
 
-# Output name: (notebook, the one-line call of its cell). The PNG figures only: the PDF figures are paper_figures.py's.
+# Output name: (notebook, the one-line call of its cell). The figures paper_figures.py does not draw.
 FIGURES = {
-    'reset_by_ending': ('reset_policies', 'reset_policies.reset_by_ending()'),
     'reset_by_first_right': ('reset_policies', 'reset_policies.reset_by_first_right()'),
     'cases_policy_1': ('models_report', "models_report.confusion_at_the_first_flag('reset_done')"),
 }

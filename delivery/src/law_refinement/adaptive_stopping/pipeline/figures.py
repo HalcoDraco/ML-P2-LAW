@@ -5,8 +5,9 @@
 
 - figures/settled_detection.pdf, reset_frontier.pdf, reset_accuracy_and_passes.pdf: drawn by paper_figures.py from
   results/adaptive_stopping/figure_data.json (needs LaTeX with the newtx fonts).
-- figures/reset_by_ending.png, reset_by_first_right.png, cases_policy_1.png and tables/*.tex: taken by
-  paper_assets.py from the executed notebooks in notebooks/adaptive_stopping/ (pipeline/reports.py executes them).
+- figures/reset_by_ending.png: drawn by paper_figures.draw_reset_by_ending() from figure_data.json.
+- figures/reset_by_first_right.png, cases_policy_1.png and tables/*.tex: taken by paper_assets.py from the executed
+  notebooks in notebooks/adaptive_stopping/ (pipeline/reports.py executes them).
 --export first rebuilds figure_data.json from the study's outputs (`output_dir` of configs/adaptive_stopping.toml),
 so it runs only where those are.
 """
@@ -56,6 +57,7 @@ def main():
     pass_limit = max(paper_figures.TOP, 5 * ceil(upper / 5))
     paper_figures.FIGURES.mkdir(parents=True, exist_ok=True)
     paper_figures.draw(DATA, paper_figures.FIGURES, reset_pass_limit=pass_limit)
+    paper_figures.draw_reset_by_ending(DATA, paper_figures.FIGURES)
 
 
 if __name__ == '__main__':

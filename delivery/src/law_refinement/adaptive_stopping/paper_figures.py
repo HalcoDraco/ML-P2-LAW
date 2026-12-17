@@ -1,14 +1,14 @@
-"""The report's three vector figures of adaptive stopping: settled_detection.pdf, reset_frontier.pdf and
-reset_accuracy_and_passes.pdf, in results/adaptive_stopping/figures/.
+"""The report's three vector figures of adaptive stopping, settled_detection.pdf, reset_frontier.pdf and
+reset_accuracy_and_passes.pdf, and its raster figure reset_by_ending.png, in results/adaptive_stopping/figures/.
 
 Two steps, so that the figures can be drawn again without the study's outputs:
 - export() runs where the study's outputs are (`output_dir` of configs/adaptive_stopping.toml; CPU, about 75 s) and
   writes results/adaptive_stopping/figure_data.json: the curves and points the figures draw, from the notebooks' own
   functions (settled_detection.summary(), reset_frontier.curve(), settled_points(), full_run_accuracy(),
-  reset_best_accuracy.best_results()), rounded to 4 decimals of a percent, the curves thinned to within 0.01 of a
-  percent (thinned()).
+  reset_best_accuracy.best_results(), reset_policies.share_ending_right()), rounded to 4 decimals of a percent, the
+  curves thinned to within 0.01 of a percent (thinned()).
 - draw() runs anywhere, from figure_data.json alone, with matplotlib and a LaTeX installation that has the newtx fonts
-  (text.usetex).
+  (text.usetex). draw_reset_by_ending() needs matplotlib only: it uses matplotlib's default style and fonts.
 Both run through pipeline/figures.py:
     python -m law_refinement.adaptive_stopping.pipeline.figures [--export]
 """
@@ -93,18 +93,20 @@ def source_name(path):
 def export(out=DATA):
     """The figures' data, from the study's outputs. Settled detection on B: every rule's curve, its area above 95%
     with its interval and its values at the targets. The frontier on the reset part's test set B: every rule's curve
-    under policies 1 to 5, the full runs' accuracy and settled detection's Chain at 100, 99 and 95%. The most accurate cutoffs: every policy's and reference's values."""
+    under policies 1 to 5, the full runs' accuracy and settled detection's Chain at 100, 99 and 95%. The most accurate
+    cutoffs: every policy's and reference's values. One reset of every run of A: reset_by_ending_data()."""
     from law_refinement.adaptive_stopping import reset_best_accuracy as rba
     from law_refinement.adaptive_stopping import reset_frontier as rf
     from law_refinement.adaptive_stopping import settled_detection as sd
     from law_refinement.adaptive_stopping.p2_decisions import WAYS
+    from law_refinement.adaptive_stopping.reset_runs_a import RUNS
 
     start = time.time()
     sd.setup()  # checks the saved choices against their replay of A
     commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
     data = {'made': time.strftime('%Y-%m-%d %H:%M'), 'commit': commit,
-            'sources': {source_name(p): sha256(p) for p in (sd.CHOICES, rf.RESULTS, rba.RESULTS)},
-            'settled': {}, 'frontier': {}, 'best': {}}
+            'sources': {source_name(p): sha256(p) for p in (sd.CHOICES, rf.RESULTS, rba.RESULTS, RUNS)},
+            'settled': {}, 'frontier': {}, 'best': {}, 'reset_by_ending': reset_by_ending_data(RUNS)}
     for task in TASKS:
         rules = {}
         for rule in ('oracle', *sd.RULES):
@@ -134,6 +136,23 @@ def export(out=DATA):
                                               for policy in ('full', *rba.SHOWN)} for way in WAYS})
     Path(out).write_text(json.dumps(thin(data), separators=(',', ':')) + '\n')
     print(f'Wrote {out} ({Path(out).stat().st_size / 1e6:.2f} MB) in {time.time() - start:.0f} s', flush=True)
+
+
+def reset_by_ending_data(runs_path):
+    """One reset of every run of A, its fresh run made to its end with no flag (reset_runs_a.py --check), per task
+    and by how the original run ends (index 0: wrong, 1: right): the runs, the share of them whose fresh run ends
+    right and that share's 95% interval over problem resamples, as reset_policies.reset_by_ending() computes them."""
+    from law_refinement.adaptive_stopping import reset_policies as rp
+
+    runs = rp.runs_of_a(runs_path)
+    tasks = {}
+    for task in TASKS:
+        at = runs['task'] == task
+        count, share, low, high = rp.share_ending_right(runs['fresh_ends_right'][at],
+                                                        runs['ends_right'][at].astype(int), runs['problem'][at], 2)
+        tasks[task] = dict(runs=[int(n) for n in count], share=rounded(share, 6),
+                           share_95=[rounded(bounds, 6) for bounds in zip(low, high)])
+    return dict(source=source_name(runs_path), tasks=tasks)
 
 
 # --- drawing (anywhere) ----------------------------------------------------------------------------------------------
@@ -354,3 +373,72 @@ def draw(path=DATA, folder=FIGURES, names=tuple(FIGURE_MAKERS), *, reset_pass_li
         plt.close(fig)
         print(f'{out.relative_to(STUDY) if out.is_relative_to(STUDY) else out}  <-  {Path(path).name}')
 
+
+# --- reset_by_ending.png: matplotlib's default style, a raster figure ------------------------------------------------
+
+# Index 0: the original run ended wrong, 1: it ended right (reset_by_ending_data()).
+ENDING_LABELS = ('Original run ended wrong', 'Original run ended right')
+ENDING_COLORS = ('#ae6937', '#356991')
+ENDING_INK, ENDING_AXIS, ENDING_GRID = '#23313e', '#667481', '#e0e5ea'  # interval bars; the two axis lines; grid lines
+ENDING_SIZE, ENDING_DPI = (6.2, 3.05), 245  # inches, dots per inch: 1519 x 747 pixels
+ENDING_OFFSET, ENDING_WIDTH = 0.19, 0.34    # each bar's offset from its task's position, and its width
+# Font sizes (pt), in matplotlib's default font: y tick labels, runs under the bars, task names, y label, legend.
+ENDING_FONTS = dict(ticks=9, runs=9, tasks=11, label=10, legend=9.7)
+
+
+def reset_by_ending_figure(data):
+    """One reset of every run of A, its fresh run made to its end with no flag: per task, the share of fresh runs that
+    end right when the original run ended wrong (left bar) and right (right bar), with its 95% interval over problem
+    resamples, and the runs of each group under its bar. Call it in matplotlib's default style
+    (draw_reset_by_ending())."""
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import MultipleLocator
+
+    entry = data['reset_by_ending']['tasks']
+    fig, ax = plt.subplots(figsize=ENDING_SIZE, dpi=ENDING_DPI)
+    fig.subplots_adjust(left=0.13, right=0.99, bottom=0.22, top=0.84)
+    ticks, labels = [], []
+    for i, task in enumerate(TASKS):
+        values = entry[task]
+        for ends, (offset, color, label) in enumerate(zip((-ENDING_OFFSET, ENDING_OFFSET), ENDING_COLORS,
+                                                          ENDING_LABELS)):
+            share = 100 * values['share'][ends]
+            low, high = (100 * bound for bound in values['share_95'][ends])
+            ax.bar(i + offset, share, width=ENDING_WIDTH, color=color, zorder=3, label=None if i else label)
+            ax.errorbar(i + offset, share, yerr=[[share - low], [high - share]], color=ENDING_INK, elinewidth=1,
+                        capsize=2.5, capthick=1, zorder=4)
+            ticks.append(i + offset)
+            labels.append(f"{values['runs'][ends]:,}")
+        ax.text(i, -0.125, TEST_NAMES[task], transform=ax.get_xaxis_transform(), ha='center', va='top',
+                fontsize=ENDING_FONTS['tasks'])
+    ax.set_xticks(ticks, labels, fontsize=ENDING_FONTS['runs'])
+    for label, color in zip(ax.get_xticklabels(), ENDING_COLORS * len(TASKS)):
+        label.set_color(color)
+    ax.tick_params(axis='x', length=0, pad=4.6)
+    ax.set_xlim(-0.55, len(TASKS) - 0.45)
+    ax.set_ylim(0, 103)
+    ax.set_yticks(range(0, 101, 10))
+    ax.yaxis.set_minor_locator(MultipleLocator(5))
+    ax.tick_params(axis='y', labelsize=ENDING_FONTS['ticks'])
+    ax.set_ylabel('Fresh run correct (%)', fontsize=ENDING_FONTS['label'])
+    ax.grid(axis='y', color=ENDING_GRID, linewidth=0.7, zorder=0)
+    ax.set_axisbelow(True)
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
+    for side in ('left', 'bottom'):
+        ax.spines[side].set_color(ENDING_AXIS)
+    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.025), ncol=2, frameon=False, fontsize=ENDING_FONTS['legend'])
+    return fig
+
+
+def draw_reset_by_ending(path=DATA, folder=FIGURES):
+    """reset_by_ending.png from figure_data.json, in matplotlib's default style whatever style() has set."""
+    import matplotlib.pyplot as plt
+
+    data = json.loads(Path(path).read_text())
+    out = Path(folder) / 'reset_by_ending.png'
+    with plt.style.context('default'):
+        fig = reset_by_ending_figure(data)
+        fig.savefig(out, dpi=ENDING_DPI)
+    plt.close(fig)
+    print(f'{out.relative_to(STUDY) if out.is_relative_to(STUDY) else out}  <-  {Path(path).name}')

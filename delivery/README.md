@@ -14,7 +14,7 @@ Pablo González Monfort, Roger Baiges Trilla, Jacobo Romero Díaz (EPFL), Andrea
 |---|---|
 | `src/law_refinement/` | Our Python package, installed in editable mode by the setup |
 | `src/law_refinement/common/` | Shared tools to run LAW: model registry, checkpoint downloads, datasets, scoring, per-pass recordings ([notation and recorded quantities](src/law_refinement/common/NOTATION.md)) |
-| `src/law_refinement/training/` | Training the team's checkpoints |
+| `src/law_refinement/training/` | Training LAW on its own intermediate states, the team's checkpoints, and the other trainings we tried ([README](src/law_refinement/training/README.md)) |
 | `src/law_refinement/schedule_sweep/` | Inference time and temperature schedule sweep |
 | `src/law_refinement/adaptive_stopping/` | Settled detection and restarts of doomed runs ([README](src/law_refinement/adaptive_stopping/README.md)) |
 | `src/law_refinement/interpretability/` | Latent structure and state reuse after problem edits |
@@ -31,7 +31,19 @@ Pablo González Monfort, Roger Baiges Trilla, Jacobo Romero Díaz (EPFL), Andrea
 
 ## Installation
 
-<!-- To fill: OS, Python 3.12, GPU and memory, tools (uv), exact commands. Package versions: requirements.txt. -->
+Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/). The lab's LAW code is the git submodule `external/law`, pinned to the commit we used, so clone with submodules:
+
+```bash
+git clone --branch ML-delivery --recurse-submodules https://github.com/HalcoDraco/ML-P2-LAW.git
+cd ML-P2-LAW
+git submodule update --init    # only if external/law is empty (e.g. a download without submodules)
+scripts/setup_env.sh           # .venv: Python 3.12, requirements.txt, then this package in editable mode
+source .venv/bin/activate
+```
+
+`requirements.txt` pins the exact version of every package. The shipped results rebuild on a CPU. Training, recording runs and evaluating checkpoints need an NVIDIA GPU: we used A100 40 GB and L40S GPUs on Slurm clusters.
+
+<!-- To fill: the GPU memory each step needs. -->
 
 ## Data
 
@@ -46,6 +58,15 @@ Pablo González Monfort, Roger Baiges Trilla, Jacobo Romero Díaz (EPFL), Andrea
 <!-- To fill: one subsection per report section, with commands, runtime, hardware used and the tables and figures produced. Say which steps need a GPU cluster and which run from the shipped results. -->
 
 ### Training on model-generated states
+
+The code is in `src/law_refinement/training/`. [Its README](src/law_refinement/training/README.md) documents every training we tried, the recipe behind each row of Tables 1 and A14, and how to run a variant by changing one parameter. The recipes (the full Hydra configuration of every run) are in `configs/training/`.
+
+| What | Command or file | Hardware and time |
+|---|---|---|
+| One recipe, on this machine's GPU | `python -m law_refinement.training.run run <recipe>`, e.g. `training/sudoku/table2-from-scratch/36327396-train` (Table 1, Persistent States 75/25, Sudoku); `--set <key>=<value>` changes one parameter | One GPU. We used one NVIDIA L40S per training: 4–8 h for Sudoku, 36–48 h for Maze |
+| The same as a Slurm job | `SLURM_ACCOUNT=<account> python -m law_refinement.training.run submit <job ID>` (`scripts/training/batch.sh`) | The job's resources are in `configs/training/catalog.json` |
+| What a recipe passes to the lab's `main.py` | `python -m law_refinement.training.run compose <recipe>` | CPU, seconds |
+| The team's GSM8K checkpoint `gsm8k-correction` | `python -m law_refinement.training.post_training.maths ...` (README: [Post-training](src/law_refinement/training/README.md#post-training-gsm8k-program-correction-and-maze-targets)) | One GPU and an OpenAI API key for the teacher |
 
 ### Inference schedule sweep
 
@@ -70,7 +91,7 @@ From the repository root, after the installation:
 python -m unittest discover -s tests -t .
 ```
 
-The adaptive-stopping tests (110) take about 1.5 min on a CPU and need no checkpoint or recording.
+The 138 tests take about 2.5 min on a CPU and need no checkpoint, recording or API key: 110 for adaptive stopping, 28 for training (tiny trainings of every method, Hydra composition of every recipe, the curriculum's budgets, the GSM8K revision filters).
 
 ## External code, models and datasets
 

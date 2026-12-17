@@ -1,0 +1,8 @@
+prompt,restore,calls,cases,numeric,accepted,median_edits,median_position_changes,within_five,usd,usd_per_1000_accepted
+previous,False,200,200,192,179,8,26,47,0.038035,0.2125
+previous,True,200,200,192,182,6.0,26.0,77,0.038035,0.209
+previous+retry,False,221,200,200,189,8,27,47,0.0451633,0.239
+previous+retry,True,221,200,200,192,6.0,27.0,79,0.0451633,0.2352
+previous+selective-retry-replay,True,218,200,200,192,6.0,27.0,79,0.0434511,0.2263
+minimal,False,200,200,194,185,8,26,53,0.0534945,0.2892
+minimal,True,200,200,194,186,6.0,24.0,83,0.0534945,0.2876

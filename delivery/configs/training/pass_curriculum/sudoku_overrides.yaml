@@ -1,0 +1,37 @@
+# The lab's released Hydra overrides of the Hard Sudoku checkpoint (training seed 1): file seed1/overrides.yaml
+# of https://huggingface.co/aerdna/LAW-cs433 at revision acdfd24247a98686a9333f87487bc0797a3d2413, unchanged.
+# law_refinement.training.pass_curriculum.train starts from this recipe and replaces the data folder, the number
+# of updates, the callbacks, the output folders and the pass-count sampling (the lab's own cluster paths below are unused).
+- data=sudoku
+- data.cache_dir=/iopsstor/scratch/cscs/amiele0/law/data_cache
+- data.difficulty=hard
+- data.sudoku_num_workers=32
+- model=tiny-loop
+- algo=law
+- algo.pass_objective=last_only
+- algo.stop_gradient_between_passes=True
+- algo.advance_time_between_passes=True
+- algo.dt=0.005555555555555556
+- sampler=law
+- loader.global_batch_size=256
+- loader.batch_size=256
+- loader.eval_batch_size=256
+- loader.num_workers=4
+- eval.generate_samples=False
+- trainer.num_nodes=1
+- trainer.devices=1
+- trainer.max_steps=15385
+- trainer.val_check_interval=1000000
+- trainer.limit_val_batches=0
+- trainer.num_sanity_val_steps=0
+- callbacks=[checkpoint_every_n_steps,checkpoint_monitor,learning_rate_monitor,checkpoint_at_max_steps]
+- callbacks.checkpoint_every_n_steps.every_n_train_steps=1000
+- checkpointing.resume_from_ckpt=True
+- strategy=single-device
+- algo.loss=ce
+- algo.pass_count_probabilities=[0.1,0.9]
+- seed=1
+- algo.carry_regularization.temperature.enabled=True
+- algo.carry_regularization.temperature.range_scale=2
+- algo.carry_regularization.temperature.resample_per_pass=False
+- checkpointing.resume_ckpt_path=/iopsstor/scratch/cscs/amiele0/law/sudoku/law-ce-p10p90-rho2-s1/checkpoints/last.ckpt
