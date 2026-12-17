@@ -1,8 +1,9 @@
 \begin{abstract}
-Can we predict which mistakes a model will correct on its own?
-We study Loopholing All the Way (LAW), which advanced the state of the art among diffusion models on Sudoku.
-We stop when a learned predictor estimates that further refinement is unlikely to fix an error.
-On our LAW variants, this saves 94.0\% of model calls on Sudoku and Maze and 64.5\% on GSM8K while retaining at least 99.88\% of full-run accuracy on each task.
+Should a language model keep working on a wrong answer?
+We study Loopholing All the Way (LAW), a diffusion language model that can revise its entire answer at each pass.
+On each of three tasks, over 90\% of runs stay consistently right or consistently wrong after the first quarter of the passes.
+We stop when a learned predictor estimates that further passes are unlikely to correct an error.
+This saves 94.0\% of passes on Sudoku and Maze and 64.5\% on GSM8K while retaining at least 99.88\% of full-run accuracy on each task.
 Restarting runs predicted to fail improves Sudoku accuracy by up to 0.54 percentage points.
-At comparable training cost, mixing standard denoising with training on self-generated states raises Maze accuracy from 86.4\% (released LAW) to 89.9\%.
+We also teach LAW to revise its own drafts by training on the intermediate states it generates. Combined with standard denoising, this approach improves accuracy by up to 3.5 percentage points over the released model at comparable estimated training cost.
 \end{abstract}
