@@ -8,11 +8,14 @@ Standard Diffusion Language models commit to specific tokens after every pass, d
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{diagram_AR_vs_LAW_side.pdf}
+\captionsetup{skip=3pt}
 \caption{Autoregressive generation appends one token per pass, while LAW updates
 all answer positions in parallel. $f_\theta$: model; $\hat p$: token probabilities;
 $E$: token embeddings; $c=\hat p E$: expected embeddings; $d$: embedding size;
 $t$ (left): tokens so far. Dimensions are arbitrary and illustrative.}
 \label{fig:ar-vs-law}
+% Keep half the standard separation below this double-column float.
+\vspace{\glueexpr-\dbltextfloatsep/2\relax}
 \end{figure*}
 
 However, there are some limitations in LAW's training. First, it refines on at most one of its own outputs during training, but at inference it must refine them many times in a row. Errors that appear late in this process may therefore be unfamiliar and hard to correct. Second, LAW always runs a fixed number of passes, even though most answers settle early. In over 90\% of our runs, the correctness of the answer no longer changed after the first quarter of the passes. Other diffusion language models show the same early convergence and can stop once they are confident~\citep{li2026prophet,mohamed2026sched}, although later passes sometimes overwrite a correct answer~\citep{wang2025time}. These stopping methods were developed for models that commit to tokens along the way, unlike LAW.

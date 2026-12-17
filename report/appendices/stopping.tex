@@ -1,0 +1,52 @@
+\apage{Early stopping}{app:stop}
+\label{app:adaptive-fitting}
+We group problems in five folds of A and select the simplest predictor within one standard error of the best log loss. We calibrate cutoffs on four folds, score savings over 95--100\% retention on the fifth, and refit on A before testing on B. Chain thresholds the risk of late recovery, $p(W)[1-p(F\mid W)]$. Three cases predicts that risk directly. OR thresholds $p(W)$ and the approximate joint error probability $p(W)p(F)$.
+
+\summarytable{Predictors selected for stopping. Entries give model inputs and loss. GRU denotes a recurrent model, Comb.\ a combined model, and log the log loss.}
+{as:settled_heads}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllll@{}}
+\toprule
+Rule & Head & Sudoku & Maze & GSM8K\\
+\midrule
+Chain & $W$ & Signals, log & GRU + Signals, log & GRU + Signals, log\\
+ & $F\mid W$ & GRU + B+s, log & B+s, log & B+s, log\\
+Three cases & Three cases & Signals, focal & Signals, log & Comb.\ B+s, log\\
+OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal\\
+ & $F$ & B+s, log & GRU + B+s, focal & GRU + PCA A, log\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Cutoffs on A by target retention. OR lists $(c_1,c_2)$ and stops if $p(W)<c_1$ or $p(W)p(F)>c_2$.}{as:cutoffs}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Task & Rule & 100\% & 99\% & 98\% & 95\%\\
+\midrule
+Sudoku & Chain & .0197 & .0903 & .165 & .353\\
+ & Three cases & .00217 & .0652 & .150 & .346\\
+ & OR & (.0608, .998) & (.0937, .861) & (.156, .754) & (.213, .555)\\
+\addlinespace[2pt]
+Maze & Chain & .0310 & .0912 & .139 & .240\\
+ & Three cases & .00767 & .0592 & .104 & .402\\
+ & OR & (.130, .355) & (.228, .355) & (.269, .355) & (.364, .355)\\
+\addlinespace[2pt]
+GSM8K & Chain & .0158 & .0375 & .0431 & .0808\\
+ & Three cases & .0128 & .0164 & .0244 & .0419\\
+ & OR & (.280, .786) & (.534, .786) & (.540, .786) & (.674, .786)\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Mean calls saved (\%) in cross-validation on A. Bold marks the highest mean per task.}{as:areas}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Rule & Sudoku & Maze & GSM8K\\
+\midrule
+Chain & \textbf{97.5} & \textbf{97.5} & \textbf{77.8}\\
+Three cases & 97.3 & 97.2 & 74.1\\
+OR & 97.4 & 95.7 & 66.5\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Team checkpoints on B at the strictest retention target selected on A. Mean saved summarizes 95--100\% retention. Calls saved divides calls avoided by the full budget. Retention divides correct answers by full-run correct answers.}{roger:as:targets}{
+\input{tables/stopping-summary}}
+
+Chain improves mean savings over a shared threshold by 1.7, 9.6 and 9.6 pp on Sudoku, Maze and GSM8K. The paired intervals exclude zero. With GSM8K's 99\% target, Chain saves 81.4\% of calls and retains 100.00\% of full-run accuracy. The released checkpoints show smaller gains (Appendix~\ref{app:replication}).

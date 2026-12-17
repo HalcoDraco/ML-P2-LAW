@@ -8,6 +8,13 @@
 \usepackage[accepted]{icml2026}
 \setcitestyle{numbers,square,comma}
 
+% Narrow the text block symmetrically for this report's layout.
+\AddToHook{begindocument/end}{%
+  \addtolength{\oddsidemargin}{1mm}%
+  \addtolength{\evensidemargin}{1mm}%
+  \addtolength{\textwidth}{-2mm}%
+}
+
 % Keep the space after headings and use the same space before them.
 \newlength{\headingparskip}
 \setlength{\headingparskip}{\parskip}
@@ -48,11 +55,9 @@
     \icmlauthor{Pablo González Monfort}{epfl}
     \icmlauthor{Roger Baiges Trilla}{epfl}
     \icmlauthor{Jacobo Romero Díaz}{epfl}
-    \icmlauthor{Andrea Miele}{basel}
   \end{icmlauthorlist}
   \begin{center}
-    \small \textsuperscript{1}École Polytechnique Fédérale de Lausanne (EPFL)\qquad
-    \textsuperscript{2}Universität Basel
+    \small \textsuperscript{1}École Polytechnique Fédérale de Lausanne (EPFL)
   \end{center}
   \vskip 0.25in
 }]
@@ -60,6 +65,7 @@
 % The affiliations appear in the title block.
 \icml@noticeprintedtrue
 \makeatother
+\input{sections/abstract}
 \input{sections/introduction}
 \input{sections/methods}
 

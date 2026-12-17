@@ -1,12 +1,5 @@
 \section{Results}
 \label{sec:results}
-% Anchor the results figure on page 2 for placement at the top of page 3.
-\begin{figure*}[!t]
-\centering\includegraphics[width=.88\linewidth]{settled_detection.pdf}
-\caption{Settled detection on B: accuracy preserved against passes saved, each point the cutoffs chosen on A for one target, for Chain, two baselines and the oracle. Insets: the framed region. Every rule's area above 95\% (the passes saved averaged over 95--100\% of accuracy preserved), with its interval: Table~\ref{as:targets}.}
-\label{as:settled}
-\end{figure*}
-
 
 \subsection{Training on model-generated states}
 \label{sec:training-results}
@@ -27,44 +20,14 @@ To see how much standard denoising contributes, we compare the 75/25 mixture wit
 
 We use a linear diffusion-time schedule $t$ with fixed sampling temperature $T=1$. At matched temperatures, different time schedules showed no significant differences on Sudoku or Maze (although a fixed $t$ significantly reduced accuracy in some settings (Appendix Figure~\ref{fig:schedules})).
 
-\subsection{Settled detection: saving passes}
+\subsection{Saving compute}
 \label{sec:adaptive-results}
 
-Most runs settle early: after some pass, more passes leave their answer
-correctness unchanged. After 25\% of the allocated passes, correctness had already
-stabilized in 99\% of Sudoku runs, 98\% of Maze runs, and 92\% of GSM8K runs. We stop when correctness is unlikely to change
-and return the decoded answer from that pass. We count passes saved as
-a share of the full budget $\sum N$, and accuracy preserved as the
-number of correct answers at the stopping passes divided by the number
-of correct answers at pass $N$. An oracle with access to correctness
-retains all of the full-run accuracy while saving 97.8\%, 98.6\%, and
-95.4\% of passes on Sudoku, Maze, and GSM8K, respectively.
+By pass $N/4$, answer correctness had stabilized in 99\% of Sudoku runs, 98\% of Maze runs, and 92\% of GSM8K runs on B. Late corrections still occurred in 0.7\%, 1.3\%, and 6.7\% of runs, respectively, while 0\%, 0.2\%, and 1.4\% were correct at an intermediate pass but ended incorrectly.
 
-Few runs are correct at some pass but wrong at $N$ (0\%, 0.2\%, and 1.4\%
-on B for Sudoku, Maze, and GSM8K), so stopping rarely improves accuracy.
-A few runs correct themselves late: 0.7\%, 1.3\%, and 6.7\%, respectively,
-end correctly but are still wrong at pass $N/4$ or later. This makes
-matching the full-run accuracy costly. We also target 99\%, 98\%, and
-95\% of the full-run accuracy on A, which reduces the remaining passes
-by up to two thirds on B (Tables~\ref{as:settled_results} and~\ref{as:targets}).
+Figure~\ref{as:settled} compares the fraction of passes saved and the fraction of full-run accuracy when we return the answer at the stopping pass. The oracle retains 100\% of full-run accuracy while saving 97.8\%, 98.6\%, and 95.4\% of passes on Sudoku, Maze, and GSM8K, respectively. Lowering the accuracy target on A from 100\% to 99\%, 98\%, or 95\% reduces the passes used on B by up to two thirds (Table~\ref{as:targets}).
 
-\noindent\begin{minipage}{\linewidth}
-\captionof{table}{Chain, the rule ranked first on A, on B: passes saved and accuracy preserved (\%) at its cutoffs chosen on A for each target. Accuracy preserved exceeds 100\% when the stops gain more right answers than they lose.}
-\label{as:settled_results}
-\vspace{1pt}
-{\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\linewidth}{6pt}\input{tables/settled_main}}}
-\end{minipage}\par
-
-Figure~\ref{as:settled} shows every target for Chain, the oracle,
-and two baselines. \emph{Fixed truncation} stops every run at the same
-pass. \emph{One signal across settings} uses thresholds on individual
-signals, such as entropy or Jensen--Shannon divergence, shared across
-the inference settings of a task. Averaged over 95--100\% accuracy
-preserved, Chain saves an additional 1.7, 9.6, and 9.6 percentage
-points of passes on Sudoku, Maze, and GSM8K, respectively. All three
-intervals exclude zero. On Maze, Chain also saves 6.0 points more than
-the strongest baseline, which chooses a signal separately for each
-setting.
+At the 100\% target selected on A, Chain saves 94.0\% of passes on Sudoku and Maze and 64.5\% on GSM8K, retaining 100.00\%, 99.88\%, and 100.54\% of full-run accuracy on B, respectively. Averaged over 95--100\% accuracy retained, Chain saves 1.7, 9.6, and 9.6 percentage points more passes than the single-signal threshold on the three tasks, respectively, with all confidence intervals excluding zero. On Maze, it also saves 6.0 points more than the strongest baseline, which selects a signal separately for each setting.
 
 \subsection{Stopping done runs and restarting doomed runs}
 \label{sec:restart-results}
@@ -158,7 +121,7 @@ references at their most accurate cutoffs on A.}
 \captionof{table}{Settled detection at each target: passes saved and accuracy preserved (\%) on the test sets with the heads and cutoffs chosen on A, and the area above 95\%. Intervals (95\%, over problem resamples) for the 100\% target and the area.}
 \label{as:targets}
 \vspace{2pt}
-{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\textwidth}{16pt}\input{tables/settled_targets}}}
+{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\textwidth}{22pt}\input{tables/settled_targets}}}
 \end{minipage}\par
 \end{table*}
 

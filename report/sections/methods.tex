@@ -15,17 +15,26 @@ We curate 2 splits A and B, each one containing 1,000 Sudoku puzzles, 500 mazes,
 \subsection{LAW models.}
 We use task-specific model sizes following the original LAW study~\citep{sahoo2025duality,deschenaux2026law}. Sudoku and Maze use 8 blocks and 8 attention heads, with hidden widths of 512 and 256 and sequence lengths of 180 and 800, respectively. The mathematical reasoning model uses 12 blocks, 12 heads, a hidden width of 768, and a 512-token context with the SmolLM tokenizer. The answer spans 89 positions in Sudoku and 400 in Maze. In GSM8K, the tokenized prompt of length $P$ leaves $512-P$ answer positions.
 
-\paragraph{Inference.}
-Across inference runs we fix the number of denoiser calls $N$ and the number of answer positions depending on the task (Section~\ref{sec:model-details}). The baseline uses a constant temperature $T=1$ and a linear time schedule that starts at $t=1$ and decreases toward $t=0$ by $\Delta t=1/N$. We compare alternative time schedules with fixed and linearly annealed temperatures. Appendix Figure~\ref{fig:schedules} shows the full $t,T$ sweep.
-
 \paragraph{Training configurations.}
-The \textsc{Baseline} LAW model trains with one denoising pass in 10\% of updates and two in the remaining 90\%~\citep{deschenaux2026law}. The first pass takes a discretely corrupted answer at diffusion time \(t\), and the second takes the resulting expected embeddings at time \(t-1/N\). The loss is computed on the last prediction. Training thus includes at most one pass on a model-generated state, unlike the long rollouts used at inference. We compare two strategies to close this gap.
+The \textsc{Baseline} LAW model trains with one denoising pass in 10\% of updates and two in the remaining 90\%~\citep{deschenaux2026law}. The first pass takes a discretely corrupted answer at diffusion time \(t\), and the second takes the resulting expected embeddings at time \(t-1/N\), where $N$ is the number of denoiser calls. The loss is computed on the last prediction. Training thus includes at most one pass on a model-generated state, unlike the long rollouts used at inference. We compare two strategies to close this gap.
 
 \textsc{On-policy}. Each run starts from random tokens at $t=1$ instead of an answer corrupted at a sampled $t$. We run $M$ denoising passes with fixed weights and backpropagate the loss through the last one only. We sample $M=1$ with probability 10\%, $M=2$ with 50\%, and allocate the remaining 40\% to longer rollouts in proportion to $\log((M+1)/M)$.
 
 \textsc{Persistent States}. Also from $t=1$, now we update the weights after every pass, using the loss against the clean answer and backpropagating through that pass only. After $M=8$ passes in the main comparisons, we replace the sample with a new one.
 
 For both methods, we mix standard denoising and training on model-generated states in a 75/25 ratio.
+
+\paragraph{Inference.}
+The baseline uses a constant temperature $T=1$ and a linear time schedule that starts at $t=1$ and decreases toward $t=0$ by $\Delta t=1/N$. Different $t$ schedules were tested schedules and showed no significant differences at matched temperatures. We therefore use the linear schedule and $T=1$ for our training comparisons. Appendix Figure~\ref{fig:schedules} shows the full sweep. Across inference runs we set the number of answer tokens depending on the task fix and $N$ independently, which raises the following section.
+
+% Anchor the results figure on page 2 for placement at the top of page 3.
+\begin{figure*}[!t]
+\centering\includegraphics[width=.88\linewidth]{settled_detection.pdf}
+\caption{At the 100\% retention target, Chain saves 94.0\% of passes on Sudoku and Maze and 64.5\% on GSM8K, retaining at least 99.88\% of full-run accuracy on B. Each saved pass eliminates one denoiser forward call, so the fraction of passes saved estimates denoiser compute savings, excluding stopping predictor overhead.}
+\label{as:settled}
+% Keep half the standard separation below this double-column float.
+\vspace{\glueexpr-\dbltextfloatsep/2\relax}
+\end{figure*}
 
 \subsection{Adaptive stopping models}
 \label{sec:adaptive-methods}
