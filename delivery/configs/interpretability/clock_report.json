@@ -1,0 +1,16 @@
+{
+  "count_per_task": 256,
+  "positions": 24,
+  "math_output_window": 128,
+  "seed": 202612070,
+  "split_seed": "law-alignment-20261207",
+  "primary_window": [
+    0.125,
+    0.875
+  ],
+  "steps": [
+    32,
+    128
+  ],
+  "temperature": 0.1
+}

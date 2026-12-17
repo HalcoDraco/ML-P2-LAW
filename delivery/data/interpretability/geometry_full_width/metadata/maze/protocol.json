@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "task": "maze",
+  "count": 1000,
+  "steps": 128,
+  "seed": 202612010,
+  "batch_size": 8,
+  "temperature": 1.0,
+  "checkpoint_sha256": "6c29eb5160fdc2fa9b28446f93bcf379029490fb136914c51ceccc8eb8b0c43f",
+  "cases_sha256": "da4d9987c93c06d1b9cc3b17f3efda1b9b2d9aa12374572efc00f70e58d588ca",
+  "width": 256,
+  "points": [
+    "middle",
+    "last"
+  ],
+  "coordinate_projection": null,
+  "initial_eighth_excluded": true,
+  "centering_controls": [
+    "raw_motion",
+    "vector_global_removed",
+    "vector_fluctuation"
+  ],
+  "replication_count": 128,
+  "selection": "First 1000 frozen geometry inputs; no outcome filtering",
+  "worker_sha256": "314b1b596adb31db7f76a688b36463d6d86b22f41ce49a7ae9d7d6f337fe29e5",
+  "torch": "2.7.1+cu128",
+  "cuda": "12.8"
+}

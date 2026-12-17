@@ -1,0 +1,14 @@
+{
+  "purpose": "sha256 of this experiment's evidence, moved from data/interpretability/manifest.json",
+  "files": {
+    "data/accuracy.csv": "4fbebf746a5177120686c4d29c3690049a429b16d745dc3451236d3213ae36ef",
+    "data/clock_alignment_summary.csv": "8ecff7b171c44be10506a3e858fc2b4afe72debdeeb484734e2b837fcb3ef6a1",
+    "data/embedding_mixture_summary.csv": "ad2d8ae04b8a45d999a8a52f4f1b572c404507d20b4b11a1ed3060b15eae2e5d",
+    "data/paired_outcomes.csv": "acf8f1d05fccbe16dc00a1606265a0e10f9110d5235c86e4d63a461437ac7e54",
+    "data/pca_explained_variance.csv": "df8045db0cb1d534e3a95dbb68018fbff15687f2701b6f3c46839543f869fa9e",
+    "data/pca_trajectory_coordinates.csv": "4d3ca46fa8d0d0af294e7c52ff5dcc2e7fc0c29eb0e6d8a2ee8e94c321387f7b",
+    "data/relevant_layer_cka.csv": "d5842dbef9f862ec124d89314e01f96739367492ac8b9760473d331a027506e3",
+    "data/stability_summary.csv": "7dd9fbd886a3d9b8c3310304adeadf8e83f6eeeec2dc8955b780511bca60e7fb",
+    "data/time_counterfactual_cuda.csv": "4bd8b2bca04449696ae6c7aef54f32c7909da779e1bf1cebbf4e2d3d522074f4"
+  }
+}

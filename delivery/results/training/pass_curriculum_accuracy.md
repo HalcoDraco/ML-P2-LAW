@@ -14,3 +14,5 @@ Accuracy of the eight pass-curriculum checkpoints (variants 1–4, training seed
 | Maze-Hard | V3 · Linear to halfway | 82.60% [80.20%, 84.90%] | −4.20 | [−6.70, −1.80] | No | Decrease | [−7.70, −0.70] | Decrease |
 | Maze-Hard | V4 · Linear to halfway with longer chains | 87.10% [85.00%, 89.10%] | +0.30 | [−2.00, +2.60] | Yes | No | [−3.00, +3.60] | No |
 | Maze-Hard | Replication · `maze-persistent-8` | 89.70% [87.80%, 91.50%] | +2.90 | [+0.70, +5.10] | No | Gain | [−0.20, +6.10] | No |
+
+Recompute the intervals with `python -m law_refinement.training.paired_accuracy curriculum .cache/pass_curriculum` from the repository root on a checkout with the per-problem evaluation files. See the [required inputs and directory layout](../../src/law_refinement/training/README.md#pass-count-curriculum-pass_curriculum).

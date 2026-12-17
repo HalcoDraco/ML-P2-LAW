@@ -1,0 +1,2 @@
+short_passes,long_passes,temperature,problems,same_pass_mean,same_clock_mean,final_tokens_agree_fraction
+32,128,0.1,123,0.2918301538769102,0.15717066400171092,0.44715447154471544

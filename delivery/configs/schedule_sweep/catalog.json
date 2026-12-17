@@ -1,0 +1,722 @@
+{
+  "evaluation/sudoku/schedule-sweeps/small": {
+    "method": "sweep",
+    "job": "34998629",
+    "state": "COMPLETED",
+    "source": "runs/schedule-sweeps/34998629-sudoku-hard",
+    "resources": {
+      "partition": "a100-80g",
+      "qos": "a100-6hours",
+      "time": "01:00:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "9c26e5436f961c9a89d06a4f4663535a1c08cb093bac3f2f16283b3726cf2128"
+  },
+  "evaluation/sudoku/schedule-sweeps/full": {
+    "method": "sweep",
+    "job": "35011588",
+    "state": "COMPLETED",
+    "source": "runs/full-schedule-sweeps/35011588-sudoku-hard",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-6hours",
+      "time": "02:00:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "91827a616beb5b4fdab887a088c0b474540a4aea104a04eea7de0a496850f6e7"
+  },
+  "evaluation/sudoku/schedule-sweeps/endpoint08": {
+    "method": "sweep",
+    "job": "36146802",
+    "state": "COMPLETED",
+    "source": "runs/endpoint-08-20261209-CvriJ4/results/sudoku-hard-0",
+    "resources": {
+      "partition": "rtx4090",
+      "qos": "rtx4090-6hours",
+      "time": "00:25:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "382621417eaa808bdf83563f7cf11af1d498a31c1f602f92685c5d76e490996a"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-const2": {
+    "method": "sweep",
+    "job": "36181432_0",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/const2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "1b57aa0380d1bae56ceb4c2cdba56bf397822941378d086013c36c9f0e8511ad"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-const2": {
+    "method": "sweep",
+    "job": "36198491_0",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/const2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "71615f1514c7a18cf07411358e5731613afb8b810db4e12ca992bdf7b477aa0c"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-const2": {
+    "method": "sweep",
+    "job": "36217643_0",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/const2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "437e2b8447cf75d8de81560bc879d126c65dba74f34ea5632832e1999769ecff"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-const1": {
+    "method": "sweep",
+    "job": "36181432_1",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/const1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "a297ef13ab6e21693556fae22c2aa266622fd6db7204aafa971a2bdc799de677"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-const1": {
+    "method": "sweep",
+    "job": "36198491_1",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/const1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "13abcc6bc3eee3902693a9b8edb37bc32d0c0ef1b7d6a1239ef0140cf4be6811"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-const1": {
+    "method": "sweep",
+    "job": "36217643_1",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/const1",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "939297fc8e2a186cf9b9474ebf07b3b4872b739b1da4380d3ff134cd27e69e42"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-const0": {
+    "method": "sweep",
+    "job": "36181432_2",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/const0",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "1a0fd166b45130f58a7e4b32c275bee6ece69b350f69eaf7ec87f99a102ce884"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-const0": {
+    "method": "sweep",
+    "job": "36198491_2",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/const0",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "a2d1a527d9d6ed4a8f1a8d4b702226efb851e1c7c7906c9eb0616d826b56d0ed"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-const0": {
+    "method": "sweep",
+    "job": "36217643_2",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/const0",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "bcffba0554bdf8b8d52180d1a1af6fdd26ab167e86a17432dd0762a15d838b5d"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-linear4": {
+    "method": "sweep",
+    "job": "36181432_3",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/linear4",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "234a1aed8c65e8ceeeff676708d92b49b29dfb36aa24c42a39a079a273e0c472"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-linear4": {
+    "method": "sweep",
+    "job": "36198491_3",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/linear4",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "1ee4cc7d64714c4d134f60550d21c5142735c88d1bd10286b51c085139ba77a1"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-linear4": {
+    "method": "sweep",
+    "job": "36217643_3",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/linear4",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "c00a42acd35fe0c251c0470dc852bf2851290135e6f7dff89e11b2a46cc85341"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-linear3": {
+    "method": "sweep",
+    "job": "36181432_4",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/linear3",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "eb18dfab3798fee64518535e1d92792c2ee7d8dd9d3e61302523020537b7627f"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-linear3": {
+    "method": "sweep",
+    "job": "36198491_4",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/linear3",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "c001c29a353a3d2ef1255456bc3abd2e9c4bf249660f112fa1229f5e6099b764"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-linear3": {
+    "method": "sweep",
+    "job": "36217643_4",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/linear3",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "48d73cc6fe1aa8b71531848a068d38870dfa13d228b1a109b1e414cd46937c75"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-linear2": {
+    "method": "sweep",
+    "job": "36181432_5",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/linear2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "961bd32d95035da4a476b9a7349ff5634943f88d4b496047e2c9f20a3e10d731"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-linear2": {
+    "method": "sweep",
+    "job": "36198491_5",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/linear2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "a10d2e2fcb846654ee4fd15a02ba1a13877f2a9a62f703015938c3006215c907"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-linear2": {
+    "method": "sweep",
+    "job": "36217643_5",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/linear2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "5886cbd47e617491e0f259e92d7511839d374095f86cbef897303f8db3b90d53"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.8-linear1": {
+    "method": "sweep",
+    "job": "36181432_6",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/sudoku-hard/linear1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "f95bd4fcdcaaf8a5e226625fea74e5da4e8df6d545cbb14d748b67d7ad1f22c4"
+  },
+  "evaluation/sudoku/schedule-sweeps/sublinear0.5-linear1": {
+    "method": "sweep",
+    "job": "36198491_6",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/sudoku-hard/linear1",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "91c28785fea0fdeb88048db8a44a98397391637ef7e878de11a11b3db2294eb4"
+  },
+  "evaluation/sudoku/schedule-sweeps/cosine-linear1": {
+    "method": "sweep",
+    "job": "36217643_6",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/sudoku-hard/linear1",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "9c4e62e8e0b45eec4e6f368760a925567fd96ece8e0e68d311be3adcfb92d7f8"
+  },
+  "evaluation/maze/schedule-sweeps/small": {
+    "method": "sweep",
+    "job": "34998630",
+    "state": "COMPLETED",
+    "source": "runs/schedule-sweeps/34998630-maze-hard",
+    "resources": {
+      "partition": "a100-80g",
+      "qos": "a100-6hours",
+      "time": "01:00:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "69d72271cb96ecb775a907d5b8cd9b5fe10177c54f98886ca831b6e5b271016d"
+  },
+  "evaluation/maze/schedule-sweeps/full": {
+    "method": "sweep",
+    "job": "35011589",
+    "state": "COMPLETED",
+    "source": "runs/full-schedule-sweeps/35011589-maze-hard",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-6hours",
+      "time": "02:00:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "db33cacff474e00a7d013d58c4a26ab2d84480b255c0d5d9186380ec71155d23"
+  },
+  "evaluation/maze/schedule-sweeps/endpoint08": {
+    "method": "sweep",
+    "job": "36146803",
+    "state": "COMPLETED",
+    "source": "runs/endpoint-08-20261209-CvriJ4/results/maze-hard-0",
+    "resources": {
+      "partition": "rtx4090",
+      "qos": "rtx4090-30min",
+      "time": "00:25:00",
+      "cpus": 4,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "801f99a8d763797c7eb37cc7a512ba8042b9629caf02c4ad6755dfceab945007"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-const2": {
+    "method": "sweep",
+    "job": "36181432_7",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/const2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "90ee8acbbc6f6a4f2f34b44e2684b23667d516d1beb96ea60233a86ced9fae1d"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-const2": {
+    "method": "sweep",
+    "job": "36198491_7",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/const2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "ce74b05850ad4338d2812cbcb845963b2bf05cba386034060252158c4a4035ea"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-const2": {
+    "method": "sweep",
+    "job": "36217643_7",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/const2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "e416f5fde749d87e7316af7f4a31dbb948eccbce52686fd947cde29c4937395d"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-const1": {
+    "method": "sweep",
+    "job": "36181432_8",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/const1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "78cb7eca467372bd6ab1b40fd20ec65e916d5e97d1d3d1c4b5feb9fa6dfc9961"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-const1": {
+    "method": "sweep",
+    "job": "36198491_8",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/const1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "997f83e2f124452d9cb52bb931cca165d5949b2175e60198828a84425ff0e7bc"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-const1": {
+    "method": "sweep",
+    "job": "36217643_8",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/const1",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "447222aa90a7abd3cc25bf404cfab3984cb7fde3e4f15f50f352be647be07655"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-const0": {
+    "method": "sweep",
+    "job": "36181432_9",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/const0",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "de0887747b1ad5d43ca0e2faa10e854996b309eac95ddc3c221f700010ac6f14"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-const0": {
+    "method": "sweep",
+    "job": "36198491_9",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/const0",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "443b7ac04342872f12074614760a7fc5678c52ae49936a0cbc43c8f605fda873"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-const0": {
+    "method": "sweep",
+    "job": "36217643_9",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/const0",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "ed0dc89fef283aa992354a526741e76c1acc08f31d161e2ceec6e2f256f9072e"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-linear4": {
+    "method": "sweep",
+    "job": "36181432_10",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/linear4",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "b3b9f80f5fb968ffe819cd4d74a80a004e32afe831c2f8dd22b4a796cd076592"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-linear4": {
+    "method": "sweep",
+    "job": "36198491_10",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/linear4",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "c57edd73b6fc204348493cebb1196cbcf2805af2b30ade33514d453d5b4617a0"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-linear4": {
+    "method": "sweep",
+    "job": "36217643_10",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/linear4",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "19524dbbede9d29071b2c5db8303da094a207bb41da491e15abe84e375a90c49"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-linear3": {
+    "method": "sweep",
+    "job": "36181432_11",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/linear3",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "ee144034ee45c54fc779f3846ce2dee72587901eaade3519770e84c10626a8bf"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-linear3": {
+    "method": "sweep",
+    "job": "36198491_11",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/linear3",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "2a70f70f1879b690a9ad04f52e57ade678a2e02e461c1763f7800a89274291d7"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-linear3": {
+    "method": "sweep",
+    "job": "36217643_11",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/linear3",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "c0728c969d85bca74beba9bdc39dfef102bcf5916c38cba8c44ce54ad16767d3"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-linear2": {
+    "method": "sweep",
+    "job": "36181432_12",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/linear2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "cac1d4d6cc8ab3f3f0b4c9ebdf927cf1e75b88e8c0375cce6c06d846af2de2be"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-linear2": {
+    "method": "sweep",
+    "job": "36198491_12",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/linear2",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "e6043eb9e7557cb370776126dc53f85d1e35bea181a28f4f109afcea09fd03a6"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-linear2": {
+    "method": "sweep",
+    "job": "36217643_12",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/linear2",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "e834cc36af6a1e20f9bf3e37fbda778e972d72dd965e6e992256caed867ac78f"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.8-linear1": {
+    "method": "sweep",
+    "job": "36181432_13",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-08-grid-lPYC4Z/results/maze-hard/linear1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "6046f68f6de131427534447a1e08c8249a281fc1d96962555815ce15d4a4c3bb"
+  },
+  "evaluation/maze/schedule-sweeps/sublinear0.5-linear1": {
+    "method": "sweep",
+    "job": "36198491_13",
+    "state": "COMPLETED",
+    "source": "runs/sublinear-05-grid-tiPjZV/results/maze-hard/linear1",
+    "resources": {
+      "partition": "a100",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "89c1888b9a99bba9801b3e7c038e9995874c817a6e5bcfb2896d3848dcd0fe82"
+  },
+  "evaluation/maze/schedule-sweeps/cosine-linear1": {
+    "method": "sweep",
+    "job": "36217643_13",
+    "state": "COMPLETED",
+    "source": "runs/cosine-grid-jgmOmG/results/maze-hard/linear1",
+    "resources": {
+      "partition": "a100-fast",
+      "qos": "a100-30min",
+      "time": "00:29:00",
+      "cpus": 6,
+      "memory": "16G",
+      "gpus": 1
+    },
+    "sha256": "e27571ff1135b15424dddd3ae778876cac774a38a06358c4891db44e331bfd74"
+  }
+}

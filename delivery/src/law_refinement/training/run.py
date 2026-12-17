@@ -117,6 +117,14 @@ def apply_overrides(cfg, overrides):
         section[leaf] = yaml.safe_load(value)
 
 
+def register_callback_modules():
+    """Recipes name their timing callbacks by their modules' former top-level names (`sudoku_smoke.SudokuTiming`,
+    `persistent_timing.PersistentTiming`): make those names resolve to the package's modules."""
+    from law_refinement.training import persistent_timing, sudoku_smoke
+    sys.modules.setdefault('sudoku_smoke', sudoku_smoke)
+    sys.modules.setdefault('persistent_timing', persistent_timing)
+
+
 def execute(key, checkpoint, compose_only, overrides=()):
     cfg, record = recipe(key)
     apply_overrides(cfg, overrides)
@@ -147,9 +155,8 @@ def execute(key, checkpoint, compose_only, overrides=()):
     # The lab's modules (main, algo, ...) are top-level modules of external/law, not a package.
     sys.path[:0] = [folder for folder in (str(LAB), str(SHIMS)) if folder not in sys.path]
     import main as lab
-    from law_refinement.training import evaluate, maze_two_pass, sudoku_smoke
-    # The smoke recipes name their timing callback by its module's former top-level name.
-    sys.modules.setdefault('sudoku_smoke', sudoku_smoke)
+    from law_refinement.training import evaluate, maze_two_pass
+    register_callback_modules()
     lab.omegaconf.OmegaConf.register_new_resolver(
         'law_warmup', lambda steps: max(1, round(0.16 * steps)), replace=True)
     sys.argv = [str(LAB / 'main.py'), '--config-path', str(output), '--config-name', 'replay',

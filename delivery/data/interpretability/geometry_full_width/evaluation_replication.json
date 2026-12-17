@@ -1,0 +1,18 @@
+{
+  "math": {
+    "inputs": 1000,
+    "matched_labels": 1000,
+    "unknown": 55
+  },
+  "sudoku": {
+    "inputs": 1000,
+    "matched_labels": 1000,
+    "unknown": 0
+  },
+  "maze": {
+    "inputs": 1000,
+    "matched_labels": 1000,
+    "unknown": 0
+  },
+  "reference_sha256": "dd9395af4fac1a42f4c941070c796dcbc510c187e5c53cea4d481aa2f18e1ff0"
+}

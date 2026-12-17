@@ -1,0 +1,13 @@
+{
+  "cohort": {
+    "screened": 608,
+    "selected": 500,
+    "target": 500,
+    "shortfall": 0
+  },
+  "endpoint_records": 32000,
+  "branch_files": 640,
+  "uncertainty": "95% paired block bootstrap; disjoint unrelated-source pairs/triples, including all edits and clocks. Exploratory, unadjusted intervals; one model checkpoint per task.",
+  "budget_definition": "restart readings are complete native runs; hold readings are prefixes of one constant-clock run. Curves retain run_budget explicitly.",
+  "scope": "Conditional adaptation from correct stable states; not autonomous error repair, standard benchmark accuracy, or matched total compute from scratch."
+}

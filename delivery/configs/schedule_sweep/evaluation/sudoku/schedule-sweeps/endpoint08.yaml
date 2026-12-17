@@ -1,0 +1,13 @@
+script: full_schedule_sweep.py
+model: sudoku-hard
+arguments:
+- --linear-end
+- '0.8'
+- --shards
+- '1'
+- --shard-index
+- '0'
+- --seconds
+- '1400'
+- --score-workers
+- '4'

@@ -1,0 +1,14 @@
+{
+  "purpose": "sha256 of this experiment's evidence, moved from data/interpretability/manifest.json",
+  "files": {
+    "data/clock/common_clock_energy.csv": "0c77fa0cbfcc0ca4b87724428a945d11b64f00294f5cb08bb38cf4c175ba7058",
+    "data/clock/focused_alignment.csv": "27f145d47958a50f22b460091ebfbcfa78ede666927b230d9d9fb4d69befe32d",
+    "data/clock/intervention_controls.csv": "f78b6668efa4f1f108c55e2e6a788e2ab810170c45f76cd928973a197a9ff223",
+    "data/clock/math_robustness.csv": "116282ec5060d489fc1bf4a6c6650ed197c848dd6f0d5b5a574f164ebf9b45bc",
+    "data/clock/near_minimum_spans.csv": "6e4d357bc830481c594fed296b26f716b65f1e9f5956f4339d599aa9e80ba770",
+    "data/clock/population_centered_alignment.csv": "eae7da1620c683c3b668da136e68e31d0d33d229876415eb8018667c50fde016",
+    "data/clock_inputs/maze.jsonl": "0a98ec7ce7bfd76e9c61fbe6f9e7006fcaee75452953327c3a3aed6d7f6ea451",
+    "data/clock_inputs/sudoku.jsonl": "034389ece77ab1726f0e6359a69f2a62f7783df303a2c2ed17ed8e11bfba2f71",
+    "configs/clock.json": "a2077e24315808fd85a95c6c024647f8f791c2008fb22ac40cebe1b7064296bd"
+  }
+}

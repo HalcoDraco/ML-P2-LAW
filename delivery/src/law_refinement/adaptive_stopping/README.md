@@ -144,7 +144,9 @@ Each stage is one or more Slurm jobs running `scripts/adaptive_stopping/job.sh <
 | `reset_policies.ipynb` | passes taken against accuracy under policies 1–5; accuracy and passes at the most accurate cutoffs; one restart of every run of A | `reset_frontier.py`, `reset_best_accuracy.py`, `reset_policies.py` |
 | `models_report.ipynb` | the four restart rules' decisions at the most accurate cutoffs: heads, cases at the first flag, macro F1 and AUPRC by pass, $N$ and $T$ | `models_report.py` |
 
-**Shipped results** in [results/adaptive_stopping/](../../../results/adaptive_stopping/): `figure_data.json` (the curves and points of the three main figures, exported from the study's outputs), `figures/` (`settled_detection.pdf`, `reset_frontier.pdf`, `reset_accuracy_and_passes.pdf` and the appendix's three PNGs) and `tables/` (the 11 LaTeX tables of the results and the appendix). The recordings, fits and scores (hundreds of GB) are not shipped. The "Original" rows of the report's checkpoint comparison come from an earlier run of the study on the lab's released checkpoints, whose outputs are not shipped either: [checkpoint_comparison.md](../../../results/adaptive_stopping/checkpoint_comparison.md) gives both sets of rows and where each number comes from.
+**Shipped results** include `figure_data.json` (the curves and points exported from the study), six figures and 12 LaTeX tables. The early stopping appendix's `stopping-summary.tex` condenses the executed notebook's table at the strictest target. The full recordings, fits and scores take hundreds of GB and can be regenerated with the pipeline below. [Adaptive-stopping results](../../../results/adaptive_stopping/)
+
+The checkpoint comparison records the results from both the released and the team checkpoints. [Comparison and provenance](../../../results/adaptive_stopping/checkpoint_comparison.md)
 
 **Whole study, on a Slurm GPU cluster:**
 

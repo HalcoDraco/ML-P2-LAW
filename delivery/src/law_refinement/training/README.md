@@ -9,23 +9,19 @@ The Sudoku and Maze trainings are subclasses of the lab's `algo.LAW` (`external/
 
 | Training | Code | In the report | Produced | Run one variant |
 |---|---|---|---|---|
-| On-policy and Persistent States: 100% or 75/25 mixtures, from scratch or fine-tuned | `run.py` (launcher), `rollout.py`, `persistent.py`, `hybrid.py`, `evaluate.py`; recipes in `configs/training/` | Table 1, Table A14 | `sudoku-persistent-8-injection`, `maze-persistent-8` (`configs/models.toml`) | `python -m law_refinement.training.run run <recipe> --set <key>=<value>` |
+| On-policy and Persistent States: 100% or 75/25 mixtures, from scratch or fine-tuned | `run.py` (launcher), `rollout.py`, `persistent.py`, `hybrid.py`, `evaluate.py`, `paired_accuracy.py`, recipes in `configs/training/` | Tables 1, A22 and A23 | `sudoku-persistent-8-injection`, `maze-persistent-8` (`configs/models.toml`) | `python -m law_refinement.training.run run <recipe> --set <key>=<value>` |
 | Pass-count curriculum, variants 1–4 | `pass_curriculum/` | No | 8 checkpoints (not uploaded), [accuracy table](../../../results/training/pass_curriculum_accuracy.md) | `python -m law_refinement.training.pass_curriculum.train <task> <variant>` |
 | GSM8K program correction | `post_training/maths.py`, `teacher.py`, `revisions.py`, `heldout.py` | The GSM8K checkpoint of the adaptive-stopping study | `gsm8k-correction` (`configs/models.toml`) | `python -m law_refinement.training.post_training.maths ... --on-policy <share>` |
-| Maze on-policy targets | `post_training/maze.py`, `maze_paths.py` | No | `results/training/post_training/` | `python -m law_refinement.training.post_training.maze --variants <target>` |
+| Maze on-policy targets | `post_training/maze.py`, `maze_paths.py` | Equivalent paths in Maze | `results/training/post_training/` | `python -m law_refinement.training.post_training.maze --output <dir> --variants <target>` |
 | GSM8K 75/25 mixture | `math_training/` | No: no valid full run | `results/training/math_training/` | `python -m law_refinement.training.math_training.pipeline --variant <arm>` |
 
 - **Outputs:** written to `outputs/training/` (not in git). Shipped results are in `results/training/`.
 - **Hardware:** training needs one NVIDIA GPU (we used L40S and A100 40 GB on Slurm clusters). Everything below that composes configs, prints plans or runs the tests works on a CPU.
-- **Tests:** `python -m unittest discover -s tests/training -t .` from the repository root runs 28 tests in about 30 s on a CPU, with no checkpoint, GPU or API key:
-  - tiny trainings of every method;
-  - Hydra composition of every recipe;
-  - the curriculum's exact budgets;
-  - the GSM8K revision filters, and the teacher with a mocked client.
+- **Tests.** Run `python -m unittest discover -s tests/training -t .` from the repository root. The CPU checks cover tiny trainings of every method, Hydra composition, the Persistent States timing callbacks, the paired accuracy comparisons, the curriculum budgets and the GSM8K revision filters and teacher.
 
 ## Training on model-generated states (On-policy, Persistent States)
 
-Report: Methods "Training on model-generated states" and "Training details"; Table 1 (from scratch) and Table A14 (fine-tuning released checkpoints).
+The report presents the from-scratch results in Tables 1 and A22, and fine-tuning from the released checkpoints in Table A23.
 
 The lab's LAW training starts every update from a noised clean answer. At inference, LAW instead starts from the uniform prior at $t=1$ and feeds each pass the carried state $c=\hat p\,E$ of the previous one. These strategies train $f_\theta$ on the states it generates itself. They are subclasses of the lab's `algo.LAW` (`external/law`), which the launcher installs before calling the lab's `main.py`. The model, data, optimizer and sampler stay the lab's.
 
@@ -38,6 +34,7 @@ The lab's LAW training starts every update from a noised clean answer. At infere
 | `evaluate.py` | Evaluation with the lab's `main.py`, on the lab's time grid (`official`) or on the training grid (`log`, `linear`, from `LAW_TIME_GRID`) | `evaluate` |
 | `maze_two_pass.py` | Diagnostic: Maze answers after the first and second passes | `diagnostic` |
 | `sudoku_smoke.py` | Timing callback of the smoke runs, and the projected training budget | (callback) |
+| `persistent_timing.py` | Checks the persistent-state pools and times batches in one Maze pilot and three Sudoku pilots | (callback) |
 | `run.py` | Launcher: `list`, `verify`, `compose`, `run`, `submit` | |
 
 **Recipes** (`configs/training/`): each YAML is the full Hydra configuration that one historical phase ran with: a training, or one evaluation condition (task, checkpoint, NFE, grid, $T$, seed). There are 83 training recipes, every one tried (controls, pilots, smoke and resume tests, cancelled runs), and 171 evaluation recipes. `catalog.json` gives each its method, Slurm job, final state and resources. `planned: true` marks recipes rebuilt from job manifests, not from Hydra's saved config. `law-source.sha256` holds the hashes of the lab files they ran with.
@@ -55,25 +52,36 @@ The lab's LAW training starts every update from a noised clean answer. At infere
 
 Evaluation recipes are in `configs/training/evaluation/<task>/<family>/<training job>-<grid>-<NFE>.yaml`.
 
-**Report rows.** All evaluations use $T=1$ on 2,000 Sudoku validation puzzles and 1,000 Maze puzzles. Training job $J$ is trained with `submit J`. An evaluation job then scores its checkpoint: `submit <evaluation job> --checkpoint <final .ckpt of J>`. Without `--checkpoint`, the evaluation reads the historical path, mapped to `outputs/training/runs/...`.
+**Report rows.** All evaluations use $T=1$ on 2,000 Sudoku validation puzzles and 1,000 Maze puzzles. For training job $J$, run `submit J`. Score its checkpoint with `submit <evaluation job> --checkpoint <final .ckpt of J>`. Without `--checkpoint`, the evaluation reads the historical path, mapped to `outputs/training/runs/...`.
 
 | Table: row | Task | Training recipe (`training/...`) | Evaluation recipe (`evaluation/...`), job | Accuracy |
 |---|---|---|---|---|
-| 1: Baseline LAW | Sudoku | released `sudoku-hard` (lab) | `sudoku/law-evaluation-suite/35190435-control-sudoku-official-180`, 35190435 | 95.95% |
-| 1: Baseline LAW | Maze | released `maze-hard` (lab) | `maze/law-evaluation-suite/35193097-control-maze-official-800`, 35193097 | 86.40% |
+| 1: Baseline LAW | Sudoku | released `sudoku-hard` (lab) | `sudoku/law-evaluation-suite/35190435-control-sudoku-official-180`, 35190435_9 | 95.95% |
+| 1: Baseline LAW | Maze | released `maze-hard` (lab) | `maze/law-evaluation-suite/35193097-control-maze-official-800`, 35193097_10 | 86.40% |
 | 1: On-policy 75/25 | Sudoku | `sudoku/table2-from-scratch/36327394-train` | `sudoku/table2-from-scratch/36327394-official-180`, 36327402 | 94.15% |
 | 1: On-policy 75/25 | Maze | `maze/table2-from-scratch/36327398-train` | `maze/table2-from-scratch/36327398-official-800`, 36327406 | 88.60% |
-| 1: On-policy 100% | Sudoku | `sudoku/law-sudoku-multinomial/35153951` | `sudoku/law-evaluation-suite/35190435-linear32-official-180`, 35190435 | 95.70% |
-| 1: On-policy 100% | Maze | `maze/law-maze-multinomial/35140890` (stopped at 48,000 updates) | `maze/law-evaluation-suite/35193097-multinomial-maze-official-800`, 35193097 | 70.50% |
+| 1: On-policy 100% | Sudoku | `sudoku/law-sudoku-multinomial/35153951` | `sudoku/law-evaluation-suite/35190435-linear32-official-180`, 35190435_0 | 95.70% |
+| 1: On-policy 100% | Maze | `maze/law-maze-multinomial/35140890` (stopped at 48,000 updates) | `maze/law-evaluation-suite/35193097-multinomial-maze-official-800`, 35193097_10 | 70.50% |
 | 1: Persistent 75/25 | Sudoku | `sudoku/table2-from-scratch/36327396-train` | `sudoku/table2-from-scratch/36327396-official-180`, 36327404 | 94.40% |
 | 1: Persistent 75/25 | Maze | `maze/table2-from-scratch/36327400-train` | `maze/table2-from-scratch/36327400-official-800`, 36327413 | 89.90% |
-| 1: Persistent 100% | Sudoku | `sudoku/law-sudoku-persistent/35154444` | `sudoku/law-evaluation-suite/35190435-persistent8-official-180`, 35190435 | 95.20% |
-| 1: Persistent 100% | Maze | `maze/law-maze-persistent/35297623` | `maze/law-evaluation-suite/35514080-maze-persistent8-official-800`, 35514080 | 59.80% |
-| A14: Baseline LAW | Sudoku | released `sudoku-hard` | `sudoku/sudoku-75-25-report-eval/published-official-180`, 36288618 | 96.05% |
-| A14: Baseline LAW | Maze | released `maze-hard` | as in Table 1 | 86.40% |
-| A14: On-policy 75/25 | Sudoku | `sudoku/sudoku-mixed-multinomial/36142574-sudoku-denoise75-prior25-linear32` | `sudoku/sudoku-75-25-report-eval/36142574-official-180`, 36288618 | 94.70% |
-| A14: On-policy 75/25 | Maze | `maze/maze-mixed-multinomial/36143016-maze-denoise75-prior25-linear32` | `maze/recent-training-eval-uQ15YI/36143016-official-800`, 36150514 | 88.10% |
-| A14: Persistent 75/25 | Sudoku | `sudoku/sudoku-hybrid-persistent/36280759-intact` | `sudoku/sudoku-hybrid-persistent/36280759-official-180`, 36280761 | 96.60% |
+| 1: Persistent 100% | Sudoku | `sudoku/law-sudoku-persistent/35154444` | `sudoku/law-evaluation-suite/35190435-persistent8-official-180`, 35190435_5 | 95.20% |
+| 1: Persistent 100% | Maze | `maze/law-maze-persistent/35297623` | `maze/law-evaluation-suite/35514080-maze-persistent8-official-800`, 35514080_16 | 59.80% |
+| A23: Baseline LAW | Sudoku | released `sudoku-hard` | `sudoku/sudoku-75-25-report-eval/published-official-180`, 36288618 | 96.05% |
+| A23: Baseline LAW | Maze | released `maze-hard` | as in Table 1 | 86.40% |
+| A23: On-policy 75/25 | Sudoku | `sudoku/sudoku-mixed-multinomial/36142574-sudoku-denoise75-prior25-linear32` | `sudoku/sudoku-75-25-report-eval/36142574-official-180`, 36288618 | 94.70% |
+| A23: On-policy 75/25 | Maze | `maze/maze-mixed-multinomial/36143016-maze-denoise75-prior25-linear32` | `maze/recent-training-eval-uQ15YI/36143016-official-800`, 36150514 | 88.10% |
+| A23: Persistent 75/25 | Sudoku | `sudoku/sudoku-hybrid-persistent/36280759-intact` | `sudoku/sudoku-hybrid-persistent/36280759-official-180`, 36280761 | 96.60% |
+
+The Sudoku control uses released checkpoint `81-15385.ckpt` in both tables. Table 1 used a TITAN in evaluation job `35190435_9` (1,919/2,000). Table A23 used an RTX 4090 in job `36288618` (1,921/2,000).
+
+The training manifests identify the source jobs for the two team checkpoints used in adaptive stopping.
+
+| Registry name | Recipe | Uploaded file | Official evaluation |
+|---|---|---|---|
+| `sudoku-persistent-8-injection` | Sudoku Persistent 75/25, carry injection, job `36327397` | `86-16327.ckpt` | Job `36327405`, 1,925/2,000 (96.25%) at 180 passes |
+| `maze-persistent-8` | Maze Persistent 75/25, no carry injection, job `36327400` | `21052-84211.ckpt` | Job `36327413`, 899/1,000 (89.90%) at 800 passes |
+
+Table 1's Sudoku Persistent 75/25 row is the run without injection, trained by job `36327396` and evaluated by job `36327404` (1,888/2,000, 94.40%). To verify the upload lineage byte for byte, compare the SHA-256 of the original Slurm checkpoint files with the digests pinned in [the model registry](../../../configs/models.toml).
 
 ```bash
 python -m law_refinement.training.run list table2-from-scratch     # recipes whose ID contains the text, or a job ID
@@ -110,6 +118,14 @@ SLURM_ACCOUNT=<account> python -m law_refinement.training.run submit 36327404 \
 
 Before the code moved here, the delivered strategies were compared with the original implementations on all 83 training recipes. Seven seeded CPU updates gave identical losses, weights, RNG state and persistent pools, bit for bit.
 
+### Reproduce the paired from-scratch comparisons
+
+```bash
+python -m law_refinement.training.paired_accuracy scratch > /tmp/law-scratch-comparisons.csv
+```
+
+The command reads [the shipped correctness vectors](../../../results/training/paired-outcomes.json.gz) in common validation order for each task and evaluation grid. It regenerates [the 54 comparisons](../../../results/training/from_scratch_comparisons.csv) using 200,000 paired bootstrap draws per interval with seed `20261216` and exact two-sided McNemar tests with Holm adjustment across the full 75/25 sweep, including both injection settings. The 100% rollout rows in Tables 1 and A22 report descriptive accuracies.
+
 ## Pass-count curriculum (`pass_curriculum/`)
 
 A training we tried, not used in the report. LAW is trained from scratch on Hard Sudoku and Maze-Hard with the lab's released recipe (batch 256, $\rho=2$, last-pass loss, the lab's optimizer, warmup and EMA, training seed 1). Only the pass count $M$ of each optimizer update changes: instead of a fixed share of single-pass updates, $P(M=1)$ follows a schedule over the progress $u=i/(N-1)$. A subclass of the lab's `LAW` model reads $M$ from the schedule; corruption, carries, time and loss stay the lab's.
@@ -144,6 +160,14 @@ python -m law_refinement.training.pass_curriculum.evaluate maze outputs/training
 sbatch -A "$SLURM_ACCOUNT" --array=1-4%2 scripts/training/pass_curriculum.sbatch maze   # all four variants (header: pilot, resume)
 ```
 
+Run the comparison from the repository root using the original per-problem evaluations from sciCORE.
+
+```bash
+python -m law_refinement.training.paired_accuracy curriculum .cache/pass_curriculum > /tmp/law-curriculum-comparisons.csv
+```
+
+The comparison needs 12 LAW `results.json` files under the supplied directory. It reads the released controls from pilot `36584371`, the four Sudoku runs from array `36588817`, the four Maze runs from array `36588826`, and the two team checkpoint evaluations from job `36920064`. The expected paths are `pilot-36584371/<task>/released-control/results.json`, `<task>-v<variant>-seed1-<array>/eval/results.json` and `replication-controls-36920064/<task>/results.json`. For freshly evaluated checkpoints, use the same directory names to identify the matching results. The script pairs on validation ground truth and uses 200,000 draws with seed `20261216` for the accuracy and difference intervals, including Bonferroni intervals for all ten differences. The shipped table records the historical estimates. The original per-problem files are on sciCORE.
+
 **Tested** (`tests/training/test_pass_curriculum.py`, CPU, about 10 s): exact budgets above for both tasks and all variants, monotone $P(M=1)$ curves, seeded quota sampling, and `--compose` resolving the Hydra config of all 8 runs. Checked once against the code that trained the checkpoints: identical per-update pass counts and schedule hashes for all 8 runs, identical composed training configs, and identical evaluation configs.
 
 ## Post-training: GSM8K program correction and Maze targets
@@ -153,7 +177,7 @@ Both start from a released LAW checkpoint and continue it with the usual updates
 | Training | Module | What it does | Produced |
 |---|---|---|---|
 | GSM8K program correction | `post_training.maths` | Continues the released FT15k EMA on TinyGSM (one/two-pass NELBO). A fraction of updates (`--on-policy`) are revision updates: sample a GSM8K training problem, take the program decoded at an intermediate pass, have an OpenAI teacher (`teacher.py`) repair it if wrong, check the repair offline (gold answer, arithmetic only, edit-distance and tokenizer limits; `revisions.py`), and train the next pass on it | Checkpoint `gsm8k-correction` (`configs/models.toml`): 10% revision updates, `--editor all`, selected at update 200 on a held-out confirmation set (`heldout.py`, `paired_gsm.py`) |
-| Maze targets | `post_training.maze` | Replays the team's Maze 75/25 On-policy recipe (`law_refinement.training.run`) from the released Maze-Hard rho2 seed1 EMA, changing only the target of the on-policy updates (`maze_paths.py`): `reference` = the stored path (cross-entropy), `nearest` = the shortest path closest to the current argmax, `semantic` = probability of the set of all shortest paths | Not in the report. `results/training/post_training/maze_test_5000.csv` and `LAW_POST_TRAINING_RESULTS.md` |
+| Maze targets | `post_training.maze` | Replays the team's Maze 75/25 On-policy recipe from the released `maze-hard` EMA. On-policy updates target the annotated path (`reference`), the valid shortest path closest to the current argmax (`nearest`), or the total probability of all shortest paths (`semantic`). | Figures A8–A9, Table A24, and the per-maze outcomes in `results/training/post_training/` |
 | GSM8K 75/25 mixture | `math_training.train` (+ `pipeline`, `evaluate`, `prepare`) | Fine-tunes FT15k on TinyGSM with 75% usual updates and 25% on-policy rollout updates (arms `mixed`, `injected`) | Not in the report. The completed runs had a padding bug (EOS used as PAD); the fix is in the code, but no corrected full run was made. Its `train`/`objective` modules are reused by `post_training` |
 
 Run (from the repository root, after `pip install -e .`; `--help` lists every option):
@@ -168,7 +192,8 @@ python -m law_refinement.training.post_training.maths --data DATA --checkpoint F
 # (the selected run also passed --gsm-train with the training pool that excludes the confirmation questions)
 
 # Maze targets: --variants reference | nearest | semantic (default: all three, one after the other)
-python -m law_refinement.training.post_training.maze --output outputs/training/maze-targets --variants semantic
+python -m law_refinement.training.post_training.maze --output outputs/training/maze-targets --variants semantic --eval-steps 4 16 128
+python -m law_refinement.training.post_training.maze_figures
 
 # GSM8K data (TinyGSM cohort + GSM8K train split), then the 75/25 mixture (--variant mixed | injected)
 python -m law_refinement.training.math_training.prepare --home HOME --scratch SCRATCH --tokenizer tokenizer.json
@@ -181,7 +206,9 @@ python -m law_refinement.training.post_training.paired_gsm confirm confirm-{0,1,
 python -m law_refinement.training.post_training.report_intervals   # bootstrap intervals -> outputs/training/post_training/
 ```
 
-`maze` defaults to the `maze-hard` checkpoint of `configs/models.toml` and `data_cache/`. Outputs that the scripts used to write next to the code now go to `outputs/training/post_training/`; the shipped tables are in `results/training/post_training/` (and `results/training/math_training/` for the mixture's diagnostics). The model cards of the uploaded GSM8K and Maze checkpoints are in `results/training/post_training/huggingface/`.
+The Maze command trains from the released `maze-hard` checkpoint and evaluates on the original 1,000 validation mazes. All three variants selected update 60,276 by valid-shortest-path accuracy at 16 passes. The independent test used seed `43313` with the lab's Maze-Hard generator (20×20, minimum rating 71). The generator's one training example was discarded. The 5,000 test mazes were distinct and disjoint from both original splits. Inference used seed 1, batch size 32 and $T=1$ at 4, 16 and 128 passes. The original test-generation script and raw predictions are archived in the private RCP folder `holdout-20261213-1733`.
+
+The shipped `maze_test_per_problem_5000.csv` contains the matched outcome flags. The six equal-budget contrasts in Table A24 are in `maze_test_5000.csv`, and the two 16-versus-128 contrasts are in `maze_test_contrasts_5000.csv`. `maze_figures` recreates the shortest-path illustration and uses the archived paired intervals for the gain plot. [Maze evidence and model cards](../../../results/training/post_training/)
 
 External requirements:
 - OpenAI API key, only for revision updates (`--on-policy > 0`): set `OPENAI_API_KEY` in the environment, or put it in a `.env` file at the repository root (read with `python-dotenv`; never commit it). `--max-calls` and `--max-usd` cap the requests per run. Packages: `openai>=2,<3`, `python-dotenv`.

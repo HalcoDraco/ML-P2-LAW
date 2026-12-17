@@ -1,0 +1,7 @@
+{
+  "purpose": "sha256 of this experiment's evidence, moved from data/interpretability/manifest.json",
+  "files": {
+    "data/dimension_summary.csv": "56c80674882b7b2ee5862b5870ef10ed87896fc74ee07df13072b8eb6e4f4ac8",
+    "data/clock_alignment_by_problem.csv": "040e22abb2f0db7641357b9f31244619385fe59ae871286dc70a4e1b590528ff"
+  }
+}

@@ -276,6 +276,32 @@ def settled_targets():
     return '\n'.join(lines) + '\n'
 
 
+def stopping_summary():
+    """Early stopping appendix: results at the strictest target and mean savings over 95–100% retention."""
+    table = styler('settled_detection', 'settled_detection.passes_saved_at_targets()')
+    rules = {
+        'Oracle': 'Oracle',
+        'Chain': 'Chain',
+        'One signal per setting': 'Per setting',
+        'One signal across settings': 'Shared signal',
+        'Fixed truncation': 'Fixed pass',
+    }
+    rows = {(table.rows[row, 0], table.rows[row, 1]): row for row in range(table.n_rows)}
+    lines = [header('settled_detection.ipynb: passes_saved_at_targets(), target 100% and area').rstrip(),
+             r'\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}', r'\toprule',
+             r'Task & Rule & Saved (\%) & Retained (\%) & Mean saved (\%)\\', r'\midrule']
+    for task in TASKS:
+        if task != TASKS[0]:
+            lines.append(r'\addlinespace[2pt]')
+        for rule, label in rules.items():
+            row = rows[f'{task} B', rule]
+            first = task if rule == 'Oracle' else ''
+            values = [cell(table.data[row, col], bold=rule == 'Chain' and col == 0) for col in (0, 1, 8)]
+            lines.append(' & '.join([first, label, *values]) + r'\\')
+    lines += [r'\bottomrule', r'\end{tabular*}']
+    return '\n'.join(lines) + '\n'
+
+
 def settled_main():
     """Main text: the passes saved and accuracy preserved on B by the rule ranked first on A (the cross-validated
     area above 95% of chosen_on_A()) at the 100% and 98% targets, one row each, and the oracle's passes saved at
@@ -492,6 +518,7 @@ def decision_cutoffs():
 
 
 TABLES = {
+    'stopping-summary': stopping_summary,
     'settled_heads': settled_heads,
     'settled_main': settled_main,
     'reset_heads': reset_heads,

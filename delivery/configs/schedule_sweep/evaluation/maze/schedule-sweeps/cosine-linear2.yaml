@@ -1,0 +1,11 @@
+script: full_schedule_sweep.py
+model: maze-hard
+arguments:
+- --time-schedule
+- cosine
+- --temperature
+- linear2
+- --seconds
+- '1570'
+- --score-workers
+- '4'

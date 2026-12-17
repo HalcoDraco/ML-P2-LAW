@@ -35,6 +35,7 @@ scikit-learn==1.4.0
 scipy==1.17.1
 pandas==2.2.1
 matplotlib==3.11.2
+seaborn==0.13.2   # interpretability figures
 pillow==13.0.0
 joblib==1.6.0
 threadpoolctl==3.8.0
@@ -50,3 +51,5 @@ ipython==9.18.1
 # Optional, not installed by setup_env.sh: only the GSM8K teacher's revision updates
 # (law_refinement.training.post_training.maths --on-policy > 0) need them. The versions used were not recorded:
 #   pip install "openai>=2,<3" python-dotenv
+# Optional, not installed by setup_env.sh: only other_experiments/interpretability_views (its HTML explorer) needs them:
+#   pip install plotly==6.5.0 narwhals==2.31.0

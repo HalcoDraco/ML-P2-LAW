@@ -175,7 +175,7 @@ SPLIT_NAMES = {'B': 'B', 'BC': 'B and C'}
 # tables/settled_targets.tex only (one signal per setting is never ahead of one signal across settings on B, and the
 # curves overlapped).
 SETTLED_SHOWN = ('chain_risk', 'baseline_all', 'truncation', 'oracle')
-SETTLED_NAMES = {'chain_risk': 'Chain', 'baseline_all': 'One signal across settings', 'truncation': 'Fixed truncation',
+SETTLED_NAMES = {'chain_risk': 'Chain', 'baseline_all': 'Single-signal threshold', 'truncation': 'Fixed truncation',
                  'oracle': 'Oracle', 'cases_risk': '3 cases', 'or_rule': 'OR rule',
                  'baseline_setting': 'One signal per setting'}
 SETTLED_STYLES = {'chain_risk': dict(color=COLORS['chain'], linewidth=1.3, zorder=4),
