@@ -1,5 +1,12 @@
 \section{Results}
 \label{sec:results}
+% Anchor the results figure on page 2 for placement at the top of page 3.
+\begin{figure*}[!t]
+\centering\includegraphics[width=.88\linewidth]{settled_detection.pdf}
+\caption{Settled detection on B: accuracy preserved against passes saved, each point the cutoffs chosen on A for one target, for Chain, two baselines and the oracle. Insets: the framed region. Every rule's area above 95\% (the passes saved averaged over 95--100\% of accuracy preserved), with its interval: Table~\ref{as:targets}.}
+\label{as:settled}
+\end{figure*}
+
 
 \subsection{Training on model-generated states}
 \label{sec:training-results}
@@ -10,7 +17,7 @@ To see how much standard denoising contributes, we compare the 75/25 mixture wit
 
 \addvspace{6pt}
 \noindent\begin{minipage}{\columnwidth}
-\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Asterisks mark Holm-adjusted $p<0.05$ against \textsc{Baseline} LAW.}
+\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Bold: above \textsc{Baseline}. Asterisk: significantly different from \textsc{Baseline}, above or below (Holm-adjusted $p<0.05$).}
 \label{tab:scratch-mixed}
 \centering\small
 \setlength{\tabcolsep}{2pt}
@@ -24,7 +31,8 @@ We use a linear diffusion-time schedule $t$ with fixed sampling temperature $T=1
 \label{sec:adaptive-results}
 
 Most runs settle early: after some pass, more passes leave their answer
-correctness unchanged. We stop when correctness is unlikely to change
+correctness unchanged. After 25\% of the allocated passes, correctness had already
+stabilized in 99\% of Sudoku runs, 98\% of Maze runs, and 92\% of GSM8K runs. We stop when correctness is unlikely to change
 and return the decoded answer from that pass. We count passes saved as
 a share of the full budget $\sum N$, and accuracy preserved as the
 number of correct answers at the stopping passes divided by the number
