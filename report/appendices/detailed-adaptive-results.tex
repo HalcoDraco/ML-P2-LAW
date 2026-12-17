@@ -1,0 +1,82 @@
+\apage{Detailed adaptive inference results}{app:detailed-adaptive-results}
+The tables below report all stopping targets, absolute restart accuracy,
+accuracy differences, passes used, and restart counts. The diagnostics
+show how often fresh attempts recover and which cases the flags select.
+
+\begin{table}[!tp]
+\caption{Absolute accuracy (\%) on B for all restart policies and
+references at their most accurate cutoffs on A.}
+\label{tab:reset-absolute-accuracy}
+\centering\footnotesize
+\input{tables/reset-accuracy}
+\end{table}
+
+\begin{table}[!tp]
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{Settled detection at each target: passes saved and accuracy preserved (\%) on the test sets with the heads and cutoffs chosen on A, and the area above 95\%. Intervals (95\%, over problem resamples) for the 100\% target and the area.}
+\label{as:targets}
+\vspace{2pt}
+{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\textwidth}{34pt}\input{tables/settled_targets}}}
+\end{minipage}\par
+\end{table}
+
+\begin{table}[!tp]
+\newcommand{\note}[1]{{\footnotesize #1\par}\vspace{2pt}}
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{Accuracy minus the full run's (points) under policies 1 to 5 at their most accurate cutoffs on A, with 95\% intervals; bold: resolved.}
+\label{as:reset_gains}
+\vspace{2pt}
+{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.02}\input{tables/reset_gains}}\par
+\vspace{4pt}
+\note{References at their own most accurate cutoffs (Fig.~\ref{as:reset}): done alone matches the full run except for 3 cases on GSM8K ($-1.41$ points). Stopping at either flag never beats the full run, and policy~1 (full run) is within 0.16 points of policy~1.}
+\note{Cheaper cutoffs (\texttt{reset\_policies.ipynb}, first two figures): for every accuracy on A, the pair with the fewest passes on A, replayed on the test sets. At the full runs' accuracy on A, they take 6.1--6.5\% of the passes on Sudoku ($-0.48$ to $+0.14$ points on B), 34--44\% on Maze ($-0.04$ to $+0.20$) and 66--78\% on GSM8K ($-2.22$ to $+0.28$). Two losses on Sudoku and three on GSM8K are resolved.}
+\end{minipage}\par
+\end{table}
+
+\begin{table}[!tp]
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{Passes taken (share of the full runs') by the references and each policy at its most accurate cutoffs on A, and the mean number of resets per run reset (1 under both policies 1).}
+\label{as:reset_passes}
+\vspace{2pt}
+{\footnotesize\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{1.02}\input{tables/reset_passes}}
+\end{minipage}\par
+\end{table}
+
+\begin{figure}[!tp]
+\noindent\begin{minipage}{\textwidth}
+\begin{minipage}[b]{0.43\textwidth}
+\includegraphics[width=\linewidth]{reset_by_ending.png}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.54\textwidth}
+\includegraphics[width=\linewidth]{reset_by_first_right.png}
+\end{minipage}
+\captionof{figure}{One reset of every run of A, run to its end with no flag: the share of fresh runs that end right (left) by how the recorded run ends, and (right) by when it is first right, its first right pass over $N$ on a log scale, with the runs that end wrong apart. 95\% intervals over problem resamples.}
+\label{as:reset_a}
+\end{minipage}\par
+\end{figure}
+
+\begin{table}[!tp]
+\noindent\begin{minipage}{\textwidth}
+\captionof{table}{Runs reset under policies 1 and 5 at their most accurate cutoffs on A, all and the doomed ones at the doomed flag (the others are done or on its way): how many, and the share (\%) ending right had they continued (doomed ignored) and after the resets.}
+\label{as:reset_cases}
+\vspace{2pt}
+{\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.02}\input{tables/reset_runs_by_case}}
+\end{minipage}\par
+\end{table}
+
+\begin{figure}[!tp]
+\newcommand{\note}[1]{{\footnotesize #1\par}\vspace{2pt}}
+\noindent\begin{minipage}{\textwidth}
+\begin{minipage}[c]{0.32\textwidth}
+\includegraphics[width=\linewidth]{cases_policy_1.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.65\textwidth}
+\captionof{figure}{Cases at the first flag under policy~1, at its most accurate cutoffs on A: each run of the test sets once, at its first flag and its case at that pass; a run with no flag counts under continue, with its case at $N$. Color: the share within the case (row). Red frames: a flag outside its own case. Rows: right now (done), wrong now and ends wrong (doomed), wrong now and ends right (on its way).}
+\label{as:cases}
+\vspace{4pt}
+\note{Outside its own case, done is rare: when stopping at either flag with AND, Product or Chain, 10 of 10,472 stops on Sudoku, 33 of 1,603 (2\%) on Maze and 8 of 108 (7\%) on GSM8K. Under policies 1 and 5, doomed resets 474--524 Sudoku runs, 87--92\% of them doomed. On Maze and GSM8K the most accurate doomed cutoffs reset 1,700--5,500 and 230--361 runs.}
+\note{Macro F1 of the three cases against each case's own decision at the policies' cutoffs and when stopping at either flag: Sudoku 0.66--0.85 against 0.54--0.59, Maze 0.06--0.27 against 0.02--0.19, GSM8K 0.28--0.46 against 0.19--0.29. Macro AUPRC, with no cutoff: 0.92--0.95, 0.59--0.63 and 0.63--0.80.}
+\end{minipage}
+\end{minipage}\par
+\end{figure}
+\FloatBarrier
