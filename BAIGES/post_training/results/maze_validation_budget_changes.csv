@@ -1,0 +1,5 @@
+variant,from_nfe,to_nfe,gains,losses,delta_pp,ci_low,ci_high
+base,4,16,17,2,1.5,0.7,2.4
+reference,4,16,20,1,1.9,1.0,2.8
+nearest,4,16,20,1,1.9,1.1,2.8
+semantic,4,16,16,2,1.4,0.6,2.3

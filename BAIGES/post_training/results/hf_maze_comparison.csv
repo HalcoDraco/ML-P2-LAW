@@ -1,0 +1,13 @@
+split,nfe,reference,candidate,n,base,hits,accuracy_pct,gains,losses,delta_pp,lower_pp,upper_pp,p_exact
+validation,16,base,uploaded_persistent8,1000,862,898,89.8,79,43,3.6,1.5,5.8,0.0014280617135795576
+validation,16,reference,uploaded_persistent8,1000,885,898,89.8,67,54,1.3,-0.8,3.5,0.27525333440239125
+validation,16,nearest,uploaded_persistent8,1000,887,898,89.8,61,50,1.1,-1.0,3.2,0.34258058257189816
+validation,16,semantic,uploaded_persistent8,1000,889,898,89.8,57,48,0.9,-1.1,2.9,0.43511449489230064
+test,16,base,uploaded_persistent8,5000,4396,4560,91.2,367,203,3.28,2.34,4.2,6.231787149872346e-12
+test,16,reference,uploaded_persistent8,5000,4435,4560,91.2,320,195,2.5,1.62,3.38,4.0157705348599384e-08
+test,16,nearest,uploaded_persistent8,5000,4502,4560,91.2,281,223,1.16,0.28,2.04,0.011044797965697212
+test,16,semantic,uploaded_persistent8,5000,4511,4560,91.2,289,240,0.98,0.08,1.88,0.03679221092005949
+test,128,base,uploaded_persistent8,5000,4416,4574,91.48,356,198,3.16,2.24,4.08,1.877470684010863e-11
+test,128,reference,uploaded_persistent8,5000,4444,4574,91.48,320,190,2.6,1.72,3.48,9.332035840666535e-09
+test,128,nearest,uploaded_persistent8,5000,4519,4574,91.48,273,218,1.1,0.24,1.96,0.014726461024817561
+test,128,semantic,uploaded_persistent8,5000,4517,4574,91.48,287,230,1.14,0.24,2.04,0.013705295371393861

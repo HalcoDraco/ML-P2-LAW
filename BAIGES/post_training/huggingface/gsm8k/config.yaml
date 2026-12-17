@@ -1,0 +1,17 @@
+task: gsm8k
+model_config: small-loop
+length: 512
+vocab_size: 49153
+bos_token_id: 0
+eos_token_id: 0
+pad_token_id: 49152
+separator: '\n'
+sampling:
+  passes: 64
+  temperature: 1.0
+  time_start: 1.0
+  time_end: 0.00001
+  time_grid: linear
+  final_decoding: argmax
+weights: ema
+selected_update: 200

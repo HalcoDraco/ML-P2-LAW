@@ -1,0 +1,2 @@
+arm,n,base,hits,accuracy_pct,gains,losses,delta_pp,lower_pp,upper_pp,p_exact,base_no_number,no_number,base_sha256,sha256
+10,1319,738,744,56.4064,50,44,0.4549,-0.9856,1.8954,0.606295938,82,94,25078246336f72bfaaa8e02ab3848444bcd1d6a6a8f5fde7ce6f1cd89526106d,94c283ae746674e9f3c891a9bee9b17e8d110995c08821e4bf302e1a7d8db900

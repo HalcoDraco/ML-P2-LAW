@@ -1,0 +1,70 @@
+{
+  "status": "proposed; not uploaded",
+  "models": {
+    "sudoku": {
+      "display_name": "LAW Sudoku",
+      "method": "Intermediate-state recovery",
+      "source_job": "36199347",
+      "update": 12056,
+      "source_checkpoint": "64-12056.ckpt",
+      "sha256": null,
+      "initialization": "Released Sudoku-Hard seed-1 EMA",
+      "evaluation": {
+        "official_180": {
+          "correct": 1953,
+          "total": 2000
+        },
+        "official_16": {
+          "correct": 1899,
+          "total": 2000
+        }
+      },
+      "config_file": "train_law/configs/evaluation/sudoku/sudoku-carry-eval-4090-EhWWaH/36199347-official-180.yaml",
+      "path": "sudoku/model.ckpt",
+      "checkpoint_available": false
+    },
+    "maze": {
+      "display_name": "LAW Maze",
+      "method": "Persistent-state refinement, K=8",
+      "source_job": "36327400",
+      "update": 84211,
+      "source_checkpoint": "maze-persistent-8/21052-84211.ckpt",
+      "sha256": "98860e08fddc28b8205caa8e24049abe55c60f8b5a71ef129c84daf13127cee7",
+      "initialization": "Random weights",
+      "evaluation": {
+        "matched_test_16": {
+          "correct": 4560,
+          "total": 5000
+        },
+        "matched_test_128": {
+          "correct": 4574,
+          "total": 5000
+        }
+      },
+      "config_file": "train_law/configs/evaluation/maze/table2-from-scratch/36327400-official-16.yaml",
+      "path": "maze/model.ckpt",
+      "checkpoint_available": true
+    },
+    "gsm8k": {
+      "display_name": "LAW GSM8K",
+      "method": "Verified program correction",
+      "source_job": "topoformer-gall-10-20261214-114505",
+      "update": 200,
+      "source_checkpoint": "gsm8k-10pct-step200.ckpt",
+      "sha256": "94c283ae746674e9f3c891a9bee9b17e8d110995c08821e4bf302e1a7d8db900",
+      "initialization": "Released FT15k EMA",
+      "evaluation": {
+        "official_64": {
+          "correct": 772,
+          "total": 1319
+        },
+        "internal_64": {
+          "correct": 2058,
+          "total": 3154
+        }
+      },
+      "path": "gsm8k/model.ckpt",
+      "checkpoint_available": true
+    }
+  }
+}

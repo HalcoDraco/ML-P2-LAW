@@ -1,0 +1,59 @@
+model:
+  name: tiny-loop
+  type: dit_loop
+  hidden_size: 512
+  cond_dim: 128
+  length: 180
+  n_blocks: 8
+  n_heads: 8
+  dropout: 0.1
+  mode_embedding: false
+  block: prenorm
+  norm: layer
+  norm_eps: null
+  embed_norm: false
+  embed_norm_init: null
+  spectral_norm: false
+  spectral_norm_iters: 1
+algo:
+  name: law
+  backbone: dit
+  parameterization: mean
+  time_conditioning: true
+  T: 0
+  causal_attention: false
+  adaLN: true
+  diffusion_type: uniform
+  loss: ce
+  pass_objective: mean
+  pass_count_probabilities:
+  - 0
+  - 1
+  stop_gradient_between_passes: true
+  advance_time_between_passes: true
+  dt: 0.001953125
+  carry_regularization:
+    temperature:
+      enabled: false
+      range_scale: 2.0
+      resample_per_pass: false
+    gaussian_std: 0.0
+    rotation_fraction: 0.0
+noise:
+  type: log-linear
+  eps: 0.001
+  alpha_min: null
+  alpha_max: null
+  adaptive: false
+sampler:
+  predictor: law
+  steps: 180
+  steps_policy: full
+  noise_removal: ancestral
+  temperature_schedule: constant-1.0
+  use_float64: false
+  p_nucleus: 1.0
+  num_sample_batches: 2
+  num_sample_log: 2
+task: sudoku
+evaluation_seed: 1
