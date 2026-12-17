@@ -5,13 +5,13 @@ We measure 1,000 unfiltered inputs per task at $T=1$, using 64 passes for Sudoku
 {Mean cosine of changes in hidden states by cell offset in Sudoku and Maze (left). Effective dimension at four points within the final pass (right). The blank origin excludes self-pairs.}{interp:geometry}
 
 \subsection{Spatial alignment}
-In the two grid models, at block 4 of 8, stack each cell's changes between consecutive passes in a matrix $D_i$. We subtract the mean change across positions at each pass and the mean over time at each position. We measure
+At block 4 of 8 in each grid model, we stack the changes in each cell’s hidden vector between consecutive passes. We center across cells and across passes, giving one matrix $D_i$ per cell. We compare two cells by taking the cosine over all passes and hidden coordinates
 \[
  a_{ij}=\frac{\langle D_i,D_j\rangle_F}{\lVert D_i\rVert_F\lVert D_j\rVert_F}.
 \]
-The Sudoku map shows shared directions along rows and columns. Maze updates align most closely near the reference cell. We average by offset within each problem before averaging across problems.
+Each eligible cell serves as the origin in turn. We average pairwise cosines by relative offset within each problem, then across problems. The resulting map follows rows and columns in Sudoku and concentrates around nearby cells in Maze.
 
-We omit the first eighth of passes, self-pairs and numerically inactive positions. We include initially blank Sudoku cells and initially open Maze cells. The inner product sums over passes and all hidden coordinates. We use both signs of every offset. Every eligible cell serves as a reference. To control for proximity in the serialized input we compare pairs at identical sequence separation and with the same unordered pair of output tokens. Maze pairs also match Manhattan distance. A detour adds at least four steps for cells two to six grid steps apart.
+We omit the first eighth of passes, self-pairs and numerically inactive positions. We include initially blank Sudoku cells and initially open Maze cells. We include both signs of every offset. To control for proximity in the serialized input we compare pairs at identical sequence separation and with the same unordered pair of output tokens. Maze pairs also match Manhattan distance. A detour adds at least four steps for cells two to six grid steps apart.
 
 \summarytable{Middle-block differences in mean cosine on 872 inputs outside the pilot. Counts exclude problems without eligible matched pairs. Intervals use 5,000 problem resamples. The four tests use 10,000 sign flips and Holm adjustment.}
 {tab:spatial}{
@@ -33,4 +33,4 @@ From each problem we sample eight eligible positions and reuse them across reado
 \summarytable{Effective dimensions and 95\% resampling ranges with principal directions held fixed.}
 {interp:full_dimensions}{\input{tables/dimension_readouts_table}}
 
-If all probability mass lies on $K$ tokens, their weighted embedding lies in an affine space of dimension at most $K-1$. Nine possible digits and two path labels make the observed eight and one directions plausible. The bound alone cannot predict how variance is distributed. In particular, Maze expands to 34 directions inside the network. TinyGSM follows the reverse profile, consistent with a broader set of possible output tokens.
+If all probability mass lies on $K$ tokens, their weighted embedding lies in an affine space of dimension at most $K-1$. Nine possible digits and two path labels make the observed eight and one directions plausible. The 90\% threshold can be reached with fewer directions if variance is uneven. In particular, Maze expands to 34 directions inside the network. TinyGSM follows the reverse profile, consistent with a broader set of possible output tokens.

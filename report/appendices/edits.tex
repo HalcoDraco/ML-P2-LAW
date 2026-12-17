@@ -1,9 +1,9 @@
 \apage{State reuse after prompt edits}{app:state}
-From 544 puzzles, 608 mazes and 872 GSM8K questions, we select 500 per task solved at 64 passes with identical argmax tokens on the last three ($T=1$). Both arms fix the edited prompt. We keep the answer state or draw fresh noise, either restarting the schedule for each budget or holding $t\simeq 0.01563$ for 64 more passes.
+We screen 544 puzzles, 608 mazes and 872 GSM8K questions. For each task we select 500 correct solutions with identical argmax tokens on passes 62--64 ($T=1$). After the edit, both runs receive the same new prompt. One keeps the answer state and the other starts from noise. We restart the schedule or hold $t\simeq0.01563$ for 64 passes.
 
 \begin{minipage}[b]{.46\linewidth}
 \centering\includegraphics[width=.93\linewidth]{revision_main.pdf}
-\captionof{figure}{Math accuracy (\%) after editing a solved problem. Both runs restart the clock.}\label{interp:revision_curves}
+\captionof{figure}{Accuracy (\%) on edited GSM8K problems. Both runs restart the schedule.}\label{interp:revision_curves}
 \end{minipage}\hfill
 \begin{minipage}[b]{.50\linewidth}
 \centering\includegraphics[width=.91\linewidth]{revision_effect.pdf}
@@ -24,5 +24,5 @@ From 544 puzzles, 608 mazes and 872 GSM8K questions, we select 500 per task solv
 \end{minipage}\hfill
 \begin{minipage}[t]{.49\linewidth}
 \vspace{0pt}
-Reusing a program helps most when quantities change. Rewording preserves the answer yet reduces accuracy by 32.6 points at 64 passes. After complete replacement, 295 of the 337 cases solved only by a fresh start yield a scorable but wrong number under reuse. Only four repeat the old number.
+Changing numbers gives reuse a 33.6 pp advantage at eight passes. Rewording preserves the answer yet costs 32.6 pp at 64 passes. After complete replacement, 295 of the 337 cases solved only by a fresh start yield a scorable but wrong number under reuse. Only four repeat the old number.
 \end{minipage}

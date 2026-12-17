@@ -1,4 +1,3 @@
-% The same supplement is used in the full report and in appendix.tex.
 \appendix
 \pagenumbering{arabic}
 \renewcommand{\thepage}{S\arabic{page}}
@@ -31,15 +30,16 @@
   \captionof{figure}{#3}\label{#4}\end{minipage}\par\vspace{1.5pt}}
 \newcommand{\tinput}[1]{\begin{adjustbox}{max width=\linewidth}\input{tables/#1}\end{adjustbox}}
 \newcommand{\apage}[2]{\clearpage\pdfbookmark[1]{#1}{nav-#2}\section{#1}\label{#2}}
+\newcommand{\guideentry}[2]{\hyperref[#1]{\textbf{\ref*{#1}}\enspace #2}}
 \small
 \input{appendices/protocol}
 \input{appendices/predictors}
 \input{appendices/stopping}
 \input{appendices/restarts}
+\input{appendices/detailed-adaptive-results}
 \input{appendices/diagnostics}
 \input{appendices/geometry}
 \input{appendices/edits}
 \input{appendices/training}
 \input{appendices/maze}
 \input{appendices/math}
-\input{appendices/detailed-adaptive-results}

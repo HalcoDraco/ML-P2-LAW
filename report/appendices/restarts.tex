@@ -1,15 +1,19 @@
-\apage{Restart policies}{app:restart}
-A \emph{done} flag returns the current answer and wins ties. A \emph{doomed} flag restarts from independent noise at $t=1$ with the same $N$ and $T$. After $k$ restarts the policy only uses the done flag. All passes count toward cost.
+\apage{Restart decisions and recovery}{app:restart}
+A \emph{done} flag returns the answer and wins ties. A \emph{doomed} flag restarts from fresh noise at $t=1$ with the same $N$ and $T$. After $k$ restarts we ignore further doomed flags.
 
-\summarytable{Decision thresholds. $W$ and $F$ denote current and final errors.}{tab:restart-rules}{
-\input{tables/adaptive-reset-rules}}
+We maximize accuracy on A over 15,820--58,000 threshold pairs per rule, breaking ties by lower cost and then stricter thresholds.
 
-We maximize accuracy on A over 15,820--58,000 cutoff pairs per rule. Ties favor fewer calls and stricter cutoffs. Reference policies stop at the done flag alone, stop at either flag, or complete all $N$ passes of the first fresh attempt. We use five independent fresh attempts and average over the five starting attempts.
-
-\summarytable{Chain thresholds selected on A. $k$ is the maximum number of restarts.}{as:decision_cutoffs}{
+\begin{minipage}[t]{.45\linewidth}
+\vspace{0pt}\captionof{table}{Decisions at each pass. $W$ and $F$ denote a current and a final error.}\label{tab:restart-rules}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\input{tables/adaptive-reset-rules}
+\end{minipage}\hfill
+\begin{minipage}[t]{.525\linewidth}
+\vspace{0pt}\captionof{table}{Chain thresholds on A for stopping at either flag and for up to one or five restarts.}\label{as:decision_cutoffs}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
 \toprule
-& \multicolumn{2}{c}{Stop at either flag} & \multicolumn{2}{c}{$k=1$} & \multicolumn{2}{c}{$k=5$}\\
+& \multicolumn{2}{c}{Either flag} & \multicolumn{2}{c}{$k=1$} & \multicolumn{2}{c}{$k=5$}\\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
 Task & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$\\
 \midrule
@@ -17,50 +21,23 @@ Sudoku & .007428 & .9913 & .007428 & .9623 & .007428 & .9334\\
 Maze & .06404 & .5997 & .06404 & .06149 & .06404 & .1746\\
 GSM8K & .1161 & .9264 & .1161 & .6715 & .1231 & .646\\
 \bottomrule
-\end{tabular*}}
+\end{tabular*}
+\end{minipage}
 
-\summarytable{Paired accuracy gains over running to $N$. Bold marks 95\% intervals excluding zero. Figure~\ref{as:reset} gives all restart limits and rules.}{roger:as:reset_gains}{
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrr@{}}
-\toprule
-Task & Rule & $k=1$ (pp) & $k=5$ (pp)\\
-\midrule
-Sudoku & Chain & \B{+.25}\,\ci{.15}{.38} & \B{+.52}\,\ci{.32}{.75}\\
- & Three cases & \B{+.27}\,\ci{.16}{.40} & \B{+.54}\,\ci{.33}{.77}\\
-Maze & Chain & $-.04$\,\ci{-.38}{.31} & $+.03$\,\ci{-.33}{.40}\\
- & Product & $-.04$\,\ci{-.38}{.31} & $+.07$\,\ci{-.32}{.52}\\
-GSM8K & Chain & $+.13$\,\ci{-1.59}{1.88} & $+.84$\,\ci{-1.16}{2.94}\\
- & Three cases & \B{-2.34}\,\ci{-4.56}{-.28} & $-1.31$\,\ci{-3.81}{1.19}\\
-\bottomrule
-\end{tabular*}}
+\summarytable{Outcomes on B. We compare accuracy (\%) had flagged runs continued with accuracy after restarting. The last two columns per policy restrict this analysis to runs wrong both at the flag and at $N$ (\emph{doomed}).}
+{as:reset_cases}{\label{roger:as:reset_cases}\footnotesize\renewcommand{\arraystretch}{1}\setlength{\tabcolsep}{2.5pt}
+\input{tables/reset_runs_by_case}}
 
-\summarytable{Calls used by Chain as a percentage of the budget, counting every attempt.}{roger:as:reset_passes}{
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
-\toprule
-Task & $k=1$ & $k=2$ & $k=3$ & $k=4$ & $k=5$\\
-\midrule
-Sudoku & 7.2 & 7.1 & 7.5 & 8.0 & 8.4\\
-Maze & 67.8 & 72.2 & 72.6 & 72.9 & 73.3\\
-GSM8K & 87.5 & 90.8 & 98.4 & 103.3 & \textbf{108.1}\\
-\bottomrule
-\end{tabular*}}
-
-\summarytable{Chain on B. A flagged run counts as doomed if the original is wrong both at the flag and at $N$. Recovery is measured among doomed runs.}{roger:as:reset_cases}{
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
-\toprule
-& \multicolumn{3}{c}{One restart} & \multicolumn{3}{c}{Up to five restarts}\\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Task & Flagged & Doomed & Recovered & Flagged & Doomed & Recovered\\
-\midrule
-Sudoku & 474 & 424 & 8\% & 518 & 452 & 13\%\\
-Maze & 4,822 & 548 & 2\% & 1,831 & 415 & 3\%\\
-GSM8K & 303 & 199 & 11\% & 361 & 222 & 12\%\\
-\bottomrule
-\end{tabular*}}
-
-\begin{minipage}{\linewidth}
-\centering
-\hfill
-\includegraphics[width=.31\linewidth]{reset_by_ending.png}\hfill
-\includegraphics[width=.44\linewidth]{reset_by_first_right.png}\hfill
-\captionof{figure}{Fresh-run accuracy by the original outcome and the timing of the first correct answer on A.}\label{roger:as:reset_a}
+\begin{minipage}[t]{.44\linewidth}
+\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{cases_policy_1.png}
+\captionof{figure}{First decision on B with one restart allowed. Rows give actual outcomes, columns give decisions. Red borders mark incorrect flags. No flag counts as continue.}\label{as:cases}
+\end{minipage}\hfill
+\begin{minipage}[t]{.53\linewidth}
+\vspace{0pt}\centering
+\includegraphics[width=.72\linewidth]{reset_by_ending.png}\par
+\includegraphics[width=\linewidth]{reset_by_first_right.png}
+\captionof{figure}{Accuracy after one unconditional restart on A, grouped by original outcome (top) and by the first correct pass divided by $N$ (bottom, log scale). Bars denote 95\% intervals.}\label{as:reset_a}\label{roger:as:reset_a}
+\par\smallskip\raggedright\footnotesize
+With one restart, 424 of 474 Sudoku runs flagged by Chain would finish wrong, compared with 548 of 4,822 in Maze. Restarting corrects 8\% and 2\% of those errors, respectively.
 \end{minipage}

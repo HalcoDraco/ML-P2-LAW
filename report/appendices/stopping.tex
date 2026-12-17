@@ -1,52 +1,48 @@
 \apage{Early stopping}{app:stop}
 \label{app:adaptive-fitting}
-We group problems in five folds of A and select the simplest predictor within one standard error of the best log loss. We calibrate cutoffs on four folds, score savings over 95--100\% retention on the fifth, and refit on A before testing on B. Chain thresholds the risk of late recovery, $p(W)[1-p(F\mid W)]$. Three cases predicts that risk directly. OR thresholds $p(W)$ and the approximate joint error probability $p(W)p(F)$.
+\begingroup
+\renewcommand{\arraystretch}{1.0}
+We fit predictors in five folds of A, keeping each problem in one fold. Within a family we choose the simplest predictor within one standard error of the best log loss. To select heads, we tune cutoffs on four folds and measure mean savings over 95--100\% retention on the fifth. We refit on all of A before testing on B.
 
-\summarytable{Predictors selected for stopping. Entries give model inputs and loss. GRU denotes a recurrent model, Comb.\ a combined model, and log the log loss.}
-{as:settled_heads}{
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllll@{}}
+\summarytable{Selected heads. The last column gives mean savings on A in task order (Sudoku / Maze / GSM8K).}
+{as:settled_heads}{\label{as:areas}\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllllc@{}}
 \toprule
-Rule & Head & Sudoku & Maze & GSM8K\\
+Rule & Head & Sudoku & Maze & GSM8K & Savings (\%)\\
 \midrule
-Chain & $W$ & Signals, log & GRU + Signals, log & GRU + Signals, log\\
- & $F\mid W$ & GRU + B+s, log & B+s, log & B+s, log\\
-Three cases & Three cases & Signals, focal & Signals, log & Comb.\ B+s, log\\
-OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal\\
- & $F$ & B+s, log & GRU + B+s, focal & GRU + PCA A, log\\
+Chain & $W$ & Signals, log & GRU + Signals, log & GRU + Signals, log & \textbf{97.5 / 97.5 / 77.8}\\
+ & $F\mid W$ & GRU + B+s, log & B+s, log & B+s, log & \\
+3 cases & Joint & Signals, focal & Signals, log & Combined B+s, log & 97.3 / 97.2 / 74.1\\
+OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal & 97.4 / 95.7 / 66.5\\
+ & $F$ & B+s, log & GRU + B+s, focal & GRU + PCA A, log & \\
 \bottomrule
 \end{tabular*}}
 
-\summarytable{Cutoffs on A by target retention. OR lists $(c_1,c_2)$ and stops if $p(W)<c_1$ or $p(W)p(F)>c_2$.}{as:cutoffs}{
+\summarytable{Cutoffs by retention target on A. OR stops if $p(W)<c_1$ or $p(W)p(F)>c_2$ for the pair $(c_1,c_2)$.}{as:cutoffs}{\footnotesize
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
 \toprule
 Task & Rule & 100\% & 99\% & 98\% & 95\%\\
 \midrule
 Sudoku & Chain & .0197 & .0903 & .165 & .353\\
- & Three cases & .00217 & .0652 & .150 & .346\\
+ & 3 cases & .00217 & .0652 & .150 & .346\\
  & OR & (.0608, .998) & (.0937, .861) & (.156, .754) & (.213, .555)\\
 \addlinespace[2pt]
 Maze & Chain & .0310 & .0912 & .139 & .240\\
- & Three cases & .00767 & .0592 & .104 & .402\\
+ & 3 cases & .00767 & .0592 & .104 & .402\\
  & OR & (.130, .355) & (.228, .355) & (.269, .355) & (.364, .355)\\
 \addlinespace[2pt]
 GSM8K & Chain & .0158 & .0375 & .0431 & .0808\\
- & Three cases & .0128 & .0164 & .0244 & .0419\\
+ & 3 cases & .0128 & .0164 & .0244 & .0419\\
  & OR & (.280, .786) & (.534, .786) & (.540, .786) & (.674, .786)\\
 \bottomrule
 \end{tabular*}}
 
-\summarytable{Mean calls saved (\%) in cross-validation on A. Bold marks the highest mean per task.}{as:areas}{
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
-\toprule
-Rule & Sudoku & Maze & GSM8K\\
-\midrule
-Chain & \textbf{97.5} & \textbf{97.5} & \textbf{77.8}\\
-Three cases & 97.3 & 97.2 & 74.1\\
-OR & 97.4 & 95.7 & 66.5\\
-\bottomrule
-\end{tabular*}}
+Retention divides correct answers at stopping by correct answers at the full budget. It can exceed 100\% if early stopping recovers more answers than it loses. Targets calibrated on A need not hold on B.
 
-\summarytable{Team checkpoints on B at the strictest retention target selected on A. Mean saved summarizes 95--100\% retention. Calls saved divides calls avoided by the full budget. Retention divides correct answers by full-run correct answers.}{roger:as:targets}{
-\input{tables/stopping-summary}}
+\summarytable{Stopping on B (\%). Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness.}
+{as:targets}{\label{roger:as:targets}
+\footnotesize\setlength{\tabcolsep}{2.6pt}
+\adjustbox{max width=\linewidth}{\addtolength{\textwidth}{34pt}\input{tables/settled_targets}}}
 
-Chain improves mean savings over a shared threshold by 1.7, 9.6 and 9.6 pp on Sudoku, Maze and GSM8K. The paired intervals exclude zero. With GSM8K's 99\% target, Chain saves 81.4\% of calls and retains 100.00\% of full-run accuracy. The released checkpoints show smaller gains (Appendix~\ref{app:replication}).
+Chain saves 1.7, 9.6 and 9.6 percentage points (pp) more on average than a shared threshold on Sudoku, Maze and GSM8K. At the 99\% target on GSM8K, it saves 81.4\% of passes while retaining all full-run accuracy.
+\endgroup

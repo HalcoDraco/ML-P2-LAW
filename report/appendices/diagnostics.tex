@@ -1,12 +1,14 @@
-\apage{Restart diagnostics and checkpoint comparison}{app:diagnosis}
+\apage{Restart trade-offs and checkpoint comparison}{app:diagnosis}
 \label{app:replication}
+The same decision rules can serve two purposes. We first select thresholds for the highest accuracy on A, then repeat the search for the lowest cost at each accuracy target. Both figures show how those choices transfer to B.
 
-\summaryfigure{.92\linewidth}{reset_accuracy_and_passes.pdf}{Resetting doomed runs on the test sets, each policy and reference at its most accurate cutoffs on A: accuracy minus the full run's (points, top) and passes taken (\% of the full runs', bottom), one mark per rule with its 95\% interval; thin lines join policies 1 to 5. References: \emph{done alone} (doomed ignored), \emph{stop at either flag} (doomed also stops the run and keeps its answer) and \emph{policy~1 (full run)}, whose one fresh run makes its $N$ passes with no flag.}{as:reset}
+\summaryfigure{.93\linewidth}{reset_accuracy_and_passes.pdf}
+{Accuracy change in percentage points (top) and share of the full budget used (bottom). Each color tracks one rule across restart limits from 1 to 5. Error bars show 95\% intervals. The three reference policies are defined in Table~\ref{tab:reset-absolute-accuracy}.}{as:reset}
 
-\summaryfigure{.92\linewidth}{reset_frontier.pdf}{Passes taken against accuracy under policy~5 on the test sets: for every accuracy on A, each rule's cutoffs with the fewest passes on A. Black: settled detection's Chain, with no reset, at its 100, 99 and 95\% targets (right to left). Dashed: the full run's accuracy; gray: its passes. Insets: the framed region, from 3 points below the full run's accuracy.}{as:frontier}
+\summaryfigure{.93\linewidth}{reset_frontier.pdf}
+{Accuracy versus cost with up to five restarts. Lower is cheaper at a given accuracy. Black points show Chain without restarts at retention targets of 95, 99 and 100\%. Insets enlarge the region near full-run accuracy (dashed line).}{as:frontier}
 
-\summarytable{Original and team checkpoint results on B. Accuracy and passes
-saved are percentages. Parentheses give the team accuracy minus the
-original accuracy in percentage points.}{tab:adaptive-checkpoint-comparison}{\tinput{adaptive-checkpoint-comparison}}
+\summarytable{Checkpoint comparison on B. Parentheses give team minus original accuracy (pp). Best restart is the highest observed accuracy across policies. The last four columns give passes saved by Chain at each retention target.}
+{tab:adaptive-checkpoint-comparison}{\footnotesize\tinput{adaptive-checkpoint-comparison}}
 
-Chain's mean savings advantage over a shared threshold on released checkpoints is 0.6, 2.5 and 3.5 pp for Sudoku, Maze and GSM8K. Only the Maze interval excludes zero. In the separate released-model GSM8K restart analysis (B plus 64 questions), Chain with five restarts gains $+1.48$ pp \ci{.19}{2.88} and uses 99.9\% of the original calls. The team checkpoint on B gains $+0.84$ pp \ci{-1.16}{2.94} at 108.1\% of the calls.
+On the released checkpoints, Chain saves 0.6, 2.5 and 3.5 pp more than a shared threshold on average for Sudoku, Maze and GSM8K. Only the Maze interval excludes zero. In a separate GSM8K evaluation of the released model (B plus 64 questions), Chain with five restarts gains $+1.48$ pp \ci{.19}{2.88} at 99.9\% of the full budget. On B alone the team model gains $+0.84$ pp \ci{-1.16}{2.94} at 108.1\% of the budget.
