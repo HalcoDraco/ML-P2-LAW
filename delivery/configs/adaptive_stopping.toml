@@ -1,0 +1,19 @@
+# Adaptive stopping: the checkpoint studied for each task, and where the study writes its outputs.
+# To run the whole study on other checkpoints, change [models] (names from configs/models.toml) and output_dir,
+# or set ADAPTIVE_STOPPING_CONFIG to the path of an edited copy of this file.
+
+# Recordings, fits, scores and logs (hundreds of GB), relative to the repository root. Never in git.
+output_dir = "outputs/adaptive_stopping/team_checkpoints"
+
+# Every recording must come from this GPU model: recordings from different GPUs are never compared.
+gpu = "NVIDIA A100-SXM4-40GB"
+
+[models]  # the checkpoints studied (the team's)
+sudoku = "sudoku-persistent-8-injection"
+maze = "maze-persistent-8"
+gsm8k = "gsm8k-correction"
+
+[reference_models]  # the lab's released models: pipeline/check_models.py checks each checkpoint above against them
+sudoku = "sudoku-hard"
+maze = "maze-hard"
+gsm8k = "gsm8k-ft50k"

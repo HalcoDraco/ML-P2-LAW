@@ -26,22 +26,49 @@ The user chose this layout on 2026-12-17: our own structure, not LauzHack's temp
 | `README.md` | The README the PDF requires. Its sections are placeholders (`<!-- To fill -->`) |
 | `pyproject.toml` | Makes `src/law_refinement` installable with `pip install -e .`. It declares no dependencies |
 | `requirements.txt` | Exact versions of every package, Python 3.12 |
-| `.gitignore` | Only what the delivered code writes: the anchored `/.cache/`, `/checkpoints/`, `/data_cache/`, `/raw_data/`, plus Python files, `.env` and weights. Add any new local output folder here |
-| `src/law_refinement/` | All Python code, in one package with one subpackage per part: `common` (registry, downloads, datasets, scoring, recordings), `training`, `schedule_sweep`, `adaptive_stopping`, `interpretability` |
+| `.gitignore` | Only what the delivered code writes: the anchored `/.cache/`, `/checkpoints/`, `/data_cache/`, `/raw_data/`, `/dashboard/data/`, `/outputs/`, plus Python files, `.env` and weights. Add any new local output folder here |
+| `src/law_refinement/` | All Python code of the report's parts, in one package with one subpackage per part: `common` (registry, downloads, datasets, scoring, recordings), `training`, `schedule_sweep`, `adaptive_stopping`, `interpretability`. `paths.py` defines every repository path |
 | `src/shims/` | Patches that run the lab's code (`flash_attn` stand-in, CPU loading, compact checkpoint). Not installed: scripts put it on `PYTHONPATH` |
 | `scripts/` | Entry points: setup, downloads, one command per result, cluster jobs |
-| `configs/` | `models.toml`, training and evaluation configs |
+| `configs/` | `models.toml` (every model pinned to a Hugging Face repo, revision and sha256), one config per part, e.g. `adaptive_stopping.toml` (the checkpoint per task: change it to rerun a part on other checkpoints) |
 | `notebooks/` | Notebook reports, thin: a setup cell, then one function call per cell, as in the current notebooks. The code stays in the package |
 | `data/`, `results/` | Small shipped inputs, and the derived results the report's tables and figures are rebuilt from |
-| `tests/` | pytest tests, moved here from beside the modules (`test_*.py`) |
+| `tests/` | unittest tests, moved here from beside the modules (`test_*.py`); run `python -m unittest discover -s tests -t .` from the root |
 | `external/` | The lab's LAW code (see decision 3) |
-| `other_experiments/` | Experiments the report does not use |
+| `other_experiments/` | Experiments the report does not use: one folder each, with its notebook and the code only it uses, and a row in its README |
+| `outputs/` | Not in git (`.gitignore`): the large outputs of the pipelines (recordings, fits, scores), created on demand |
 
 Conventions:
 - Import code as `law_refinement.<part>`. Rewrite the repo-root imports (`scripts.registry`, `experiments_pablo.settled_wrong_detection.lib`, `BAIGES.interpretability`) and drop `sys.path` hacks.
 - Compute repository paths in one module, not with `Path(__file__).parents[k]` in each file.
+- Any checkpoint must work: a part reads its models from its config in `configs/`, never from names in the code.
 - The `.gitkeep` files only hold empty folders in git. Delete each one when its folder gets real files.
 - **No `AGENTS.md` or `CLAUDE.md` anywhere in `delivery/`**, except the two at its root, which are deleted at the end. When copying a source folder, leave out its `AGENTS.md`, `CLAUDE.md`, `SKETCH*.md` and `PLAN*.md`.
+
+## Progress and decisions
+
+| Part | State | Where |
+|---|---|---|
+| Adaptive stopping (Pablo) | Ported 2026-12-17: the version on the team's checkpoints (A/B splits, no GSM8K C) | `src/law_refinement/adaptive_stopping/` (its `README.md` documents stages, routes and heads), `pipeline/`, `configs/adaptive_stopping.toml`, `notebooks/adaptive_stopping/`, `results/adaptive_stopping/`, `data/adaptive_stopping/splits.json`, `tests/adaptive_stopping/`, `scripts/adaptive_stopping/`, `other_experiments/route_b_perslot_models/` |
+| Shared infrastructure | Ported with it | `src/law_refinement/common/` (with `NOTATION.md`, the quantities the recorder stores), `src/shims/`, `configs/models.toml`, `scripts/download.sh`, `scripts/setup_env.sh`, `scripts/scicore/env.sh` |
+| Training, schedule sweep, GSM8K correction, interpretability | Not started | |
+
+Checks done on the ported parts (2026-12-17):
+- Adaptive stopping: all modules import; the 110 tests pass, as on `main`; the 11 tables are byte-identical to the report's from line 2 on (line 1 names the delivered generator); 2 of 3 PNGs are byte-identical and the 3 PDFs pixel-identical; the per-slot module is AST-identical to the original and its notebook's outputs are unchanged; a dry run of `submit.py` with a fake `sbatch` submits 33 jobs, and a second run submits none.
+- Shared infrastructure: on a tiny `maze-hard` run the delivered recorder writes the same arrays as the original (58 of 58, and 77 of 77 with probes); the registry's checkpoint identities match the old registry for 13 of 13 models; `download.sh` checks sha256 without downloading again.
+
+User's decisions on adaptive stopping (2026-12-17):
+- Keep the three reports `settled_detection`, `reset_policies` and `models_report`, in their team-checkpoint version (`adaptive_stopping_replication/`).
+- `W_F_report.ipynb` stays out: outdated (stage 16 on the lab's checkpoints with GSM8K C; the team-checkpoint run never produced its inputs). Its module `W_F_report.py` is kept, as other modules import its names.
+- `route_b_perslot_models_report.ipynb` goes to `other_experiments/route_b_perslot_models/` (user, 2026-12-17): a record of the run on the lab's checkpoints, outputs kept. The delivered pipeline does not produce its inputs (stage 4's fits and stage 11's comparison).
+- The study's `paper/` folders are not copied. The code that makes the report's figures and tables is kept (`pipeline/figures.py`, `paper_figures.py`, `paper_assets.py`), writing to `results/adaptive_stopping/`.
+- `settled_wrong_detection/pass_curriculum_checkpoints/` goes in later, with the teammates' trainings.
+
+Open points found while porting (not fixed; tell the user):
+- `results/adaptive_stopping/figures/reset_by_ending.png` is the one the code draws. The report's copy was redrawn by hand (commit 2e49cde, same numbers), and no code draws it.
+- The report's Methods say the heads are selected on A "to maximize accuracy". The code chooses the restart heads by the lowest CV log-loss; only their cutoffs maximize accuracy.
+- `p2_heads.run_units` with `workers <= 1` does not call `_init_worker()`, so with several threads stage 13's GRU fits differ from the refits by about 3e-7 and fail `check_fold`'s 1e-9 check. The study ran on one thread, so its results are unaffected. The test pins one thread.
+- Decision 3: the recordings used lab commit `3055c55d42ef9ad2964fc500a95f6d416648bb16`, so pin that one. `hidden_states.replay_reference` compares `lab_git = git_head(external/law)`. A vendored copy would report the delivery repo's commit, so `--repeat-from` replays would match only within one checkout.
 
 ## Gitignored files survive branch switches
 
@@ -114,6 +141,7 @@ Ask about these instead of deciding them:
 - Work only in `delivery/`, on branch `ML-delivery` (`git branch --show-current`). Copy sources in (`cp`, `git show`, `git archive`), then adapt the copies.
 - The root rules still hold: the lab folders are read-only, checkpoints and large binaries stay out of git, and Python runs through `.venv/bin/python`. Packaging is not research, so it needs no notebook entries and no dashboard rebuild.
 - Everything runs on this PC, never on the cluster: RTX 2060 with 6 GB, one GPU job at a time (check `nvidia-smi` first). Use quick checks only: small subsets (`--num-examples`), and the CPU where possible.
+- **Check everything you move in.** For every piece of code moved into `delivery/`, run a small check or test that it works there, and report it: imports, its unit tests, a tiny run compared with the original's outputs (same arrays), regenerated tables and figures compared byte for byte with the report's. Run checks with `PYTHONPATH=src` (or the editable install) and keep `__pycache__` and outputs out of `delivery/` (`PYTHONPYCACHEPREFIX`, a scratch output folder).
 - Packaging must not change results. A refactor that moves a number in the report is a bug. After touching code, rerun its tests (`settled_wrong_detection/lib/test_*.py`, `train_law/checks/`, `BAIGES/interpretability/tests/`, `BAIGES/post_training/test_post_training.py`) and compare outputs before and after.
 - When code moves, update its imports. For example, `lib/` imports itself as the package `experiments_pablo.settled_wrong_detection.lib`.
 - Never deliver secrets: `.env` files, API keys (the GSM8K teacher reads `OPENAI_API_KEY`), tokens. Search the staged files for them before each commit.

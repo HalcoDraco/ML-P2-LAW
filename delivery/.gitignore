@@ -20,3 +20,7 @@ build/
 /checkpoints/
 /data_cache/
 /raw_data/
+/dashboard/data/
+
+# Large outputs of the pipelines (recordings, fits, scores), written on demand
+/outputs/
