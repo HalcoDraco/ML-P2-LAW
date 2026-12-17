@@ -1,0 +1,63 @@
+\section*{Ethical risks}
+Adaptive stopping can return a wrong answer that the same model would have corrected with a longer run. A restart can also discard a promising attempt. In a low-stakes benchmark the impact is an incorrect puzzle or numerical answer. In a downstream system, students using a math tutor or users relying on a programming assistant could receive less reliable answers on problems that require more computation. Researchers may also infer too much from aggregate savings if they assume every example is affected equally. The direct harm of a missed puzzle is small. In tutoring, repeated errors could reinforce misconceptions, especially for learners who cannot independently check an answer. We have no estimate of classroom error rates.
+
+We assess this risk by tracking when correctness changes and counting both recovered and lost answers. On GSM8K, 11\% of runs finish correctly after being wrong at or after a quarter of the budget. The cost of a false alarm varies by task. On Maze, most attempts that Chain restarts would have ended correctly. A system that charges by the attempt could pass unnecessary costs on to users. We select rules on a separate split and compare them against full runs to reduce the risk of tailoring conclusions to the test problems. The results support reporting retained accuracy and calls together, alongside task-specific failures. In a setting where incorrect answers have consequences, one could constrain the stopping policy more tightly or reserve the full budget for uncertain cases. Those safeguards would need their own evaluation on representative inputs before deployment.
+ To limit the risk of executing generated code, our program-repair evaluation restricts syntax and execution resources. The external teacher sees benchmark questions, reference solutions and generated drafts. In a deployment with student submissions, sending code to a teacher service could expose identifying information. Such a system would need a separate privacy review.
+\section*{Guide to the appendix}
+Appendices A--C detail the predictors, operating points and restarts on released weights. D and E test coordination and revision. F separates clock schedules from training schedules. G and H give the controlled Maze study and verified program corrections. Section H.2 revisits stopping after training.
+\section*{Model availability}
+The \href{https://huggingface.co/jromerodiaz/law-epfl-unibas}{team's Hugging Face repository} hosts the \href{https://huggingface.co/jromerodiaz/law-epfl-unibas/tree/073ec30926fcc7e8460ac55c7e5d06bececd7f6c/gsm8k}{GSM8K program-repair checkpoint and tokenizer}. The same revision hosts the persistent-state Sudoku and Maze checkpoints evaluated in the stopping replication (Appendix~\ref{app:replication}).
+\newpage
+\begin{thebibliography}{12}
+\bibitem[Deschenaux et~al.(2026)]{deschenaux2026law}
+Deschenaux, A., Ilieva, N., Deschenaux, J., et~al.
+\newblock \href{https://arxiv.org/abs/2610.30068v4}{Loopholing all the way: Language modeling with pure self-conditioning}.
+\emph{arXiv:2610.30068}, 2026.
+
+\bibitem[Li et~al.(2024)]{li2024gsmplus}
+Li, Q., Cui, L., Zhao, X., Kong, L., and Bi, W.
+\newblock GSM-Plus: A comprehensive benchmark for evaluating the robustness of LLMs as mathematical problem solvers.
+\emph{ACL}, 2024.
+
+\bibitem[Xu et~al.(2018)]{xu2018semantic}
+Xu, J., Zhang, Z., Friedman, T., Liang, Y., and Van den Broeck, G.
+\newblock \href{https://proceedings.mlr.press/v80/xu18h.html}{A semantic loss function for deep learning with symbolic knowledge}.
+\emph{ICML}, 2018.
+
+\bibitem[Kim et~al.(2026)]{kim2026selfcorrection}
+Kim, J., Kim, S., Lee, T., Pan, D.~Z., Kim, H., Kakade, S., and Chen, S.
+\newblock Fine-tuning masked diffusion for provable self-correction.
+\emph{arXiv:2510.01384}, 2026.
+
+\bibitem[Wang et~al.(2025)]{wang2025hrm}
+Wang, G., Li, J., Sun, Y., et~al.
+\newblock Hierarchical reasoning model. \emph{arXiv:2506.21734}, 2025.
+
+\bibitem[Cobbe et~al.(2021)]{cobbe2021gsm8k}
+Cobbe, K., Kosaraju, V., Bavarian, M., et~al.
+\newblock Training verifiers to solve math word problems. \emph{arXiv:2110.04801}, 2021.
+
+\bibitem[Geiping et~al.(2025)]{geiping}
+Geiping, J., McLeish, S., Jain, N., et~al.
+\newblock \href{https://arxiv.org/abs/2502.05171}{Scaling up test-time compute with latent reasoning: A recurrent depth approach}. \emph{NeurIPS}, 2025.
+
+\bibitem[Li et~al.(2025)]{prophet}
+Li, P., Zhou, Y., Muhtar, D., et~al.
+\newblock \href{https://arxiv.org/abs/2508.19982}{Diffusion language models know the answer before decoding}. \emph{arXiv:2508.19982}, 2025.
+
+\bibitem[Mohamed et~al.(2026)]{sched}
+Mohamed, A., Zhang, Y., Vazirgiannis, M., and Shang, G.
+\newblock \href{https://aclanthology.org/2026.findings-acl.1782/}{Fast-decoding diffusion language models via progress-aware confidence schedules}. \emph{Findings of ACL}, 2026.
+
+\bibitem[Ross et~al.(2011)]{dagger}
+Ross, S., Gordon, G., and Bagnell, D.
+\newblock \href{https://proceedings.mlr.press/v15/ross11a.html}{A reduction of imitation learning and structured prediction to no-regret online learning}. \emph{AISTATS}, 2011.
+
+\bibitem[Deshmukh et~al.(2026)]{projected}
+Deshmukh, S.~V., Bock, C., Ruan, K., et~al.
+\newblock \href{https://arxiv.org/abs/2610.27467}{Projected distillation: On learning to solve hard problems from close, correct targets}. \emph{arXiv:2610.27467}, 2026.
+
+\bibitem[Liu et~al.(2023)]{liu2023tinygsm}
+Liu, B., Bubeck, S., Eldan, R., et~al.
+\newblock \href{https://arxiv.org/abs/2312.09241}{TinyGSM: Achieving $>80\%$ on GSM8K with small language models}. \emph{arXiv:2312.09241}, 2023.
+\end{thebibliography}

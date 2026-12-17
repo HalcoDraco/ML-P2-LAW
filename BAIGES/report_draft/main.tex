@@ -1,0 +1,90 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{microtype,graphicx,booktabs,amsmath,fix-cm}
+\usepackage{tabularx,caption,adjustbox}
+\usepackage[hypertexnames=false]{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[accepted]{icml2026}
+\setcitestyle{numbers,square,comma}
+\captionsetup{hypcap=false}
+\graphicspath{{figures/}{original/}{figs/}{../../report/figs/}}
+\hypersetup{hidelinks,pdftitle={When Is Another Pass Worth It? Learning to Stop and Refine in LAW},pdfauthor={Pablo González Monfort, Roger Baiges Trilla, Jacobo Romero Díaz, Andrea Miele},pdfpagelayout=OneColumn}
+\icmltitlerunning{When Is Another Pass Worth It?}
+
+\newcommand{\ci}[2]{{\fontsize{7}{8}\selectfont\ensuremath{[#1,#2]}}}
+\newcommand{\B}[1]{\ensuremath{\mathbf{#1}}}
+\newcommand{\summarytable}[3]{%
+  \par\smallskip\noindent
+  \begin{minipage}{\linewidth}
+  \captionof{table}{#1}\label{#2}
+  \centering\small\setlength{\tabcolsep}{3.2pt}#3
+  \end{minipage}\par\smallskip
+}
+\newcommand{\summaryfigure}[4]{%
+  \par\smallskip\noindent
+  \begin{minipage}{\linewidth}
+  \centering\includegraphics[width=#1]{#2}
+  \captionof{figure}{#3}\label{#4}
+  \end{minipage}\par\smallskip
+}
+
+\begin{document}
+\raggedbottom
+\twocolumn[{
+  \icmltitle{When Is Another Pass Worth It?\texorpdfstring{\\}{ }Learning to Stop and Refine in LAW}
+  \begin{icmlauthorlist}
+    \icmlauthor{Pablo González Monfort}{epfl}
+    \icmlauthor{Roger Baiges Trilla}{epfl}
+    \icmlauthor{Jacobo Romero Díaz}{epfl}
+    \icmlauthor{Andrea Miele}{basel}
+  \end{icmlauthorlist}
+  \begin{center}
+    \small \textsuperscript{1}École Polytechnique Fédérale de Lausanne
+    \qquad \textsuperscript{2}Universität Basel (supervisor)
+  \end{center}
+  \vskip 0.04in
+}]
+\makeatletter
+\icml@noticeprintedtrue
+\makeatother
+\begin{abstract}
+An iterative reasoner can settle on a wrong answer long before its computation budget runs out. Which errors can further computation still fix? We learn to estimate this probability from the internal states and predictions of Loopholing All the Way (LAW). On three tasks, adaptive stopping saves 72--93\% of model calls while retaining at least 99.45\% of full-run accuracy. Restarting selected Sudoku attempts raises accuracy from 94.45\% to 96.95\% with just 6.7\% of the calls. We then ask what a model should preserve when revising its own work. On 5,000 new mazes, supervising a draft with its closest valid shortest path reduces errors by 13.5\% relative to equally long training on a single reference path. Rewarding all shortest paths yields a similar gain.
+\end{abstract}
+
+\section{Introduction}
+A maze solver has almost connected the start to the goal. One more pass could fill the gap, redraw a valid route, or repeat the same mistake. A confidence score alone tells us little about which outcome to expect. We study how to decide when to keep an answer, when to try again, and how to train the model to make a useful revision.
+
+Iterative models can spend extra computation refining a continuous state before committing to text~\citep{geiping}. The diffusion-based model LAW~\citep{deschenaux2026law} offers a strong test case. It reports 96.5\% on Sudoku-Hard at 180 passes versus 91.0\% for LDDM-U and leads its Maze-Hard comparison from 2 to 64 passes. Yet the standard sampler spends the same budget on every problem.
+
+LAW predicts all answer positions in parallel. Starting from noise $c_0$, it keeps the prompt fixed and passes the expected embedding of each prediction to the next step. Suppressing the prompt, we write
+\begin{equation}
+ h_s{=}f_\theta(c_{s-1},t_s),\;
+ \hat p_s{=}\mathrm{softmax}(g(h_s)/T),\; c_s{=}\hat p_s E.
+ \label{eq:law}
+\end{equation}
+Here $E$ is the embedding table, $g$ the output layer, $T$ the temperature and $t_s$ the time input, which decreases from 1 towards 0 over $N$ passes. We read the most probable tokens after each pass without feeding these discrete choices back into the model.
+
+Early exit in discrete diffusion often relies on token confidence~\citep{prophet,sched}. LAW can revise every position, including a confident one. We therefore predict the event that stopping would forfeit a correct final answer. We test this decision on the original checkpoints, probe what survives when the prompt changes, then vary the supervision applied to the model's own drafts.
+
+\input{stopping}
+\input{dynamics}
+\input{training}
+
+\section{Discussion and conclusions}
+Estimating which errors will disappear saves calls across tasks. Sudoku also benefits from restarting likely failures. On Maze, where fresh attempts rarely help, both ways of rewarding equivalent paths improve accuracy even at four passes. Their near tie leaves open whether closeness to the draft itself matters.
+
+Does training make early exits harder? On the internal math sample, the revised model trails by 3.16 pp at 16 passes but leads by 1.14 pp at 64. The stopping comparison also depends on the chosen retention target (Appendix~\ref{app:replication}). These results motivate recalibrating the policy when weights change.
+
+Our intervals capture variation across problems with fixed weights. Replication across training seeds and matched-cost tests of revision before and after training would establish how reliably these gains transfer.
+\label{last-main-page}
+\clearpage
+\input{ethics_and_references}
+\clearpage
+\onecolumn
+\appendix
+\renewcommand{\thetable}{A\arabic{table}}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\input{appendix}
+\end{document}

@@ -1,0 +1,52 @@
+\section{Learning to refine a draft}
+\label{sec:training}
+LAW ordinarily learns from one or two passes. The first sees a corrupted target. When a second pass is used, it takes the first prediction's expected embeddings with the gradient stopped. Only the final prediction receives the loss. During inference the model repeatedly encounters its own predictions, including confident errors several passes into a run.
+
+\subsection{Which states should the model see?}
+We mix conventional denoising with updates on the model's own trajectories. In a rollout we run several passes with fixed weights and backpropagate through the last one. Alternatively we retain the state across successive weight updates for up to eight passes.
+
+With 75\% conventional updates and 25\% persistent updates, training from scratch raises Maze accuracy from 86.40\% to 89.90\% at 800 passes. On Sudoku it drops from 95.95\% to 94.40\%. A separate Maze study holds the total counts of one- and two-pass updates fixed. Gradually reducing the share of one-pass updates achieves 91.20\%, whereas eliminating them by halfway yields 82.60\%. These schedules change what LAW sees during training. We examine inference schedules separately in Appendix~\ref{app:training}.
+
+\subsection{What counts as a correction?}
+A Sudoku puzzle in our study has a unique solution. A maze can have many shortest paths. The median among our 5,000 test mazes is 9,840. A single annotation can therefore ask the model to erase an almost complete solution (Figure~\ref{fig:paths}).
+
+\summaryfigure{\linewidth}{paths.pdf}
+{Two equally short routes from S to G. Matching the annotation changes 13 cells in this draft. Completing the lower route changes one. Dark cells are walls.}{fig:paths}
+
+We compare three continuations from the same Maze checkpoint. We hold the optimizer budget, architecture, data, validation rule and 75/25 training mixture fixed. Only the objective on the final prediction of a rollout varies. The control uses cross-entropy against the annotated board. For the set $\mathcal S(x)$ of valid shortest-path boards and the current prediction $\hat y$, our first alternative finds
+\begin{equation}
+ y^\star=\arg\min_{y\in\mathcal S(x)}\sum_i \mathbf{1}[y_i\ne\hat y_i].
+ \label{eq:closest}
+\end{equation}
+We train against $y^\star$ using the same cross-entropy. The second alternative rewards the probability of \emph{any} valid board, following semantic loss~\citep{xu2018semantic}. With $L$ answer cells and predicted cell probabilities $p_i$, it minimizes
+\begin{equation}
+ \mathcal L_{\mathrm{set}}=-\frac{1}{L}\log
+ \sum_{y\in\mathcal S(x)}\prod_{i=1}^L p_i(y_i).
+ \label{eq:set}
+\end{equation}
+Dynamic programming computes both objectives on the graph of shortest paths. The model solves the maze unaided at inference.
+
+\summarytable{Maze accuracy (\%) on 5,000 new problems. The last three rows use identical training budgets.}
+{tab:maze}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Supervision & 4 passes & 16 passes & 128 passes\\
+\midrule
+Released LAW & 85.66 & 87.92 & 88.32\\
+\midrule
+Annotated path & 86.96 & 88.70 & 88.88\\
+Closest valid path & 88.68 & 90.04 & \textbf{90.38}\\
+All valid paths & \textbf{89.10} & \textbf{90.22} & 90.34\\
+\bottomrule
+\end{tabular*}}
+
+Both alternatives beat the annotated-path control at all three budgets (Table~\ref{tab:maze}, six paired tests, Holm-adjusted $p<0.001$). At 128 passes the closest-path model reduces errors from 556 to 481, a 13.5\% reduction. Its 75 additional successes include 52 more exact matches to the annotation and 23 more alternative routes. Most of the gain therefore comes from finding the annotated route more often.
+
+At 128 passes, the closest-path objective gains 1.50 pp over the control and the all-path objective gains 1.46 pp (Appendix~\ref{app:targets}). Both models also exceed the 128-pass control with just 16 passes. In this exploratory comparison the all-path model gains 1.34 pp with one eighth of the calls.
+
+\subsection{Unique grids and open-ended programs}
+For Sudoku, every valid repair leads to the same grid. We instead perturb the intermediate embeddings during training and ask LAW to recover the solution. The best observed continuation solves 1,953 of 2,000 puzzles at 180 passes, up from 1,921. This comparison measures the full recipe, including the additional training.
+
+Equivalent programs are much harder to enumerate. We use an external language model to propose small edits to incorrect drafts and keep revisions that return the correct number. Correct drafts supervise themselves. This is a form of imitation learning on states visited by the learner~\citep{dagger}. Projected distillation~\citep{projected} also edits failed attempts and uses a contrastive loss. Here we supervise the next full pass directly. The teacher need not find a minimal edit.
+
+We start from LAW's 15,000-update TinyGSM checkpoint, near the peak of the authors' training sweep. After 200 further updates mixing ordinary training with 597 verified repairs and correct drafts, the model solves 36 more problems at 64 passes in a retrospective evaluation of 3,154 GSM8K training questions excluded from revision batches ($+1.14$ pp, adjusted $p=0.039$). With the same grader on the official test it solves eight more out of 1,319 ($+0.61$ pp), an inconclusive difference. Appendix~\ref{app:math} gives both evaluations and their dependence on the pass budget.

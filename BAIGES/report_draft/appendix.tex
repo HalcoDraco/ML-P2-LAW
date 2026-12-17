@@ -1,0 +1,302 @@
+\small
+\makeatletter\let\rawinput\@@input\makeatother
+\renewcommand{\arraystretch}{1.09}
+\newcommand{\tinput}[1]{\begin{adjustbox}{max width=\linewidth}\input{#1}\end{adjustbox}}
+\section{Predicting the value of another pass}
+\label{app:policy}
+\subsection{Checkpoints, settings and splits}
+Section~\ref{sec:stop} and Appendices~\ref{app:policy}--\ref{app:reset} use the released seed-1 Sudoku-Hard and Maze-Hard weights and the 50k TinyGSM checkpoint for GSM8K. All settings of a problem belong to one split. A and B each contain 1,628 problems. Split C adds 64 math questions at the same five settings. Stopping is evaluated separately on B and C. Restart evaluation pools their math questions. The training study starts from different math weights (Appendix~\ref{app:math}).
+
+\summarytable{Inference grid. Every problem runs at every combination listed for its task.}
+{tab:grid}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllr@{}}
+\toprule
+Task & Main sweep $(N,T)$ & Additional settings $(N,T)$ & Runs on A or B\\
+\midrule
+Sudoku & $\{32,64,128,256,512\}\times\{1\}$ & $\{32,128\}\times\{0.1,0.5,2\}$ & 11,000\\
+Maze & $\{32,64,128,256,512\}\times\{1\}$ & $\{32,128\}\times\{0.1,0.5,2\}$ & 5,500\\
+GSM8K & $\{64,128,256\}\times\{0.1\}$ & $\{64\}\times\{0.3,1\}$ & 640\\
+\bottomrule
+\end{tabular*}}
+
+\subsection{Predictors and selection}
+We check every pass through eight, then four per doubling of the budget and the final pass. Each trajectory has equal total weight in fitting. All learners see $\log s,t_s,\log N,\log T$. The hidden width $d$ is 512, 256 and 768 for Sudoku, Maze and math respectively. The first two networks have eight blocks and the third has twelve.
+
+\summarytable{Features before the four clock variables. We compute all token summaries over answer positions.}
+{tab:inputs}{
+\begin{tabularx}{\linewidth}{@{}p{25mm}Xr@{}}
+\toprule
+Source & Features & Size\\
+\midrule
+Probabilities & Entropy before and after temperature scaling, top-two gap in probability and log probability, top surprisal, changes in argmax, Jensen--Shannon divergence and total variation. Pool by mean and extrema plus two quantiles and two threshold fractions. & 28\\
+History & Time since the answer last changed, change counts, fraction of positions changed, number and entropy of distinct answers over eight steps, and four-step statistics of entropy and total variation. & 10\\
+Hidden states (A) & Normalize each block output over coordinates. Pool positions by mean, minimum and maximum, then repeat each aggregation across blocks. & $9d$\\
+Token changes (B) & A learned mixture of normalized block outputs feeds linear predictors of whether a token changes in 1, 4 or 16 passes, or by $N$. Pool each logit by mean and extrema. B+s includes the eight token signals. & 12\\
+\bottomrule
+\end{tabularx}}
+
+\summarytable{Candidate predictors. Combined and recurrent models use cross-fitted scores from earlier models.}
+{tab:routes}{\footnotesize\input{tables/adaptive-routes}}
+
+For each prediction task we cross ten model and input combinations with log loss or focal loss ($\gamma=2$). We choose the simplest complexity within one standard error of the best held-out log loss on five folds of A. We train binary predictors for $W_s$, $F$ and $F$ conditional on $W_s$, plus a joint three-class predictor. For stopping we rank combinations by average savings at 95--100\% retention, choosing cutoffs on four folds and replaying them on the fifth. We refit on A and apply one cutoff per task across all its inference settings.
+
+\clearpage
+\section{Stopping at different accuracy targets}
+\label{app:stopcurves}
+For stopped pass $S_j$ and full budget $N_j$ on trajectory $j$, savings equal $1-\sum_j S_j/\sum_j N_j$. Retention is the ratio of total stopped to total full-run successes. The area score averages savings over 95--100\% retention. A problem bootstrap with 2,000 draws keeps temperatures and budgets together. Intervals are pointwise unless adjustment is specified.
+
+\summaryfigure{.94\linewidth}{settled_detection.pdf}
+{Full savings curves for the original checkpoints. Insets magnify the region near full accuracy. The oracle uses correctness at every pass and is unavailable at inference.}{fig:stopfull}
+
+\summarytable{Test B at cutoffs chosen on A. Entries give calls saved / accuracy retained (\%). The last column gives mean savings with 95\% intervals. Each signal baseline selects from 15 pooled statistics.}
+{tab:targets}{\footnotesize\renewcommand{\arraystretch}{1.04}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Rule & 100\% target & 99\% target & 98\% target & 95\% target & Mean saved\\
+\midrule
+\rawinput original/retention.tex
+\end{tabular*}}
+
+In Table~\ref{tab:targets}, the OR rule stops if the present error probability is small or the product of present and final error probabilities is large. The three-class rule thresholds its recovery probability directly. A fixed pass applies one cutoff to every problem. The shared signal rule uses the same thresholds across settings, whereas the per-setting rule tunes them separately.
+
+On the additional 320 math trajectories in C, Chain saves 71.9\% of calls \ci{68.4}{74.7} and retains 98.37\% of accuracy \ci{95.71}{100.00} at the strictest target. A shared signal saves 43.7\% and retains 98.91\%. The smaller sample leaves considerable uncertainty about the ranking of these rules.
+
+\clearpage
+\section{From error detection to restarts}
+\label{app:reset}
+Define $w=P(W_s\mid x_s)$, $f=P(F\mid x_s)$ and $q=P(F\mid W_s,x_s)$. Returning takes priority over restarting. Policy $k$ allows at most $k$ fresh attempts with the same prompt, $N$ and $T$. After the last restart the return rule remains active. We generate five fresh runs per initial trajectory and average outcomes over the five possible starting runs in the sequence.
+
+\summarytable{Decision rules. The last row uses the joint classifier.}
+{tab:restart-rules}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Rule & Return current answer & Restart\\
+\midrule
+AND & $w<\tau_W$ & $w>\tau_D$ and $f>\tau_D$\\
+Product & $w<\tau_W$ & $wf>\theta$\\
+Chain & $w<\tau_W$ & $wq>\theta$\\
+Three classes & $P(\mathrm{right\ now})>1-\tau_W$ & $P(\mathrm{wrong\ now\ and\ at\ }N)>\theta$\\
+\bottomrule
+\end{tabular*}}
+
+\summaryfigure{.95\linewidth}{reset_accuracy_and_passes.pdf}
+{Accuracy change in points and total calls as a percentage of the full budget. The first three references ignore the restart flag, stop at either flag or allow one full fresh run. Numbers 1--5 give the restart cap.}{fig:restartfull}
+
+\summaryfigure{.95\linewidth}{reset_frontier.pdf}
+{Cost at different accuracy targets with up to five restarts. Black markers show Chain stopping without restarts. Insets zoom in around full-run accuracy.}{fig:frontier}
+
+For Figure~\ref{fig:restartfull}, each rule and cap maximizes accuracy on A over 40,000--64,000 threshold pairs. Ties favor fewer calls, then stricter cutoffs. Figure~\ref{fig:frontier} instead minimizes cost subject to an accuracy target. For example, the accuracy-maximizing GSM8K policy in Table~\ref{tab:restart} spends nearly all the original budget.
+
+\clearpage
+\subsection{Which attempts can a restart rescue?}
+\summarytable{Gain over full runs in percentage points with 95\% paired bootstrap intervals. Bold indicates an interval excluding zero. Policy numbers denote the maximum number of restarts.}
+{tab:gains}{\footnotesize\tinput{original/reset_gains}}
+
+\summarytable{First restart decisions. The Runs column counts initial trajectories. Remaining columns give success percentages under continuation and after the policy. Doomed denotes errors at the flag and at the end of the original run.}
+{tab:cases}{\footnotesize\tinput{original/reset_runs_by_case}}
+
+\summarytable{Chain cutoffs. The first four threshold Eq.~\ref{eq:risk}. The final two give $(\tau_W,\theta)$ for return and restart.}
+{tab:cuts}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Task & 100\% & 99\% & 98\% & 95\% & One restart & Five restarts\\
+\midrule
+Sudoku & .0133 & .108 & .176 & .360 & (.000683, .917) & (.000683, .857)\\
+Maze & .00829 & .0585 & .139 & .221 & (.0562, .498) & (.0562, .498)\\
+GSM8K & .0200 & .0294 & .0422 & .0628 & (.0415, .507) & (.0504, .768)\\
+\bottomrule
+\end{tabular*}}
+\clearpage
+\subsection{Where the decisions go wrong}
+\summaryfigure{.76\linewidth}{cases_policy_1.png}
+{First decisions with one restart available. Within each true case, color gives the fraction of runs receiving a decision. Red frames highlight misplaced flags. An unflagged run counts as continuing.}{fig:decisions}
+
+Across the four rules the macro-average area under the precision--recall curve for the three cases ranges from 0.93 to 0.97 on Sudoku, 0.59 to 0.66 on Maze and 0.58 to 0.74 on GSM8K. A ranking independent of the labels has a three-class macro baseline near $1/3$. Tables~\ref{tab:gains} and~\ref{tab:cases} show why discrimination alone cannot predict a restart's payoff. Even a correctly identified failure may fail again.
+
+\noindent\begin{minipage}{\linewidth}
+\centering\includegraphics[width=.47\linewidth]{reset_by_ending.png}\hfill
+\includegraphics[width=.50\linewidth]{reset_by_first_right.png}
+\captionof{figure}{One independent full rerun on A for every initial attempt. Fresh-run accuracy is grouped by the initial outcome (left) and by the first correct pass of the original run (right). Intervals resample problems.}
+\label{fig:fresh}
+\end{minipage}
+
+Table~\ref{tab:cuts} distinguishes cutoffs for two different objectives. For stopping, the chosen Chain predictor of present error uses a recurrent model of signals in Sudoku, a combined hidden-state model in Maze and token-change predictions in GSM8K. Its conditional final-error predictor combines signals with pooled states in Sudoku and GSM8K, and with token-change predictions in Maze. For restarts we select the predictors by held-out log loss and retune the thresholds for each cap. Figure~\ref{fig:fresh} measures how much opportunity exists for a second attempt before any classifier has selected which problems to retry.
+
+\clearpage
+\section{What moves together inside LAW?}
+\label{app:geometry}
+We use frozen models at $T=1$ and 1,000 inputs per task without filtering on correctness. Sudoku and TinyGSM use 64 passes, Maze uses 128. We measure the final pass at its input, middle block, last block and output $c_N$. The input here is $c_{N-1}$, already refined. The math geometry sample is from TinyGSM~\citep{liu2023tinygsm}, while the prompt edits in Appendix~\ref{app:state} use GSM8K.
+
+\summaryfigure{.94\linewidth}{latent_geometry.pdf}
+{The offset maps from Figure~\ref{fig:maps} alongside the effective dimension of the final pass. The same width can support very different numbers of dominant directions at different depths.}{fig:geometry}
+
+\subsection{Full-coordinate displacement and structural controls}
+For Eq.~\ref{eq:motion} we omit the first eighth of passes, self-pairs and numerically inactive positions. We include initially blank Sudoku cells and initially open Maze cells. The inner product sums over passes and all hidden coordinates. We use both signs of every offset. No cell serves as a privileged origin. To control for proximity in the serialized input we compare pairs at identical sequence separation and with the same unordered pair of output tokens. Maze pairs also match Manhattan distance. A detour adds at least four steps for cells two to six grid steps apart.
+
+\summarytable{Middle-block differences in mean cosine on 872 inputs outside the pilot. Counts exclude problems without eligible matched pairs. Intervals use 5,000 problem resamples. The four tests use 10,000 sign flips and Holm adjustment.}
+{tab:spatial}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Task & Contrast & Problems & Difference [95\% CI] & Adjusted $p$\\
+\midrule
+Sudoku & Same row vs.\ other & 872 & $+.1599$\,\ci{.1584}{.1614} & $<.001$\\
+Maze & Direct route vs.\ detour & 872 & $+.0237$\,\ci{.0232}{.0242} & $<.001$\\
+Maze & Connected vs.\ disconnected & 870 & $+.0115$\,\ci{.0109}{.0121} & $<.001$\\
+TinyGSM & Same identifier vs.\ other & 338 & $+.0151$\,\ci{-.0246}{.0551} & .455\\
+\bottomrule
+\end{tabular*}}
+The row effect persists under matching. A column offset is linked to the row length in the serialized puzzle, so the vertical pattern remains descriptive. The code comparison has a much smaller eligible sample (Table~\ref{tab:spatial}).
+
+\subsection{How many directions explain the variation?}
+From each problem we sample eight eligible positions and reuse them across readouts. For eigenvalues $\lambda_i$ of the centered covariance in decreasing order, $d_{90}$ is the smallest $k$ for which $\sum_{i\leq k}\lambda_i\geq 0.9\sum_i\lambda_i$. This statistic measures the concentration of variance within 8,000 vectors. The size of each vector stays fixed.
+
+\summarytable{Effective dimensions and 95\% resampling ranges with principal directions held fixed.}
+{tab:dimensions}{\input{tables/dimension_readouts_table}}
+
+If all probability mass lies on $K$ tokens, their weighted embedding lies in an affine space of dimension at most $K-1$. Nine possible digits and two path labels make the observed eight and one directions plausible. The bound alone cannot predict how variance is distributed. In particular, Maze expands to 34 directions inside the network. TinyGSM follows the reverse profile, consistent with a broader set of possible output tokens.
+
+\clearpage
+\section{Revising a solved problem}
+\label{app:state}
+We screen 544 Sudoku puzzles, 608 mazes and 872 GSM8K questions to obtain 500 stable successes each. Subsequent edits do not affect selection. The source uses 64 passes at $T=1$ and argmax decoding. We retain the source answer state or draw fresh noise and fix the new prompt in both arms. Restarting the clock uses a complete new grid for each budget. Holding the clock repeats the final source input $t\simeq 0.01563$ throughout a 64-pass run. Equal costs refer to the additional passes only.
+
+\summarytable{Accuracy (\%) after 64 additional passes. The final column compares keeping and resetting the state with both clocks restarted. Bold marks gains or losses that survive Holm correction over 156 block sign-flip tests.}
+{tab:edits}{\input{tables/revision_full_table}}
+
+\summarytable{Effect of keeping the answer state in math, in percentage points. 95\% intervals use 5,000 resamples of 250 source pairs, preserving both directions of a swap. Both clocks restart.}
+{tab:math-edits}{\footnotesize\tinput{tables/math_budget_table}}
+
+\noindent\begin{minipage}[t]{.465\linewidth}
+\vspace{0pt}
+\centering\includegraphics[width=.99\linewidth]{revision_effect.pdf}
+\captionof{figure}{Gain over fresh noise for two edits of the same source questions. Shading gives paired 95\% intervals.}
+\label{fig:editgap}
+\end{minipage}\hfill
+\begin{minipage}[t]{.50\linewidth}
+\vspace{0pt}
+\captionof{table}{Replacing the full problem at 64 passes. Both arms retain the answer state. Only the clock changes.}
+\label{tab:clockcontrol}
+\centering\footnotesize\tinput{tables/revision_clock_control}
+\par\medskip\raggedright\small
+After a full replacement, restarting the clock helps in all tasks. In math, a fully fresh start still does far better. Restricting to 430 pairs with equal prompt lengths leaves a reuse penalty of about 67 points. This rules out length alone as an explanation for the full replacement effect.
+\end{minipage}
+
+At eight passes, the two effects differ by 52.4 pp (exploratory interval 45.6--59.2). Outside the pilot ($n=431$) the gains are $+33.2$ and $-17.9$ pp. At 64 passes, the number-edit gain in Table~\ref{tab:math-edits} falls short after adjustment. Rewording adds 95 unscorable programs and 68 wrong numbers.
+
+\clearpage
+\section{Changing the clock and the training trajectory}
+\label{app:training}
+\subsection{Time and temperature at inference}
+We compare the same initial tokens at 256 passes on 2,000 Sudoku puzzles, 1,000 mazes and 1,319 GSM8K questions (50k weights). For $u=(s-1)/(N-1)$ the linear and logarithmic schedules use $1-u$ and $1-\log(1+9u)/\log 10$. The lab grid uses the first $N$ points of $N+1$ evenly spaced times from 1 to $10^{-5}$. Temperatures with arrows use $T_s=T_0(1-u)$. Zero temperature takes the argmax limit.
+
+\summaryfigure{.98\linewidth}{schedules.pdf}
+{Accuracy (\%) by clock $t$ (rows) and temperature $T$ (columns). The separate lab baseline for GSM8K at $T=0.1$ scores 53.45\%. Each cell uses the entire evaluation split.}{fig:schedules}
+
+Changing temperature has a larger observable effect than switching between the varying clocks. On GSM8K the lab clock with $T$ decreasing from 2 to 0 solves 798/1,319, up from 705 at $T=0.1$. Changing the clock as well yields a best observed 806/1,319 ($+7.66$ pp, Holm-adjusted $p<.001$ across 103 baseline comparisons). The best gains in the same sweep are $+1.40$ pp on Sudoku and $+0.20$ pp on Maze. The latter is inconclusive. These maxima were selected on the evaluation data.
+
+None of the 63 contrasts among varying clocks survives Holm correction across 210 clock tests. Holding $t$ fixed can be costly. Setting $t=0$ at $T=1$ costs 17.25 pp on Sudoku. In a separate alignment study on 123 math inputs at $T=0.1$, matching middle-block activations at equal $t$ across 32 and 128 passes lowers mean relative distance from 0.292 to 0.157 compared with matching pass indices. Only 44.7\% of final token sequences agree exactly. Similar internal progress can coexist with different decodes.
+
+\subsection{Training from scratch}
+Training uses seed 1, BF16, peak learning rate $3\cdot10^{-4}$ and exponential moving average (EMA) weights. We match estimated training cost within task. With $F_0$ the cost of one forward pass, a rollout of length $M$ with only the final backward pass costs roughly $(M+2)F_0$. Reusing a detached state across updates costs about $3F_0$ per update. On Maze the ordinary loss is a negative evidence lower bound and the rollout loss is cross-entropy. The comparisons below therefore measure the combined recipes.
+
+\summarytable{Accuracy (\%) at 180 passes on Sudoku and 800 on Maze, $T=1$. Left and right panels have separate reference evaluations. The right panel gives changes with simultaneous 95\% intervals across ten tests.}
+{tab:curriculum}{\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrlrr@{}}
+\toprule
+Training states & Sudoku & Maze & Update schedule & Sudoku & Maze\\
+\midrule
+Released LAW & 95.95 & 86.40 & Released LAW & 95.80 & 86.80\\
+25\% rollouts & 94.15 & 88.60 & Linear to end & $+.80$\,\ci{-.50}{2.10} & $+2.80$\,\ci{-.20}{5.80}\\
+100\% rollouts & 95.70 & 70.50 & Exponential & $-1.45$\,\ci{-2.85}{-.05} & $\B{+4.40}$\,\ci{1.50}{7.30}\\
+25\% persistent & 94.40 & \textbf{89.90} & Linear to halfway & $-.85$\,\ci{-2.35}{.65} & $-4.20$\,\ci{-7.70}{-.70}\\
+100\% persistent & 95.20 & 59.80 & Longer chains & $-2.85$\,\ci{-4.55}{-1.25} & $+.30$\,\ci{-3.00}{3.60}\\
+\bottomrule
+\end{tabular*}}
+
+On Maze, the 25\% persistent variant gains 3.50 pp over its control (paired 95\% interval 1.30--5.70, Holm-adjusted $p=0.0491$). In the schedule study the exponential and linear-to-halfway variants each allocate 20,000 one-pass and 60,000 two-pass updates. The exponential schedule reduces the one-pass probability from 50\% to 12.5\% halfway and to zero at the end. The linear-to-halfway schedule removes those updates by the midpoint. The 8.6 pp gap between their observed accuracies motivates replication over seeds.
+
+\subsection{Perturbing Sudoku drafts}
+In a separate continuation we replace some intermediate embeddings with correct or incorrect digit embeddings. At receiving time $t$, the probabilities are $0.20-0.10t$ and $0.10+0.10t$, respectively. The reference solves 1,921/2,000 puzzles (96.05\%, 95\% interval 95.20--96.90) and the selected 12,056-update continuation solves 1,953 (97.65\%, 96.95--98.30). Only marginal counts are available for this comparison. The stopping replication in Section~\ref{app:replication} uses a different, persistent-state model.
+
+\clearpage
+\section{Supervising equivalent shortest paths}
+\label{app:targets}
+\subsection{Matched training and a new test set}
+All three continuations start from the same 80,000-update Maze-Hard seed-1 EMA. We train for 60,276 updates with batch size 256, peak learning rate $3\cdot10^{-4}$, 1,884 warm-up updates and training seed 1. A shared random permutation assigns 15,069 updates to rollouts from a uniform token prior. The remainder use the original two-pass denoising loss. For rollout length $M$, $P(M=1)=0.1$, $P(M=2)=0.5$ and the remaining probability is proportional to $\log((m+1)/m)$ for $3\le m\le32$. We take the first $M$ entries of a 32-point linear time grid. The prompt is excluded from all training losses.
+
+We select each EMA by accuracy at 16 passes on 1,000 validation mazes. All three select update 60,276. The all-path objective leads validation with 889 successes. The common evaluation cap was reduced from 800 to 128 passes after validation and before inspecting independent test scores. We generate 5,000 distinct $20\times20$ grids (seed 43313, minimum rating 71), verify no overlap with the two original splits and evaluate with the same ancestral sampler, seed 1, $T=1$ and batch size 32.
+
+\subsection{Computing the targets without enumerating paths}
+Let $d_S(v)$ and $d_G(v)$ be distances from the start and goal in the open-cell graph. Retain vertices with $d_S(v)+d_G(v)=d_S(G)$ and edges increasing $d_S$ by one. For Eq.~\ref{eq:closest}, start with all eligible cells unmarked and give each vertex the reduction in Hamming distance from marking it as path. A maximum-weight path minimizes total edits. Ties follow a fixed predecessor order.
+
+For Eq.~\ref{eq:set}, let $\ell_0$ be the log probability of the board with no path markings. Assign eligible vertex $v$ the log odds $w_v=\log p_v(\mathrm{path})-\log p_v(\mathrm{open})$. Fixed endpoints contribute zero extra weight. Initialize $A(S)=0$ and compute $A(v)=w_v+\log\sum_{u\to v}\exp A(u)$. The log probability of the valid set is $\ell_0+A(G)$. Both programs visit the same directed acyclic graph, replacing a maximum by a log-sum-exp.
+
+\summarytable{Paired changes relative to the annotated-path continuation on the same 5,000 mazes. Wins and losses count problems. The first six contrasts form the Holm family. The last two compare different pass budgets.}
+{tab:maze-paired}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Objective & Passes vs.\ control & Wins & Losses & Net & Gain (pp) [95\% CI]\\
+\midrule
+Closest path & 4 vs.\ 4 & 247 & 161 & 86 & $+1.72$\,\ci{.94}{2.50}\\
+All paths & 4 vs.\ 4 & 262 & 155 & 107 & $+2.14$\,\ci{1.32}{2.94}\\
+Closest path & 16 vs.\ 16 & 215 & 148 & 67 & $+1.34$\,\ci{.60}{2.08}\\
+All paths & 16 vs.\ 16 & 212 & 136 & 76 & $+1.52$\,\ci{.80}{2.24}\\
+Closest path & 128 vs.\ 128 & 217 & 142 & 75 & $+1.50$\,\ci{.76}{2.24}\\
+All paths & 128 vs.\ 128 & 211 & 138 & 73 & $+1.46$\,\ci{.72}{2.18}\\
+\midrule
+Closest path & 16 vs.\ 128 & 208 & 150 & 58 & $+1.16$\,\ci{.40}{1.90}\\
+All paths & 16 vs.\ 128 & 206 & 139 & 67 & $+1.34$\,\ci{.62}{2.06}\\
+\bottomrule
+\end{tabular*}}
+
+\noindent\begin{minipage}{.48\linewidth}
+\centering\includegraphics[width=\linewidth]{maze_objectives.pdf}
+\captionof{figure}{Matched gains from Table~\ref{tab:maze-paired}. Bars show paired 95\% intervals over mazes.}\label{fig:effects}
+\end{minipage}\hfill
+\begin{minipage}{.48\linewidth}
+Intervals use 20,000 paired percentile resamples, seed 433. All six two-sided exact McNemar tests against the control survive Holm adjustment. Comparing the alternatives directly at 128 passes gives $-0.04$ pp \ci{-.74}{.64} for all paths relative to closest path. A separate persistent-state recipe reaches 91.48\% on the same mazes. It changes the training procedure and cannot isolate the choice of target.
+\end{minipage}
+
+\clearpage
+\section{Verified program corrections}
+\label{app:math}
+\subsection{Training and checkpoint selection}
+The LAW study reports a peak around 15,000--20,000 updates for its two-pass math recipe~\citep{deschenaux2026law}. We use FT15k as the common starting point. We run 500 updates per variant with seed 433, batch 64, microbatch 16, peak learning rate $3\cdot10^{-6}$, 100 warm-up updates, cosine decay and gradient norm clipping at 1. Revision batches replace 5\%, 10\% or 25\% of scheduled TinyGSM batches. We sample a pass uniformly in the latter half of a 32- or 64-pass grid, then train the next prediction at $T=1$ with the preceding state detached.
+
+We keep programs that compute the correct value. Otherwise GPT-6 Luna (medium reasoning) receives the question, draft and reference solution, and proposes a small repair. Programs with no accepted numeric output can be rebuilt. We check length, tokenizer round-trip and numerical correctness. Execution on one input cannot guarantee a generally correct algorithm. No teacher participates in evaluation.
+
+\summarytable{EMA selection at 64 passes on 256 development questions, then comparison on 741 reserved questions. The revision counts refer to the full schedule. Ties within a run favor the earlier checkpoint.}
+{tab:selection}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Revision share & Batches at 32 / 64 & Selected update & Development & Confirmation\\
+\midrule
+FT15k & --- & 0 & 167 & 487\\
+5\% & 19 / 6 & 450 & 173 & 478\\
+10\% & 38 / 12 & 200 & \textbf{175} & \textbf{494}\\
+25\% & 94 / 31 & 250 & 172 & 487\\
+\bottomrule
+\end{tabular*}}
+The selected checkpoint had seen 174 ordinary TinyGSM batches and 26 revision batches drawn from 1,467 distinct GSM8K questions. Among 1,664 drafts it kept 1,013 correct programs and used 597 verified repairs, including 187 without an initially accepted number. The other 54 drafts were discarded.
+
+\summarytable{Paired GSM8K results for the selected continuation. Each row compares the same questions and initial noise. The primary restricted checker and the broader laboratory grader accept different Python syntax.}
+{tab:gsm}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Evaluation & Passes & Questions & FT15k & Revised & Wins / losses & Gain (pp) [95\% CI]\\
+\midrule
+Official, restricted & 64 & 1,319 & 55.95 & 56.41 & 50 / 44 & $+.45$\,\ci{-.99}{1.90}\\
+Official, lab & 64 & 1,319 & 57.92 & 58.53 & 47 / 39 & $+.61$\,\ci{-.76}{1.97}\\
+Official, lab & 128 & 1,319 & 59.06 & 58.53 & 35 / 42 & $-.53$\,\ci{-1.82}{.76}\\
+Internal, lab & 64 & 3,154 & 64.11 & \textbf{65.25} & 118 / 82 & $+1.14$\,\ci{.25}{2.03}\\
+\bottomrule
+\end{tabular*}}
+
+Both official 64-pass checks are inconclusive (exact $p=0.606$ and $0.451$). We reconstructed the internal sample from training questions absent from all three selected models' revision batches. It is a retrospective analysis within GSM8K. The 64-pass gain survives Holm adjustment over six exact McNemar comparisons including ranking and fallback policies. At 16 passes, averaging four initializations, accuracy falls from 57.94\% to 54.78\%. The estimated change in the effect from 16 to 64 passes is $+4.30$ pp \ci{3.09}{5.53}. A matched ordinary continuation would help isolate the contribution of the repairs.
+
+\subsection{Stopping after training}
+\label{app:replication}
+We repeat the stopping study on the team's persistent Sudoku model with perturbation, persistent Maze model and correction-trained math model. At the full-retention target, Chain saves 94.0\%, 94.0\% and 64.5\% of calls, respectively, retaining 100.00\%, 99.88\% and 100.54\% of each model's own full-run accuracy. For GSM8K the original saves 72.4\% at this target. At the 99\% target the ordering reverses (81.4\% after training versus 77.8\% originally). These are separately calibrated policies, and the original math stopping checkpoint was FT50k. This comparison cannot establish that correction training delays convergence.
+
+\section{Generative AI disclosure}
+We used Claude, ChatGPT and Codex for literature discovery, experiment design, code generation and debugging, job management, analysis, visualization and manuscript drafting and editing. The training teacher's separate role is documented in Appendix~\ref{app:math}. Responsibility for the work rests with the authors.

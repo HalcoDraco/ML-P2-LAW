@@ -1,0 +1,29 @@
+\section{What does the state preserve?}
+\label{sec:dynamics}
+Restarting discards the entire state. To see which parts of a solution might be worth keeping, we first measure how positions change together, then intervene by editing a problem that the model has already solved.
+
+\subsection{Coordination across cells}
+For every pair of answer positions $i,j$, we track how hidden vectors change between consecutive passes at block 4 of 8. We subtract the common motion on each pass and each position's average motion over time. Let $D_i$ stack these centered changes over passes. We measure
+\begin{equation}
+ a_{ij}=\frac{\langle D_i,D_j\rangle_F}
+ {\lVert D_i\rVert_F\lVert D_j\rVert_F}.
+ \label{eq:motion}
+\end{equation}
+This cosine is high when the two positions move in similar directions at the same time. We group pairs by their relative displacement only after measuring their similarity, averaging within each puzzle and then across 1,000 puzzles per task.
+
+\summaryfigure{.98\linewidth}{maps.pdf}
+{Mean update cosine by offset from each eligible cell. The blank origin excludes self-pairs. Both maps use the same scale.}{fig:maps}
+
+In Sudoku a cross emerges along the row and column through each cell. In Maze, alignment concentrates near the cell (Figure~\ref{fig:maps}). Even at matched spatial and sequence distances, open cells linked by a direct route move more similarly than cells separated by a detour. These relationships are visible in the directions of internal updates alone, without specifying which cells share a constraint. Appendix~\ref{app:geometry} measures how many directions explain their variation.
+
+\subsection{Changing the question after convergence}
+For each task we take 500 distinct problems that LAW solved in 64 passes with identical decoded tokens on the last three. After editing the prompt, we either keep the previous answer state or replace it with fresh noise. Both runs see the new prompt throughout and restart the clock at $t=1$. We run each additional budget separately. The math edits use paired GSM-Plus variants~\citep{li2024gsmplus}.
+
+\begin{figure}[tb]\centering\includegraphics[width=\linewidth]{revision_main.pdf}\caption
+{Accuracy (\%) after editing solved math problems. Each column compares the same questions at equal additional cost.}\label{fig:revision}\end{figure}
+
+Changing the numbers preserves the procedure while changing the answer. Keeping the state gives a 33.6 pp advantage after eight passes (Figure~\ref{fig:revision}). Of 175 problems solved only by reuse, 157 fresh runs have yet to produce a scorable number. The gap shrinks to 3.0 pp by pass 64. Reuse appears to save much of the work of constructing an executable program.
+
+Rewording the question preserves the answer, yet reuse costs 32.6 pp at 64 passes. In 47 cases a reused state reaches the right answer and subsequently loses it, compared with eight fresh starts. Replacing the question entirely exposes a different failure. Of 337 cases where only the fresh start succeeds, 295 reused states yield a scorable but incorrect number. Just four repeat the old number.
+
+The ability to change an answer thus says little about the ability to correct it. Prompt length, alignment of the code and text copied into the program may all contribute (Appendix~\ref{app:state}). This motivates a training question. If a draft contains useful work, how much of it should the target ask the model to rewrite?
