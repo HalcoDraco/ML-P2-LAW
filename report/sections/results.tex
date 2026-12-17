@@ -20,6 +20,9 @@ With \textsc{Persistent States}, mixing standard denoising and rollout training 
 
 We use a linear diffusion-time schedule $t$ with fixed sampling temperature $T=1$. At matched temperatures, different time schedules showed no significant differences on Sudoku or Maze (although a fixed $t$ significantly reduced accuracy in some settings (Appendix Figure~\ref{fig:schedules})).
 
+\paragraph{Training exclusively on rollouts.}
+To examine the contribution of standard denoising, we also evaluate models trained exclusively on trajectories starting from uniform noise at $t=1$. Both selected strategies score below released LAW, with larger drops on Maze (Table~\ref{tab:scratch-mixed}). These are descriptive comparisons of selected runs from one training seed, with matched inference budgets within each task. On Maze, the 75/25 mixture scores higher than rollout-only training for both \textsc{On-policy} (88.60\% vs. 70.50\%) and \textsc{Persistent States} (89.90\% vs. 59.80\%; Table~\ref{tab:scratch-mixed}). The \textsc{On-policy} runs use a linear grid with up to 32 passes for Sudoku and a logarithmic grid with up to 16 passes for Maze. The \textsc{Persistent States} models use eight-step linear trajectories. The Maze comparison also changes the training loss from NELBO to cross-entropy. One possible explanation for the Maze drop is that standard denoising gives the model practice repairing near-correct paths.
+
 \subsection{Accuracy and cost under adaptive inference}
 \label{sec:adaptive-results}
 
@@ -37,10 +40,20 @@ Chain ranks first on A. At its 100\% accuracy-preservation target selected on A,
 {\footnotesize\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.0}\adjustbox{max width=\linewidth}{\addtolength{\linewidth}{6pt}\input{tables/settled_main}}}
 \end{minipage}
 
-In Figure~\ref{as:settled}, \emph{One signal across settings} uses a simple threshold on a single signal per flag, such as token entropy or Jensen--Shannon divergence between successive predictions, with the same rule across all $(N,T)$ settings of a task. Averaged over the 95--100\% accuracy-preservation range, Chain saves 1.7 additional percentage points of passes on Sudoku and 9.6 on both Maze and GSM8K relative to this baseline. All three intervals exclude zero. On Maze, it also saves 6.0 points more than the strongest baseline, which chooses a separate signal per setting.
+In Figure~\ref{as:settled}, fixed truncation stops all runs at the same pass, and the oracle uses answer correctness at every pass. In the same figure, \emph{One signal across settings} uses a simple threshold on a single signal per flag, such as token entropy or Jensen--Shannon divergence between successive predictions, with the same rule across all $(N,T)$ settings of a task. Averaged over the 95--100\% accuracy-preservation range, Chain saves 1.7 additional percentage points of passes on Sudoku and 9.6 on both Maze and GSM8K relative to this baseline. All three intervals exclude zero. On Maze, it also saves 6.0 points more than the strongest baseline, which chooses a separate signal per setting.
 
 \paragraph{Restarting trajectories unlikely to recover.}
 With cutoffs selected to maximize accuracy on A, the Sudoku restart policies improve on the full run by 0.25--0.27 points with one restart and up to 0.54 points with five, using 7--11\% of the full-run passes. The corresponding intervals exclude zero. These policies use 68--102\% of the full-run passes on Maze and 79--108\% on GSM8K. The gains on those tasks are inconclusive, and the 3-case rule with one restart reduces GSM8K accuracy by 2.34 points, with an interval excluding zero (Figure~\ref{as:reset} and Tables~\ref{as:reset_gains} and~\ref{as:reset_passes}).
+
+\noindent\begin{minipage}{\columnwidth}
+\captionof{table}{Criteria for raising the \emph{done} and \emph{doomed}
+flags under each restart rule.}
+\label{as:rules}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\input{tables/adaptive-reset-rules}
+\end{minipage}\par
 
 \begin{figure*}[!t]
 \centering\includegraphics[width=.82\linewidth]{reset_accuracy_and_passes.pdf}
@@ -57,3 +70,8 @@ Selecting cutoffs for compute efficiency changes the trade-off. On B, the policy
 \end{figure*}
 
 The restart policy uses the distinction between \emph{done} and \emph{doomed} to decide whether to keep the answer or discard the current state and start again. Its value depends on which runs the policy selects and how often a fresh attempt recovers. On Sudoku, 87--92\% of restarted runs are doomed. One restart fixes 7--8\% of those runs, and allowing up to five fixes 13--14\%. On Maze, only 10--23\% of restarted runs are doomed and 2--4\% of those are fixed. On GSM8K, 61--70\% are doomed and 8--12\% are fixed (Table~\ref{as:reset_cases} and Figure~\ref{as:reset_a}).
+
+\subsection{Inference schedules}
+\label{sec:schedule-results}
+
+At 256 NFE on released LAW checkpoints, none of the 21 matched-temperature pairwise comparisons among linear, cosine, and logarithmic time schedules is significant for either Sudoku or Maze. Five of 21 are significant on GSM8K, all in favor of the cosine schedule. At $T=1$, cosine improves GSM8K accuracy from 45.56\% with the linear schedule to 49.05\% (Holm-adjusted $p=8.91\times10^{-4}$). The tests are two-sided exact McNemar tests with Holm correction across 210 comparisons. Appendix Figure~\ref{fig:schedules} reports the full grid, including the constant-time controls and the fixed and annealed temperatures.
