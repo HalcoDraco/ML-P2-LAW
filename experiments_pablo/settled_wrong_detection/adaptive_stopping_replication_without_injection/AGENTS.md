@@ -36,7 +36,30 @@ Before submission, a dry run on the login node found these recordings not done: 
 
 ## Reports
 
-Not built yet. The reporting jobs write [models_report.ipynb](models_report.ipynb), [reset_policies.ipynb](reset_policies.ipynb) and [settled_detection.ipynb](settled_detection.ipynb) from the parent notebooks, as in the first replication. [audit.py](audit.py) writes `data/verified.json`, and the ledger job writes `data/accounting.json`, a notebook entry and the plan's status line. The paper and the comparison summary are not built yet. Build them after the audit, as in the first replication's [Paper](../adaptive_stopping_replication/AGENTS.md#paper) section.
+**Finished on 2026-12-20.** All 33 resubmitted jobs completed, and the audit passed. The reporting jobs wrote [models_report.ipynb](models_report.ipynb), [reset_policies.ipynb](reset_policies.ipynb) and [settled_detection.ipynb](settled_detection.ipynb) from the parent notebooks, as in the first replication. [audit.py](audit.py) wrote `data/verified.json`, and ledger job `37142771` wrote `data/accounting.json`. The study used 4.392 A100-h and 237.654 CPU-h, CHF 1.354 including the failed first attempt.
+
+**Maze and GSM8K reproduce the first replication.** Every stage-16 score array is identical. Only the signature, fold and threshold hashes differ, because those files also cover the new Sudoku folds. Their tables in the reports and the paper are byte-identical too.
+
+**Results on B, Sudoku without carry injection** (with carry injection in parentheses):
+- Full-run accuracy is 93.59% (95.75%). Paired by puzzle, the difference is −2.16 points, 95% interval [−3.26, −1.02], and it is lower at all 11 settings.
+- Settled detection: at the 100% target, Chain saves 91.5% of the passes and keeps 100.00% of the accuracy (94.0%, 100.00%). Its area above 95% is 97.28 (97.64). Its lead over one signal across settings is +1.70 [+1.04, +2.61].
+- Resets: every policy beats the full run, by +0.27 to +0.31 points with one reset and up to +0.79 with five, all resolved. They use 10–20% of the passes (+0.25 to +0.54 with 7–11%). The best accuracy is 94.38% (96.29%). The runs reset are 94–96% doomed (87–92%).
+
+[compare.py](compare.py) writes [COMPARISON_SUMMARY.md](COMPARISON_SUMMARY.md) and `data/comparison.json`, which compare the original checkpoints, the first replication and this one. Each replication is read in its own process, and the paired Sudoku comparison is included.
+
+## Paper
+
+[Adaptive stopping](paper/main.pdf) is the first replication's paper rebuilt with this study's data: 3 pages of main text and 5 of appendix, with every figure and table on the same page. On 2026-12-20, `build_assets --export` took 92 s on the login CPU, and pdfLaTeX ran twice with the repo-cache `TEXMF*` folders of the [first replication's Paper section](../adaptive_stopping_replication/AGENTS.md#paper). There is no latexmk on sciCORE. The generated tables differ from the first replication's only in their Sudoku rows.
+
+The text's hand-written numbers were recomputed for Sudoku. Each method first reproduced the first replication's printed value:
+- Section 5 shares, from `correct_argmax` in `data/p2/recordings/<model>/B*`.
+- Lower targets cut the passes taken by up to 73%, against about two thirds.
+- Chain against one signal across settings.
+- Section 6 results, cheaper cutoffs and the share of reset runs that are doomed.
+- Appendix: stage 13's chosen options and overfitting (`data/p2/stage13/*/cv.json`), and the per-slot AUPRC of 0.549 (`data/p2/route_b_models/training.json`).
+- Appendix notes: the cheaper cutoffs (`reset_policies.ipynb`'s `frontier_table('full')`), done outside its case (`models_report.first_flags`), and the macro scores (`models_report.ipynb`).
+
+Section 4 now says the runs use the team's checkpoints, with Sudoku's trained without carry injection; the first replication's paper still says "the lab's checkpoints". The appendix names `sudoku-persistent-8-without-injection`.
 
 ## Operation
 
