@@ -1,6 +1,6 @@
 # Research plan: Pablo, LAW project
 
-The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-16.**
+The current state of my research: goal, status, objectives, hypotheses, next steps and the numbers to compare against. **Last updated: 2026-12-20.**
 
 ## Index
 
@@ -31,9 +31,11 @@ The current state of my research: goal, status, objectives, hypotheses, next ste
 
 ## 3. Current status
 
-*As of 2026-12-16.*
+*As of 2026-12-20.*
 
 - **From-scratch pass curricula** (2026-12-16). All eight trainings finished. Hard Sudoku variants 1–4 scored 96.60%, 94.35%, 94.95% and 92.95% exact match at 180 NFE, with 95.80% for the released seed-1 reference. Maze-Hard variants 1–4 scored 89.60%, 91.20%, 82.60% and 87.10% valid solutions at 800 NFE, with 86.80% for the released seed-1 reference. The adaptive-stopping replication checkpoints scored 96.30% and 89.70% under the same respective settings. After correcting for all ten paired bootstrap comparisons, Maze-Hard variant 2 had the only significant gain, at +4.40 percentage points with a confidence interval of [+1.50, +7.30]. [Accuracy comparison](settled_wrong_detection/pass_curriculum_checkpoints/accuracy_comparison.md) · [Validation results](#8-reference-numbers) · [Study and restart procedure](pass_curriculum/README.md)
+
+- **Adaptive stopping with the Sudoku checkpoint without carry injection** (2026-12-20). The replication with the Sudoku checkpoint without carry injection is running on sciCORE. Only Sudoku is recorded again, and Maze and GSM8K reuse the first replication's recordings. Jobs `37142164`–`37142198`, about CHF 1.4. [Study](settled_wrong_detection/adaptive_stopping_replication_without_injection/AGENTS.md)
 
 - **Adaptive stopping with the team's checkpoints.** The replication finished and passed the audit at 05:06 CET on 2026-12-15. On B, full-run accuracy was 95.75% for Sudoku, 89.84% for Maze and 57.97% for GSM8K. At the Chain cutoffs chosen for the 100% target on A, those tasks saved 94.0%, 94.0% and 64.5% of passes on B and retained 100.00%, 99.88% and 100.54% of their full-run accuracy, respectively. [Reports](settled_wrong_detection/adaptive_stopping_replication/AGENTS.md#reports) · [Verification](settled_wrong_detection/adaptive_stopping_replication/data/verified.json) · [Paper](settled_wrong_detection/adaptive_stopping_replication/paper/main.pdf)
 

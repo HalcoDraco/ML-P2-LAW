@@ -125,6 +125,16 @@ repo = "jromerodiaz/law-epfl-unibas"
 revision = "073ec30926fcc7e8460ac55c7e5d06bececd7f6c"
 sha256 = "1d1e1b218c53785d7ed2239cd4e821905cba3d606220a94f0440e2b9744c42d8"
 
+[sudoku-persistent-8-without-injection]
+description = "Hard Sudoku, persistent training over eight steps without carry injection"
+lab_script = "sudoku/sudoku-law-ee-replace-p10-p90-ce-last-only-temperature-rng-2"
+checkpoint = "law-epfl-unibas:sudoku-persistent-8-without-injection/86-16327.ckpt"
+env = { DIFFICULTY = "hard" }
+[sudoku-persistent-8-without-injection.hf]
+repo = "jromerodiaz/law-epfl-unibas"
+revision = "e71a4c6bd0208b718d546db47cc3d3e7ea6df174"
+sha256 = "f311c1b4997359f7947a4e5d52464e85ec5509d7e6d23301779c3c5d9ef083c0"
+
 [maze-persistent-8]
 description = "Maze-Hard, persistent training over eight steps"
 lab_script = "maze/maze-law-ee-replace-p25-p75-elbo-last-only-temperature-rng-2"
