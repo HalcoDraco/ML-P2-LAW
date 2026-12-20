@@ -1,5 +1,8 @@
 """Submit from the repo root. The append-only manifest supports resuming a partial submission.
 
+Failed attempts are kept in the manifest as '<name>-attemptK' (attempt 1: the recorder crashed on
+the metadata of a direct download, notebook 2026-12-20), so 'all' submits them again.
+
 Run reuse.py first: Maze and GSM8K recordings come from the first replication, so the A100
 arrays only record Sudoku and are smaller than the first replication's (8, 12 and 20 tasks).
 """
@@ -14,6 +17,12 @@ MANIFEST = DATA / 'jobs.jsonl'
 PREFIX = 'law-noinj-'
 
 
+def completed(jid):
+    states = subprocess.run(['sacct', '-X', '-n', '-P', '-j', jid, '-o', 'State'], capture_output=True,
+                            text=True).stdout.split()
+    return bool(states) and set(states) == {'COMPLETED'}
+
+
 def submit(name, command, cpus, gb, minutes, after=(), array=None, gpu=False, partition=None, on_failure=False,
            script=None):
     if name in jobs:
@@ -26,6 +35,8 @@ def submit(name, command, cpus, gb, minutes, after=(), array=None, gpu=False, pa
             f'--time={minutes//60:02}:{minutes%60:02}:00', '--output=' + log, '--kill-on-invalid-dep=yes']
     if gpu:
         args += ['--gres=gpu:1']
+    # A job that already completed may be gone from the controller, which would reject the dependency.
+    after = [k for k in after if not completed(jobs[k])]
     if after:
         condition = 'afterany' if on_failure else 'afterok'
         args += [f'--dependency={condition}:' + ':'.join(jobs[k] for k in after)]

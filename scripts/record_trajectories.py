@@ -1841,7 +1841,8 @@ def main():
     'machine': {'host': os.uname().nodename, 'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
                 'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES')},
     'git': {'repo': git_head(ROOT), 'github/law': git_head(LAB),
-            **({ckpt_source['submodule']: ckpt_source['revision']} if ckpt_source else {})},
+            # A direct Hugging Face download (models.toml's hf table) has no submodule: key it by its repo.
+            **({ckpt_source.get('submodule', ckpt_source['repo']): ckpt_source['revision']} if ckpt_source else {})},
     'conventions': {**CONVENTIONS, **task.conventions},
     'files': files_doc,
   }

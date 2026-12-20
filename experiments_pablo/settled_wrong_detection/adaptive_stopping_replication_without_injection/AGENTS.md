@@ -32,6 +32,8 @@ Before submission, a dry run on the login node found these recordings not done: 
 
 **Estimate:** about 4.7 A100-h, all Sudoku recordings and its per-slot fit, from the first replication's queue log at three recordings per GPU. Add about 75 CPU-h on the GPU jobs and about 150 CPU-h of CPU jobs. That is about CHF 1.4 at internal rates, against CHF 3.53 for the first replication.
 
+**First submission failed (2026-12-20).** Jobs `37142164`–`37142198` stopped at the first recordings. The recorder crashed while writing `meta.json`, because a direct download's checkpoint source has no `submodule` key. The fix is in `scripts/record_trajectories.py`. The partial recordings and their claims were deleted, the failed rows were renamed `<name>-attempt1` in `data/jobs.jsonl`, and the graph was resubmitted as `37142734`–`37142771`. The tests and checkpoint check had passed and were not repeated.
+
 ## Reports
 
 Not built yet. The reporting jobs write [models_report.ipynb](models_report.ipynb), [reset_policies.ipynb](reset_policies.ipynb) and [settled_detection.ipynb](settled_detection.ipynb) from the parent notebooks, as in the first replication. [audit.py](audit.py) writes `data/verified.json`, and the ledger job writes `data/accounting.json`, a notebook entry and the plan's status line. The paper and the comparison summary are not built yet. Build them after the audit, as in the first replication's [Paper](../adaptive_stopping_replication/AGENTS.md#paper) section.

@@ -36,7 +36,9 @@ def accounting():
     gpu, cpu = [sum(r['seconds'] * r[unit] for r in rows) / 3600 for unit in ('gpus', 'cores')]
     cost = 0.20 * gpu + 0.002 * cpu
     print(f'{gpu:.3f} GPU-h, {cpu:.3f} CPU-h, CHF {cost:.3f}')
-    failed = [name for name in jobs.values() if name not in SUPPORT and set(states[name]) != {'COMPLETED'}]
+    # Rows renamed '<name>-attemptK' are an earlier, failed submission: counted in the spend, not outstanding.
+    failed = [name for name in jobs.values() if name not in SUPPORT and '-attempt' not in name
+              and set(states[name]) != {'COMPLETED'}]
     print('Reports verified' if (DATA / 'verified.json').is_file() else 'Report verification pending')
     return dict(allocations=rows, gpu_hours=gpu, cpu_hours=cpu, CHF=cost, outstanding=failed)
 
