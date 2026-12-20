@@ -1,9 +1,3 @@
 \begin{abstract}
-Should a language model keep working on a wrong answer?
-We study Loopholing All the Way (LAW), a diffusion language model that can revise its entire answer at each pass.
-On each of three tasks, over 90\% of runs stay consistently right or consistently wrong after the first quarter of the passes.
-We stop when a learned predictor estimates that further passes are unlikely to correct an error.
-This saves 94.0\% of passes on Sudoku and Maze and 64.5\% on GSM8K while retaining at least 99.88\% of full-run accuracy on each task.
-Restarting runs predicted to fail improves Sudoku accuracy by up to 0.54 percentage points.
-We also teach LAW to revise its own drafts by training on the intermediate states it generates. Combined with standard denoising, this approach improves accuracy by up to 3.5 percentage points over the released model at comparable estimated training cost.
+Loopholing All the Way (LAW) is a diffusion language model that can revise its entire answer at each denoising pass. During training, LAW performs one or two passes from a reference answer corrupted at a sampled diffusion time. At inference, runs for a fixed number of passes starting from pure noise, only refining its own predictions. However, answer correctness stabilizes in most runs by the first quarter of the passes. After training predictors to stop when further passes are unlikely to correct an error, we saved 94.0\% of passes on Sudoku and Maze, 72.4\% of passes on GSM8K; while retaining at least 99.45\% of accuracy. We also train LAW on intermediate states from its own longer trajectories, adressing the train-inference gap. This yields comparable accuracy on Sudoku and improves Maze accuracy by 3.5 percentage points over baseline.
 \end{abstract}

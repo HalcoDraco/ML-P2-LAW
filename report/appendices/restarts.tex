@@ -1,7 +1,7 @@
 \apage{Restart decisions and recovery}{app:restart}
 A \emph{done} flag returns the answer and wins ties. A \emph{doomed} flag restarts from fresh noise at $t=1$ with the same $N$ and $T$. After $k$ restarts we ignore further doomed flags.
 
-We maximize accuracy on A over 15,820--58,000 threshold pairs per rule, breaking ties by lower cost and then stricter thresholds.
+Tables use the team checkpoints on B for Sudoku and Maze and released FT50k on B and C for GSM8K. The figures show released checkpoints for all three tasks. We maximize accuracy on A over 15,820--58,000 threshold pairs per rule, breaking ties by lower cost and then stricter thresholds.
 
 \begin{minipage}[t]{.45\linewidth}
 \vspace{0pt}\captionof{table}{Decisions at each pass. $W$ and $F$ denote a current and a final error.}\label{tab:restart-rules}
@@ -19,7 +19,7 @@ Task & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$\\
 \midrule
 Sudoku & .007428 & .9913 & .007428 & .9623 & .007428 & .9334\\
 Maze & .06404 & .5997 & .06404 & .06149 & .06404 & .1746\\
-GSM8K & .1161 & .9264 & .1161 & .6715 & .1231 & .646\\
+GSM8K & .05042 & .912 & .04145 & .5068 & .05042 & .7675\\
 \bottomrule
 \end{tabular*}
 \end{minipage}
@@ -31,7 +31,7 @@ GSM8K & .1161 & .9264 & .1161 & .6715 & .1231 & .646\\
 \begin{minipage}[t]{.44\linewidth}
 \vspace{0pt}\centering
 \includegraphics[width=\linewidth]{cases_policy_1.png}
-\captionof{figure}{First decision on B with one restart allowed. Rows give actual outcomes, columns give decisions. Red borders mark incorrect flags. No flag counts as continue.}\label{as:cases}
+\captionof{figure}{First decision on the released checkpoints with one restart allowed (B for Sudoku and Maze, B and C for GSM8K). Rows give actual outcomes, columns give decisions. Red borders mark incorrect flags. No flag counts as continue.}\label{as:cases}
 \end{minipage}\hfill
 \begin{minipage}[t]{.53\linewidth}
 \vspace{0pt}\centering

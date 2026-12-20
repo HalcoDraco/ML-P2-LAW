@@ -8,16 +8,14 @@
 \guideentry{app:stop}{Early stopping}\hfill
 \guideentry{app:restart}{Restart decisions}\hfill
 \guideentry{app:detailed-adaptive-results}{Restart costs}\hfill
-\guideentry{app:diagnosis}{Checkpoints}\par
+\guideentry{app:diagnosis}{Restart trade-offs}\par
 \guideentry{app:geometry}{Latent dynamics}\hfill
-\guideentry{app:state}{Prompt edits}\hfill
 \guideentry{app:training}{Training and schedules}\hfill
-\guideentry{app:targets}{Maze paths}\hfill
-\guideentry{app:math}{GSM8K programs}\par}
+\guideentry{app:targets}{Maze paths}\par}
 
 \pdfbookmark[1]{Experimental protocol}{nav-protocol}
 \section{Experimental protocol}\label{app:protocol}
-We fit predictors and thresholds on A and test on disjoint split B. Each split includes 1,628 problems and 17,140 runs per checkpoint group. For adaptive inference, 95\% intervals use 2,000 paired bootstrap resamples of problems, keeping all runs for a problem together.
+We fit predictors and thresholds on A and test on disjoint split B. Each split contains 1,628 problems and 17,140 runs for the released checkpoints, and 1,500 problems and 16,500 runs for the team checkpoints. For adaptive inference, 95\% intervals use 2,000 paired bootstrap resamples of problems, keeping all runs for a problem together.
 
 \summarytable{Inference grid. Every problem runs at each listed $(N,T)$ combination.}{tab:grid}{
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrl lr@{}}
@@ -30,13 +28,13 @@ GSM8K & 128 & $\{64,128,256\}\times\{0.1\}$ & $\{64\}\times\{0.3,1\}$ & 640\\
 \bottomrule
 \end{tabular*}}
 
-\summarytable{Checkpoints for adaptive inference. Sections~\ref{app:stop}--\ref{app:detailed-adaptive-results} use the team models. Section~\ref{app:diagnosis} compares both groups.}{tab:weights}{
+\summarytable{Checkpoints for adaptive inference. Sections~\ref{app:stop}--\ref{app:detailed-adaptive-results} use the team checkpoints for Sudoku and Maze. The GSM8K analysis uses released FT50k, with B for early stopping and B plus 64 additional questions (C) for the restart breakdowns. Table~\ref{tab:adaptive-checkpoint-comparison} reports both groups for Sudoku and Maze and the released model for GSM8K. The team Sudoku checkpoint is distinct from the one in Table~\ref{tab:scratch-mixed}. Exact checkpoint identifiers are in the project model registry.}{tab:weights}{
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrr@{}}
 \toprule
 Task & Released LAW & Team checkpoint & Blocks & Width & Length\\
 \midrule
-Sudoku & Seed 1 & 8-pass persistent with perturbation & 8 & 512 & 180\\
+Sudoku & Seed 1 & 8-pass persistent (adaptive checkpoint) & 8 & 512 & 180\\
 Maze & Seed 1 & 8-pass persistent & 8 & 256 & 800\\
-GSM8K & TinyGSM FT50k & FT15k with program revisions & 12 & 768 & 512\\
+GSM8K & TinyGSM FT50k & --- & 12 & 768 & 512\\
 \bottomrule
 \end{tabular*}}

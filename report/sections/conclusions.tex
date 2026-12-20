@@ -1,44 +1,21 @@
 \section{Discussion and Conclusions}
 \label{sec:conclusions}
 
-Training on longer trajectories and stopping early at inference address
-different aspects of refinement. Training determines which intermediate
-states LAW learns to correct. Early stopping uses the trajectory observed
-so far to decide whether more refinement is worth the cost.
+\paragraph{Training on intermediate states gives LAW practice refining its own predictions.} Starting rollouts from noise at $t=1$ exposes LAW to the kinds of
+partially refined states it encounters at inference. Combining this
+practice with standard denoising works better on Maze than training on
+rollouts alone, for both \textsc{On-policy} and \textsc{Persistent States}. Sudoku starts from a stronger baseline of 95.95\%. The two rollout-only variants finish within 0.75 percentage points of it, with neither difference statistically significant, although both 75/25 variants score significantly lower (Table~\ref{tab:scratch-mixed}). The Maze comparison with the released baseline also changes the loss from NELBO to cross-entropy. Matching the loss across recipes would help isolate how much of the gain comes from training on intermediate states.
 
-\paragraph{Learning to refine.}
-The 75/25 \textsc{Persistent States} mixture improves Maze accuracy by
-3.50 percentage points at a fixed inference budget and comparable
-estimated training compute. On Sudoku, the same mixture yields no clear
-improvement. Both Maze variants score markedly lower when trained on
-rollouts alone, favoring a mixture of standard denoising and training on
-model-generated states in our setup.
+\paragraph{Early stopping preserves nearly all full-run accuracy with far fewer passes.}
+Chain estimates whether a wrong answer can still be corrected. It saves
+94.0\% of passes on Sudoku and Maze and 72.4\% on released GSM8K, while
+retaining at least 99.45\% of full-run accuracy across the three tasks
+(Figure~\ref{as:settled}). On Sudoku and Maze, its pass savings are within
+five percentage points of the oracle. These savings count denoiser
+calls only.
 
-The Maze comparison changes both the training procedure and the
-objective, leaving their individual effects unresolved. A controlled
-ablation would compare NELBO and cross-entropy on standard denoising
-updates while holding the 75/25 mixture, training budget, and
-cross-entropy on rollout updates fixed. Extending NELBO to model-generated
-trajectories would require a separate derivation.
-
-At 64 passes, reusing a solved GSM8K state rather than starting from fresh noise improves accuracy by 3.0 points after quantity changes and reduces it by 32.6 points after answer-preserving rewordings, suggesting that reuse depends on which parts of the draft remain applicable (Appendix~\ref{app:state}).
-
-\paragraph{Deciding when to stop.}
-Chain saves most denoiser calls while preserving nearly all full-run
-accuracy on each evaluated task. Restarting provides a further accuracy
-gain on Sudoku, while on GSM8K it uses substantially more passes than
-early stopping at comparable accuracy. The savings count denoiser calls
-and exclude the cost of the stopping predictors.
-
-For GSM8K, the team checkpoint continues LAW FT15k for 200 updates with
-program revisions, while the released reference is FT50k. The original
-study reports that its two-pass recipe peaks at 15k--20k fine-tuning
-updates at 256 calls and $T=1$, then declines~\citep{deschenaux2026law}.
-This motivates starting from FT15k. The cross-checkpoint comparison
-remains descriptive because the training recipes and budgets differ.
-We measure the effect of adaptive inference against each checkpoint's
-own full runs (Appendix Table~\ref{tab:adaptive-checkpoint-comparison}).
-
-Together, these results show that mixed training can improve what LAW
-solves within a fixed budget, and that a learned stopping rule can
-preserve most of that accuracy with far fewer passes.
+\paragraph{Restarting improves Sudoku accuracy at a fraction of the full pass budget.}
+Restarts gain up to 0.54 percentage points over full runs on Sudoku
+while using 7--11\% of the passes. On released GSM8K, the 1.48-point
+gain on B and C uses almost the full budget. On Maze, we find no clear
+accuracy gain (Section~\ref{sec:restart-results}).

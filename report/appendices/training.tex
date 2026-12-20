@@ -7,12 +7,12 @@ We compare the same initial tokens at 256 passes on 2,000 Sudoku puzzles, 1,000 
 
 Changing temperature has a larger observable effect than switching between the varying clocks. On GSM8K the lab clock with $T$ decreasing from 2 to 0 solves 798/1,319, up from 705 at $T=0.1$. Changing the clock as well yields a best observed 806/1,319 ($+7.66$ pp, Holm-adjusted $p<.001$ across 103 baseline comparisons). The best gains in the same sweep are $+1.40$ pp on Sudoku and $+0.20$ pp on Maze. The Maze difference is inconclusive. These maxima were selected on the evaluation data.
 
-None of the 63 contrasts among varying clocks survives Holm correction across 210 clock tests. Holding $t$ fixed can be costly. Setting $t=0$ at $T=1$ costs 17.25 pp on Sudoku. In a separate alignment study on 123 math inputs at $T=0.1$, matching middle-block activations at equal $t$ across 32 and 128 passes lowers mean relative distance from 0.292 to 0.157 compared with matching pass indices. Only 44.7\% of final token sequences agree exactly. Similar internal progress can coexist with different decodes.
+At each matched temperature, we compare correctness on paired examples using two-sided exact McNemar tests. We apply Holm correction across 210 time-schedule comparisons (three tasks, seven temperature schedules, and ten pairs of time schedules). None of the 63 contrasts among varying time schedules reaches the adjusted $p<0.05$ threshold. The smallest adjusted $p$ in this subset is 0.1286. Holding $t$ fixed can be costly. Setting $t=0$ at $T=1$ costs 17.25 pp on Sudoku. In a separate alignment study on 123 math inputs at $T=0.1$, matching middle-block activations at equal $t$ across 32 and 128 passes lowers mean relative distance from 0.292 to 0.157 compared with matching pass indices. Only 44.7\% of final token sequences agree exactly. Similar internal progress can coexist with different decodes.
 
 \subsection{Training from scratch}
 Scratch runs use seed 1, PyTorch Lightning, one L40S, BF16, EMA weights, batch size 256 and AdamW ($\beta_1=.9$, $\beta_2=.999$, zero weight decay). We use 2,500 warm-up updates, learning rate $3\cdot10^{-4}$ and clipping at 1. We match estimated cost within task: $(M+2)F_0$ for rollouts with one backward pass and $3F_0$ per persistent update, where $F_0$ is one forward pass. On Maze, ordinary training uses NELBO and rollout variants use cross-entropy. Adaptive predictor fitting uses 119.6 CPU core-hours plus 10.6 minutes on A100 for the token predictor.
 
-Table~\ref{tab:scratch-mixed} reports the full comparison. On Maze, the 75/25 persistent mixture gains 3.50 pp over released LAW (paired 95\% interval $[1.30,5.70]$, Holm-adjusted $p=0.0491$). Both the state distribution and the training loss change. Section~\ref{app:targets} isolates a different question by varying only the target in otherwise matched continuations.
+Table~\ref{tab:scratch-mixed} reports the full comparison. On Maze, the 75/25 persistent mixture gains 3.50 pp over released LAW (paired 95\% interval $[1.30,5.70]$, Holm-adjusted $p=0.0102$). We use paired percentile bootstrap intervals and two-sided exact McNemar tests. For Table~\ref{tab:scratch-mixed}, we apply Holm adjustment across the eight comparisons with the released baseline, covering both tasks and both training mixtures. Both the state distribution and the training loss change. Section~\ref{app:targets} isolates a different question by varying only the target in otherwise matched continuations.
 
 \subsection{Fine-tuning from released checkpoints}
 \begin{minipage}[t]{.48\linewidth}
@@ -23,5 +23,5 @@ Table~\ref{tab:scratch-mixed} reports the full comparison. On Maze, the 75/25 pe
 \vspace{0pt}
 These runs continue from released weights. Each task uses its own baseline evaluated under the same protocol. The 75/25 split assigns one quarter of updates to model-generated states.
 
-The Sudoku baseline here is 96.05\%, compared with 95.95\% in the separate from-scratch evaluation. The team Sudoku checkpoint used for adaptive inference includes state perturbations (Table~\ref{tab:weights}).
+The Sudoku baseline here is 96.05\%, compared with 95.95\% in the separate from-scratch evaluation. Both evaluations use the same released weights, on RTX 4090 and TITAN, respectively.
 \end{minipage}

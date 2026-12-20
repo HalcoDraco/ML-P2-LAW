@@ -8,17 +8,17 @@ We fit predictors in five folds of A, keeping each problem in one fold. Within a
 {as:settled_heads}{\label{as:areas}\footnotesize
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllllc@{}}
 \toprule
-Rule & Head & Sudoku & Maze & GSM8K & Savings (\%)\\
+Rule & Head & Sudoku & Maze & GSM8K (FT50k) & Savings (\%)\\
 \midrule
-Chain & $W$ & Signals, log & GRU + Signals, log & GRU + Signals, log & \textbf{97.5 / 97.5 / 77.8}\\
- & $F\mid W$ & GRU + B+s, log & B+s, log & B+s, log & \\
-3 cases & Joint & Signals, focal & Signals, log & Combined B+s, log & 97.3 / 97.2 / 74.1\\
-OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal & 97.4 / 95.7 / 66.5\\
- & $F$ & B+s, log & GRU + B+s, focal & GRU + PCA A, log & \\
+Chain & $W$ & Signals, log & GRU + Signals, log & B+s, log & \textbf{97.5 / 97.5 / 75.0}\\
+ & $F\mid W$ & GRU + B+s, log & B+s, log & Combined A, log & \\
+3 cases & Joint & Signals, focal & Signals, log & GRU + Signals, focal & 97.3 / 97.2 / 70.9\\
+OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal & 97.4 / 95.7 / 49.6\\
+ & $F$ & B+s, log & GRU + B+s, focal & Combined B+s, focal & \\
 \bottomrule
 \end{tabular*}}
 
-\summarytable{Cutoffs by retention target on A. OR stops if $p(W)<c_1$ or $p(W)p(F)>c_2$ for the pair $(c_1,c_2)$.}{as:cutoffs}{\footnotesize
+\summarytable{Cutoffs by retention target on A. OR stops if $p(W)<c_1$ or $p(W)p(F)>c_2$ for the pair $(c_1,c_2)$. For GSM8K, OR uses only $c_1$.}{as:cutoffs}{\footnotesize
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
 \toprule
 Task & Rule & 100\% & 99\% & 98\% & 95\%\\
@@ -31,18 +31,18 @@ Maze & Chain & .0310 & .0912 & .139 & .240\\
  & 3 cases & .00767 & .0592 & .104 & .402\\
  & OR & (.130, .355) & (.228, .355) & (.269, .355) & (.364, .355)\\
 \addlinespace[2pt]
-GSM8K & Chain & .0158 & .0375 & .0431 & .0808\\
- & 3 cases & .0128 & .0164 & .0244 & .0419\\
- & OR & (.280, .786) & (.534, .786) & (.540, .786) & (.674, .786)\\
+GSM8K & Chain & .0200 & .0294 & .0422 & .0628\\
+ & 3 cases & .0133 & .0221 & .0302 & .0583\\
+ & OR & .251 & .393 & .456 & .700\\
 \bottomrule
 \end{tabular*}}
 
 Retention divides correct answers at stopping by correct answers at the full budget. It can exceed 100\% if early stopping recovers more answers than it loses. Targets calibrated on A need not hold on B.
 
-\summarytable{Stopping on B (\%). Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness.}
+\summarytable{Stopping on B (\%) with the team Sudoku and Maze checkpoints and released GSM8K FT50k. Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness.}
 {as:targets}{\label{roger:as:targets}
 \footnotesize\setlength{\tabcolsep}{2.6pt}
 \adjustbox{max width=\linewidth}{\addtolength{\textwidth}{34pt}\input{tables/settled_targets}}}
 
-Chain saves 1.7, 9.6 and 9.6 percentage points (pp) more on average than a shared threshold on Sudoku, Maze and GSM8K. At the 99\% target on GSM8K, it saves 81.4\% of passes while retaining all full-run accuracy.
+Chain saves 1.7 and 9.6 percentage points (pp) more on average than a shared threshold on Sudoku and Maze, respectively.
 \endgroup
