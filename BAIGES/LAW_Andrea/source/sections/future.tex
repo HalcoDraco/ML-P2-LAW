@@ -1,0 +1,16 @@
+\newpage
+\pdfbookmark[0]{Future work}{nav-future}
+\section{\added{Future Work}}
+\label{sec:future}
+
+\added{On GSM8K, we found that training on the model's own drafts can also make performance worse. Given the cost of pretraining, we started from FT15k. At 64 passes and $T=1$, LAW's authors report 57.4\% accuracy after 15,000 updates, falling to 39.9\% after 50,000~\citep[Table~10]{deschenaux2026law}. In a pilot on 256 questions at 32 passes, accuracy fell from 67.2\% to 19.9\% after 500 updates mixing standard denoising with rollouts trained against reference programs. The number of syntactically valid programs fell from 254 to 81.}
+
+\added{A Sudoku puzzle has a unique solution in our data, but many programs can compute the same answer. Training against one reference can penalize a correct draft simply because it uses different variable names. We hypothesize that preserving more of the draft makes the correction easier to learn. Motivated by the Maze results, we propose choosing a valid solution close to the draft $\hat y$ for problem $x$,}
+\added{\[
+ y^\star \in \arg\min_{y\in\mathcal S(x)} d(y,\hat y).
+\]}
+\added{Here $\mathcal S(x)$ is the set of valid solutions and $d$ counts edits. In Maze we can find a shortest path that changes the fewest cells. For programs we approximate this objective. During training, we pause a rollout in its second half and read the current program. We keep correct drafts and ask an LLM to repair the others with as few token edits as possible. We execute each repair and check its numerical answer. LAW then learns to predict the verified program on the next pass. At inference, LAW runs on its own.}
+
+\added{After 200 updates incorporating 597 verified repairs, the gain at 64 passes on the official GSM8K test was inconclusive ($+0.61$ percentage points). In a retrospective analysis of 3,154 GSM8K training questions excluded from the selected revision batches, accuracy rose from 64.11\% to 65.25\%. The model solved 36 more problems, a statistically significant gain on this sample (Appendix~\ref{app:math}). These questions may have influenced earlier training through TinyGSM.}
+
+\added{The repair run used a lower learning rate and fewer updates than the pilot. To isolate the effect of the target, we would compare three runs at the same learning rate and budget. One would continue standard training. The other two would use identical rollout schedules with either reference programs or verified repairs. We would evaluate all three on unseen problems.}

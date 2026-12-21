@@ -1,0 +1,63 @@
+\section{Methods \& Experimental Setup}
+\label{sec:methods}
+
+\subsection{\revisedtext{Diffusion process}}
+Diffusion models learn to reverse a noising process by training on examples at different noise levels $t$~\citep{ho2020denoising,austin2021structured}. Each answer token is kept with probability $\alpha_t$, which decreases with $t$, and otherwise replaced by a uniformly sampled vocabulary token, so at $t=1$ the answer is fully random. At each reverse step, Duo~\citep{sahoo2025duality} samples new discrete tokens, whereas LAW predicts a distribution \(\hat p\) over the vocabulary at every position and passes the expected embeddings \(c=\hat p E\) to the next pass, where \(E\) are the token embeddings. Tokens are decoded only after the last pass. Both models condition the transformer blocks and output layer on $t$~\added{\citep{peebles2023dit}}.
+
+\subsection{Data}
+
+\paragraph{Sudoku-Hard.} We use LAW's Sudoku subset from Kim et al.~\citep{kim2026selfcorrection}, \edit{with} 48,000 training grids and 2,000 validation grids~\citep{deschenaux2026law}. Each $9\times9$ puzzle has 30 prefilled cells~\added{\citep{alp2024sudoku}}.
+\paragraph{Maze-Hard.} We use LAW's $20\times20$ adaptation of Wang et al.'s Maze-Hard benchmark~\citep{wang2025hrm,deschenaux2026law}, with 1,000 training and 1,000 evaluation mazes. Each maze has a shortest path of at least 71 cells, including the start and goal. 
+\paragraph{GSM8K.} This grade-school math problem dataset contains problem prompts and their numerical answers~\citep{cobbe2021gsm8k}. \added{We also use GSM-Plus variants~\citep{li2024gsmplus}.}
+\paragraph{Adaptive inference dataset.}
+\edit{We construct two splits, A and B, each containing} 1,000 Sudoku puzzles, 500 mazes, and 128 GSM8K problems. We run LAW once per problem and inference configuration, using 11 configurations each for Sudoku and Maze and 5 for GSM8K. Appendix Tables~\ref{tab:grid} and~\ref{tab:weights} list the settings and checkpoints. This yields 17,140 trajectories per split for the released checkpoints. The team checkpoints cover Sudoku and Maze, with 16,500 trajectories per split. \added{We add 64 questions (set C) for the GSM8K restart analysis.}
+
+\subsection{\revisedtext{LAW models}}
+We use task-specific model sizes following the original LAW study~\citep{sahoo2025duality,deschenaux2026law}. Sudoku and Maze use 8 blocks and 8 attention heads, with hidden widths of 512 and 256 and sequence lengths of 180 and 800, respectively. The mathematical reasoning model uses 12 blocks, 12 heads, a hidden width of 768, and a 512-token context with the SmolLM tokenizer. The answer spans 89 positions in Sudoku and 400 in Maze. In GSM8K, the tokenized prompt of length $P$ leaves $512-P$ answer positions.
+
+\paragraph{Training configurations.}
+The \textsc{Baseline} LAW model trains with one denoising pass in 10\% of updates and two in the remaining 90\%~\citep{deschenaux2026law}. The first pass takes a discretely corrupted answer at diffusion time \(t\), and the second takes the resulting expected embeddings at time \(t-1/N\), where $N$ is the number of denoiser calls. The loss is computed on the last prediction. Training thus includes at most one pass on a model-generated state, unlike the long rollouts used at inference. We compare two rollout training strategies:
+
+\textsc{On-policy}. Each run starts from random tokens at $t=1$ instead of an answer corrupted at a sampled $t$. We run $M$ denoising passes on a task-specific time grid with fixed weights and backpropagate the loss through the last one only. We sample $M=1$ with probability 10\%, $M=2$ with 50\%, and allocate the remaining 40\% to longer rollouts in proportion to $\log((M+1)/M)$.
+
+\textsc{Persistent States}. \edit{Starting again} from $t=1$, we update the weights after every pass, using the loss against the clean answer and backpropagating through that pass only. In the main comparisons, we use a linear time grid and replace the sample after $M=8$ passes.
+
+For both methods, we mix standard denoising and training on model-generated states in a 75/25 ratio. \added{We also test both methods with rollouts alone. When several solutions are valid, we separately vary the training target (Appendix~\ref{app:targets}).}
+\paragraph{Inference.}
+The baseline uses a constant temperature $T=1$ and a linear time schedule that starts at $t=1$ and decreases toward $t=0$ by $\Delta t=1/N$. We use this schedule for the training comparisons.
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=.88\linewidth]{settled_detection.pdf}
+\caption{Early stopping on Sudoku, Maze, and GSM8K. The x-axis shows the percentage of denoiser calls skipped, and the y-axis shows accuracy relative to the full run (dashed line at 100\%). Chain stops when further passes are unlikely to fix a wrong answer. The single-signal baseline thresholds one uncertainty measure, fixed truncation stops after a preset number of passes, and the oracle uses ground-truth correctness.}
+\label{as:settled}
+% Keep half the standard separation below this double-column float.
+\vspace{\glueexpr-\dbltextfloatsep/2\relax}
+\end{figure*}
+
+\subsection{Adaptive stopping models}
+\label{sec:adaptive-methods}
+
+\paragraph{Stopping signals.}
+At each pass $s$, a small trained model uses signals from LAW’s current and previous passes to predict current and final answer correctness: the entropy of \(\hat p_s\), the Jensen–Shannon (JS) divergence between \(\hat p_s\) and \(\hat p_{s-1}\), the hidden states of the transformer blocks $f_\theta$ and a separate predictor’s estimate, based on those hidden states, of whether the most likely token at each answer position will change in later passes (Table~\ref{as:perslot}). \revisedtext{Changes in LAW's hidden states follow the spatial structure of the task. They align along rows and columns in Sudoku and among nearby cells in Maze} (Appendix Figure~\ref{interp:geometry}). Every input also includes the pass \(s\), its diffusion time \(t_s\), \(N\), and temperature \(T\).
+
+\paragraph{Predictors.}
+We compare ten combinations of input features and predictor architectures: boosted trees, logistic regression, and small GRUs (Tables~\ref{as:inputs} and~\ref{as:routes}). We train each combination with both log-loss and focal loss, giving 20 configurations per prediction target and task.
+We label whether the argmax-decoded answer is wrong at pass $s$ ($W_s=1$) and at the final pass $N$ ($F=1$)\added{ (Appendix Table~\ref{as:prediction_heads})}. Three predictors estimate $p(W_s)$, $p(F)$, and $p(F\mid W_s)$. A fourth predictor classifies the current answer as \emph{done} if it is correct, \emph{on its way} if it is wrong but the final answer is correct, or \emph{doomed} if it is wrong now and at the final pass.
+
+\paragraph{Stopping/Restarting rules.}
+We compare three stopping rules. \emph{Chain} estimates the risk that the current answer is wrong but would be corrected by the final pass as $p(W)[1-p(F\mid W)]$. The \emph{3-case} rule predicts this risk directly as $p(\text{on its way})$. Both stop when the risk falls below a threshold. The \emph{OR} rule stops if the current answer is likely correct or if it is likely wrong both now and at the final pass. It estimates the latter probability as $p(W)p(F)$, assuming conditional independence. All three return the answer at the first pass that meets their stopping criterion \revisedtext{(Appendix Tables~\ref{as:settled_heads} and~\ref{as:cutoffs})}.
+
+A \emph{done} flag returns the current answer, while a \emph{doomed} flag starts a new run on the same problem from new noise, with the same pass budget $N$ and temperature $T$. We compare four rules for raising these flags (Appendix Table~\ref{tab:restart-rules}). We test restart limits of $k=1,\ldots,5$. After the $k$th restart, the policy ignores further \emph{doomed} flags and continues until a \emph{done} flag or pass $N$. All passes across attempts count toward the total inference cost. We select the heads and tune the cutoffs on set A to maximize accuracy, then evaluate on set B (Section~\ref{sec:evaluation}).
+
+\subsection{Training details}
+\label{sec:evaluation}
+
+\paragraph{Implementation and hyperparameters.}
+We train our variants in PyTorch using Lightning. \edit{Each run from scratch uses} one NVIDIA L40S with bfloat16 precision and an effective batch size of 256. We use AdamW ($\beta_1=0.9$, $\beta_2=0.999$, zero weight decay), 2,500 warmup updates, a constant learning rate of $3\times10^{-4}$, and gradient norm clipping at 1.0. The \textsc{Persistent} and \textsc{On-policy} models use cross-entropy, while \revisedtext{the Maze \textsc{Baseline} uses NELBO}.
+
+\paragraph{Training compute.}
+We match the estimated training compute of released LAW within each task~\citep{deschenaux2026law}. Counting a forward pass as $F$ and a backward pass as $2F$, we budget $(M+2)F$ per on-policy rollout and $3F$ per persistent update. We set the update count using the average cost of the 75/25 mixture. We train from scratch on Sudoku and Maze, as matching LAW's TinyGSM pretraining budget~\added{\citep{liu2023tinygsm}} would require roughly $10^3$ GPU-hours per run. \added{Appendix~\ref{app:training} also reports fine-tuning results.} Cross-validation and final fitting of the stopping heads used 119.6 allocated CPU core-hours, and training the per-position predictor took 10.6 minutes on one NVIDIA A100.
+
+\paragraph{Evaluation.}
+We measure exact grid match on Sudoku, accept any valid shortest path on Maze, and score GSM8K predictions by executing the generated Python program and checking its returned answer.
+For adaptive inference, we fit the predictors on A with five-fold cross-validation, keeping all trajectories of a problem in the same fold. Using held-out predictions on A, we choose one set of cutoffs per task and policy, maximizing passes saved at a target accuracy for early stopping and accuracy for restarting. We then evaluate on B, with 95\% bootstrap confidence intervals from 2,000 problem-level resamples (\hyperref[app:adaptive-fitting]{details} and cutoffs in Appendix Tables~\ref{as:cutoffs} and~\ref{as:decision_cutoffs}).

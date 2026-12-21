@@ -1,0 +1,45 @@
+\appendix
+\pagenumbering{arabic}
+\renewcommand{\thepage}{S\arabic{page}}
+\renewcommand{\thetable}{A\arabic{table}}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\hypersetup{hidelinks}
+\fancyhf{}
+\fancyhead[L]{\small\textsc{LAW 2.0: Better Starts, Earlier Stops}}
+\fancyhead[R]{\small\hyperref[app:guide]{Appendix guide}\quad\textbar\quad\thepage}
+\pagestyle{fancy}\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+\raggedbottom
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.6pt}
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.06}
+\captionsetup{font=footnotesize,labelfont=bf,skip=4pt,justification=raggedright,singlelinecheck=false}
+\captionsetup[table]{position=above}
+\renewcommand{\ci}[2]{{\fontsize{7}{8}\selectfont\ensuremath{[#1,\,#2]}}}
+\renewcommand{\B}[1]{\ensuremath{\mathbf{#1}}}
+\renewcommand{\lossnote}[1]{{\scriptsize (#1)}}
+\newcommand{\summarytable}[3]{%
+  \par\vspace{1.5pt}\noindent\begin{minipage}{\linewidth}
+  \captionof{table}{#1}\label{#2}
+  \centering\fontsize{8.7}{10.3}\selectfont #3\end{minipage}\par\vspace{1.5pt}}
+\newcommand{\summaryfigure}[4]{%
+  \par\vspace{1.5pt}\noindent\begin{minipage}{\linewidth}
+  \centering\includegraphics[width=#1]{#2}
+  \captionof{figure}{#3}\label{#4}\end{minipage}\par\vspace{1.5pt}}
+\newcommand{\tinput}[1]{\begin{adjustbox}{max width=\linewidth}\input{tables/#1}\end{adjustbox}}
+\newcommand{\apage}[2]{\clearpage\pdfbookmark[1]{#1}{nav-#2}\section{#1}\label{#2}}
+\newcommand{\guideentry}[2]{\hyperref[#1]{\textbf{\ref*{#1}}\enspace #2}}
+\small
+\input{appendices/protocol}
+\input{appendices/predictors}
+\input{appendices/stopping}
+\input{appendices/restarts}
+\input{appendices/detailed-adaptive-results}
+\input{appendices/diagnostics}
+\input{appendices/geometry}
+\input{appendices/training}
+\input{appendices/maze}
+\input{appendices/edits}
+\input{appendices/math}

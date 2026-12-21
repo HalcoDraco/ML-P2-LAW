@@ -1,0 +1,25 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Large Language Models (LLMs) output the answer one token at a time and cannot revise what they have already written. Diffusion Language Models instead start from a random answer and refine all of it at once over several passes. An early mistake can still be corrected~\citep{austin2021structured,sahoo2025duality}.
+
+Standard diffusion language models commit to tokens after each pass, discarding how confident the model was in the other alternatives. Loopholing All the Way (LAW)~\citep{deschenaux2026law} feeds these predictions back to the model, preserving that information~\citep{jo2026loopholing}, carrying its uncertainty between passes and decoding only at the end (Figure~\ref{fig:ar-vs-law}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{diagram_AR_vs_LAW_side.pdf}
+\captionsetup{skip=3pt}
+\caption{Autoregressive generation appends one token per pass, while LAW updates
+all answer positions in parallel. $f_\theta$: model; $\hat p$: token probabilities;
+$E$: token embeddings; $c=\hat p E$: expected embeddings; $d$: embedding size;
+$t$ (left): tokens so far. Dimensions are arbitrary and illustrative.}
+\label{fig:ar-vs-law}
+% Keep half the standard separation below this double-column float.
+\vspace{\glueexpr-\dbltextfloatsep/2\relax}
+\end{figure*}
+
+However, there are some limitations in LAW's training. First, it refines on at most one of its own outputs during training, but at inference it must refine them many times in a row. Errors that appear late in this process may therefore be unfamiliar and hard to correct. \added{We test how easily LAW revises a settled answer by changing the problem after it has been solved.}
+
+Second, LAW always runs a fixed number of passes, even though most answers settle early. In over 90\% of our runs, the correctness of the answer no longer changed after the first quarter of the passes. Other diffusion language models show the same early convergence and can stop once they are confident~\citep{li2026prophet,mohamed2026sched}, although later passes sometimes overwrite a correct answer~\citep{wang2025time}. These stopping methods were developed for models that commit to tokens along the way, unlike LAW.
+
+We address the first limitation by training LAW on states from its own longer refinement runs. For the second, we train small predictors that watch each run and decide whether to continue, return the current answer, or start again when the run seems unlikely to recover. We evaluate both approaches on Sudoku puzzles~\citep{kim2026selfcorrection} and mazes~\citep{wang2025hrm}. We also evaluate adaptive inference on grade-school math problems from GSM8K~\citep{cobbe2021gsm8k} using the released LAW model.

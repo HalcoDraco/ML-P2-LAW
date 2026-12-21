@@ -1,0 +1,16 @@
+\section{Discussion and Conclusions}
+\label{sec:conclusions}
+
+\paragraph{Training on intermediate states gives LAW practice refining its own predictions.} Starting rollouts from noise at $t=1$ exposes LAW to the kinds of
+partially refined states it encounters at inference. Combining this
+practice with standard denoising works better on Maze than training on
+rollouts alone, for both \textsc{On-policy} and \textsc{Persistent States}. Sudoku starts from a stronger baseline of 95.95\%. The two rollout-only variants finish within 0.75 percentage points of it, with neither difference statistically significant, although both 75/25 variants score significantly lower (Table~\ref{tab:scratch-mixed}). The Maze comparison with the released baseline also changes the loss from NELBO to cross-entropy. Matching the loss across recipes would help isolate how much of the gain comes from training on intermediate states.
+
+\paragraph{Early stopping preserves nearly all full-run accuracy with far fewer passes.}
+Even fixed truncation can save many passes while preserving most of the full-run accuracy. Chain improves on fixed truncation across all three tasks, but a single-signal threshold already captures much of
+that benefit on Sudoku. Maze makes the strongest case for Chain, where it gives a larger improvement over the single-signal baseline. On GSM8K, Chain's average advantage over the single-signal threshold is modest. The difference is larger at the full-retention target, where both rules achieve the same accuracy and Chain saves substantially more passes (Figure~\ref{as:settled}).
+
+\paragraph{Restarting improves Sudoku accuracy at a fraction of the full pass budget.}
+The modest recovery rates suggest that restarting from fresh noise may itself be a bottleneck. A better detector could avoid restarting runs that would finish correctly, but even a perfect detector would still depend on the model's ability to solve the problem on a fresh attempt. Repeated restarts may also yield diminishing returns if early retries resolve problems the model can already solve from some initializations, leaving problems for which different initializations tend to converge to the same incorrect solution.
+
+\added{The input edits suggest a related limitation. A state that helps LAW update a number can hinder it when the wording changes. This motivates studying which parts of a draft the training target encourages LAW to preserve.}

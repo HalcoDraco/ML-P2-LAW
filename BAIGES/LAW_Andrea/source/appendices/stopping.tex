@@ -1,0 +1,69 @@
+\apage{Early stopping}{app:stop}
+\label{app:adaptive-fitting}
+\begingroup
+\renewcommand{\arraystretch}{1.12}
+\summarytable{Percentage of the pass budget used by the time the indicated share of runs had settled. A run has settled when its answer's correctness matches that of its final answer at every remaining pass. Each entry weights the listed budgets $N$ equally. The mean across the seven checkpoints in the 98\% column is 13.4\%.}
+{tab:settling-progress}{\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcrrrrr@{}}
+\toprule
+Checkpoint & Budgets $N$ & $T$ & 90\% & 95\% & 98\% & 99\% & 100\%\\
+\midrule
+Sudoku-Hard base & 32, 64, 128, 256, 512 & 1 & 3.63 & 4.84 & 6.17 & 8.75 & 54.73\\
+Sudoku persistent-8 (with injection) & 32, 64, 128, 256, 512 & 1 & 3.63 & 3.63 & 6.05 & 8.48 & 88.79\\
+Sudoku persistent-8 (without injection) & 32, 64, 128, 256, 512 & 1 & 3.63 & 4.73 & 6.33 & 8.63 & 14.96\\
+\addlinespace[2pt]
+Maze-Hard base & 32, 64, 128, 256, 512 & 1 & 2.97 & 11.37 & 27.93 & 45.39 & 95.19\\
+Maze persistent-8 & 32, 64, 128, 256, 512 & 1 & 2.50 & 4.41 & 11.84 & 21.76 & 65.39\\
+\addlinespace[2pt]
+GSM8K FT50k & 64, 128, 256 & 0.1 & 9.24 & 12.76 & 21.09 & 31.64 & 82.03\\
+GSM8K correction & 64, 128, 256 & 0.1 & 7.16 & 10.03 & 14.58 & 33.85 & 82.94\\
+\bottomrule
+\end{tabular*}}
+
+We fit predictors in five folds of A, keeping each problem in one fold. Within a family we choose the simplest predictor within one standard error of the best log loss. To select heads, we tune cutoffs on four folds and measure mean savings over 95--100\% retention on the fifth. We refit on all of A before testing on B.
+
+\summarytable{Selected heads. The last column gives mean savings on A in task order (Sudoku / Maze / GSM8K).}
+{as:settled_heads}{\label{as:areas}\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllllc@{}}
+\toprule
+Rule & Head & Sudoku & Maze & GSM8K (FT50k) & Savings (\%)\\
+\midrule
+Chain & $W$ & Signals, log & GRU + Signals, log & B+s, log & \textbf{97.5 / 97.5 / 75.0}\\
+ & $F\mid W$ & GRU + B+s, log & B+s, log & Combined A, log & \\
+3 cases & Joint & Signals, focal & Signals, log & GRU + Signals, focal & 97.3 / 97.2 / 70.9\\
+OR & $W$ & GRU + Signals, focal & B+s, log & GRU + Signals, focal & 97.4 / 95.7 / 49.6\\
+ & $F$ & B+s, log & GRU + B+s, focal & Combined B+s, focal & \\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Cutoffs by retention target on A. OR stops if $p(W)<c_1$ or $p(W)p(F)>c_2$ for the pair $(c_1,c_2)$. For GSM8K, OR uses only $c_1$.}{as:cutoffs}{\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Task & Rule & 100\% & 99\% & 98\% & 95\%\\
+\midrule
+Sudoku & Chain & .0197 & .0903 & .165 & .353\\
+ & 3 cases & .00217 & .0652 & .150 & .346\\
+ & OR & (.0608, .998) & (.0937, .861) & (.156, .754) & (.213, .555)\\
+\addlinespace[2pt]
+Maze & Chain & .0310 & .0912 & .139 & .240\\
+ & 3 cases & .00767 & .0592 & .104 & .402\\
+ & OR & (.130, .355) & (.228, .355) & (.269, .355) & (.364, .355)\\
+\addlinespace[2pt]
+GSM8K & Chain & .0200 & .0294 & .0422 & .0628\\
+ & 3 cases & .0133 & .0221 & .0302 & .0583\\
+ & OR & .251 & .393 & .456 & .700\\
+\bottomrule
+\end{tabular*}}
+
+Retention divides correct answers at stopping by correct answers at the full budget. It can exceed 100\% if early stopping recovers more answers than it loses. Targets calibrated on A need not hold on B.
+
+\clearpage
+\renewcommand{\arraystretch}{1.03}
+\studysection{\added{Early stopping on held-out problems}}
+\summarytable{Stopping on B (\%) with the team Sudoku and Maze checkpoints and released GSM8K FT50k. Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness.}
+{as:targets}{\label{roger:as:targets}
+\footnotesize\setlength{\tabcolsep}{2.6pt}
+\adjustbox{max width=\linewidth}{\addtolength{\textwidth}{34pt}\input{tables/settled_targets}}}
+
+Chain saves 1.7 and 9.6 percentage points (pp) more on average than a shared threshold on Sudoku and Maze, respectively.
+\endgroup

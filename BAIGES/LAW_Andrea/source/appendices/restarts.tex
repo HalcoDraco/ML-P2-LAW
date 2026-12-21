@@ -1,0 +1,47 @@
+\par\medskip
+\pdfbookmark[1]{Restart decisions and recovery}{nav-app:restart}
+\section{Restart decisions and recovery}\label{app:restart}
+A \emph{done} flag returns the answer and wins ties. A \emph{doomed} flag restarts from fresh noise at $t=1$ with the same $N$ and $T$. After $k$ restarts we ignore further doomed flags.
+
+Tables use the team checkpoints on B for Sudoku and Maze and released FT50k on B and C for GSM8K. The figures show released checkpoints for all three tasks. We maximize accuracy on A over 15,820--58,000 threshold pairs per rule, breaking ties by lower cost and then stricter thresholds.
+
+\begin{minipage}[t]{.45\linewidth}
+\vspace{0pt}\captionof{table}{Decisions at each pass. $W$ and $F$ denote a current and a final error.}\label{tab:restart-rules}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\input{tables/adaptive-reset-rules}
+\end{minipage}\hfill
+\begin{minipage}[t]{.525\linewidth}
+\vspace{0pt}\captionof{table}{Chain thresholds on A for stopping at either flag and for up to one or five restarts.}\label{as:decision_cutoffs}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Either flag} & \multicolumn{2}{c}{$k=1$} & \multicolumn{2}{c}{$k=5$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Task & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$ & $\tau_W$ & $\theta$\\
+\midrule
+Sudoku & .007428 & .9913 & .007428 & .9623 & .007428 & .9334\\
+Maze & .06404 & .5997 & .06404 & .06149 & .06404 & .1746\\
+GSM8K & .05042 & .912 & .04145 & .5068 & .05042 & .7675\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+
+\clearpage
+\studysection{\added{Recovery after a restart}}
+\summarytable{\revisedtext{Outcomes on B for Sudoku and Maze and on B and C for GSM8K.} We compare accuracy (\%) had flagged runs continued with accuracy after restarting. The last two columns per policy restrict this analysis to runs wrong both at the flag and at $N$ (\emph{doomed}).}
+{as:reset_cases}{\label{roger:as:reset_cases}\footnotesize\renewcommand{\arraystretch}{1}\setlength{\tabcolsep}{2.5pt}
+\input{tables/reset_runs_by_case}}
+
+\par\bigskip
+\begin{minipage}[t]{.46\linewidth}
+\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{cases_policy_1.png}
+\captionof{figure}{First decision on the released checkpoints with one restart allowed (B for Sudoku and Maze, B and C for GSM8K). Rows give actual outcomes, columns give decisions. Red borders mark incorrect flags. No flag counts as continue.}\label{as:cases}
+\end{minipage}\hfill
+\begin{minipage}[t]{.53\linewidth}
+\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{reset_by_first_right.png}
+\captionof{figure}{Accuracy after one unconditional restart on A, grouped by the first correct pass divided by $N$ (log scale). Bars denote 95\% intervals. Figure~\ref{fig:restart-by-outcome} groups runs by their original outcome.}\label{as:reset_a}\label{roger:as:reset_a}
+\par\smallskip\raggedright\footnotesize
+\added{Figure~\ref{as:cases} shows when each rule triggers a restart. Figure~\ref{as:reset_a} shows how recovery varies with the first correct pass.}\par\smallskip With one restart \added{(Table~\ref{as:reset_cases})}, 424 of 474 Sudoku runs flagged by Chain would finish wrong, compared with 548 of 4,822 in Maze. Restarting corrects 8\% and 2\% of those errors, respectively.
+\end{minipage}

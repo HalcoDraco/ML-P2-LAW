@@ -1,0 +1,49 @@
+\apage{Equivalent paths in Maze}{app:targets}
+\begin{minipage}{.45\linewidth}
+\centering\includegraphics[width=\linewidth]{paths.pdf}
+\captionof{figure}{Two shortest routes. The reference differs from the draft in 13 cells. A valid alternative requires one edit.}\label{fig:paths}
+\end{minipage}\hfill
+\begin{minipage}{.51\linewidth}
+Let $\mathcal{S}(x)$ contain all valid shortest-path boards of $L$ cells, with $p_i$ the predicted distribution at cell $i$. For a prediction $\hat y$, the closest target minimizes Hamming distance \added{(Figure~\ref{fig:paths})}. The alternative rewards the total probability of this set.
+\[
+ y^\star=\arg\min_{y\in\mathcal S(x)}d_H(y,\hat y),\quad
+ \mathcal L_{\rm set}=-\frac1L\log\sum_{y\in\mathcal S(x)}\prod_{i=1}^{L}p_i(y_i).
+\]
+\end{minipage}
+\subsection{Matched training and a new test set}
+All three continuations start from the same 80,000-update Maze-Hard seed-1 EMA. We train for 60,276 updates with batch size 256, peak learning rate $3\cdot10^{-4}$, 1,884 warm-up updates and training seed 1. A shared random permutation assigns 15,069 updates to rollouts from a uniform token prior. The remainder use the original two-pass denoising loss. For rollout length $M$, $P(M=1)=0.1$, $P(M=2)=0.5$ and the remaining probability is proportional to $\log((m+1)/m)$ for $3\le m\le32$. We take the first $M$ entries of a 32-point linear time grid. The prompt is excluded from all training losses.
+
+Accuracy at 16 passes on 1,000 validation mazes selects the last update for all three runs. Before testing, we reduce the maximum budget from 800 to 128. We generate 5,000 distinct $20\times20$ mazes (seed 43313, minimum rating 71), exclude overlap with both original splits and evaluate at $T=1$ with seed 1 and batch size 32.
+
+\subsection{Computing the targets}
+Let $d_S(v)$ and $d_G(v)$ be distances from the start and goal in the open-cell graph. Retain vertices with $d_S(v)+d_G(v)=d_S(G)$ and edges increasing $d_S$ by one. For the closest path, start with all eligible cells unmarked and give each vertex the reduction in Hamming distance from marking it as path. A maximum-weight path minimizes total edits. Ties follow a fixed predecessor order.
+
+For all paths, let $\ell_0$ be the log probability of the board with no path markings. Assign eligible vertex $v$ the log odds $w_v=\log p_v(\mathrm{path})-\log p_v(\mathrm{open})$. Fixed endpoints contribute zero extra weight. Initialize $A(S)=0$ and compute $A(v)=w_v+\log\sum_{u\to v}\exp A(u)$. The log probability of the valid set is $\ell_0+A(G)$. Both algorithms visit the same directed acyclic graph, replacing a maximum by a log-sum-exp.
+
+\summarytable{Paired changes relative to the annotated-path continuation on the same 5,000 mazes. Wins and losses count problems. The first six contrasts form the Holm family. The last two compare different pass budgets.}
+{tab:maze-paired}{\footnotesize
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Objective & Passes vs.\ control & Wins & Losses & Net & Gain (pp) [95\% CI]\\
+\midrule
+Closest path & 4 vs.\ 4 & 247 & 161 & 86 & $+1.72$\,\ci{.94}{2.50}\\
+All paths & 4 vs.\ 4 & 262 & 155 & 107 & $+2.14$\,\ci{1.32}{2.94}\\
+Closest path & 16 vs.\ 16 & 215 & 148 & 67 & $+1.34$\,\ci{.60}{2.08}\\
+All paths & 16 vs.\ 16 & 212 & 136 & 76 & $+1.52$\,\ci{.80}{2.24}\\
+Closest path & 128 vs.\ 128 & 217 & 142 & 75 & $+1.50$\,\ci{.76}{2.24}\\
+All paths & 128 vs.\ 128 & 211 & 138 & 73 & $+1.46$\,\ci{.72}{2.18}\\
+\midrule
+Closest path & 16 vs.\ 128 & 208 & 150 & 58 & $+1.16$\,\ci{.40}{1.90}\\
+All paths & 16 vs.\ 128 & 206 & 139 & 67 & $+1.34$\,\ci{.62}{2.06}\\
+\bottomrule
+\end{tabular*}}
+
+\noindent\begin{minipage}{.48\linewidth}\footnotesize
+\centering\includegraphics[width=\linewidth]{maze_objectives.pdf}
+\captionof{figure}{Matched gains from Table~\ref{tab:maze-paired}. Bars show paired 95\% intervals over mazes.}\label{fig:effects}
+\end{minipage}\hfill
+\begin{minipage}{.48\linewidth}\footnotesize
+At 128 passes \added{(Figure~\ref{fig:effects})}, accuracy rises from 88.88\% for the annotated path to 90.38\% for the closest path and 90.34\% for all paths. Their direct difference is $-0.04$ pp \ci{-.74}{.64} (all minus closest). The persistent model trained from scratch reaches 91.48\% on the same mazes under a different training protocol.
+
+Intervals use 20,000 paired resamples (seed 433). All six matched comparisons against the annotated path have Holm-adjusted $p<0.001$ (two-sided exact McNemar).
+\end{minipage}

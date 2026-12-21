@@ -1,0 +1,51 @@
+\pdfbookmark[1]{Adaptive predictors}{nav-policy}
+\section{Adaptive predictors}\label{app:policy}
+For fitting, we take the first eight passes, four per doubling thereafter and the final pass. Trajectories carry equal weight. Predictors see the current settings $(\ln s,t_s,\ln N,\ln T)$ and features available by pass $s$.
+
+\summarytable{Prediction targets. $W$ is a current error and $F$ a final error.}{as:prediction_heads}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+Head & Event\\
+\midrule
+$W$ / $F$ & Wrong at pass $s$ / wrong at pass $N$\\
+$F\mid W$ & Wrong at $N$ among answers wrong at $s$\\
+Three cases & Correct now, wrong now but correct at $N$, or wrong at both passes\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Input features. We pool over answer positions. JS means Jensen--Shannon divergence and TV means total variation.}{as:inputs}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llr@{}}
+\toprule
+Source & Signals & Size\\
+\midrule
+Probabilities & Entropy, margins, surprisal, argmax changes, JS and TV & 28\\
+History & Stability, recent answer diversity, entropy and TV history & 10\\
+Hidden states (A) & Mean, min and max over positions, then over normalized blocks & $9d$\\
+Token changes (B) & Pool logits for changes within 1, 4, 16 passes or by $N$ & 12\\
+\bottomrule
+\end{tabular*}}
+
+\summarytable{Predictors across all settings in Table~\ref{tab:grid} (11 per grid task, 5 for math). Stacked models use cross-fitted logits.}{as:routes}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Route & Model & Inputs\\
+\midrule
+Signals & Boosted tree & Probabilities and history\\
+PCA A / Full A & Logistic regression & 3 or 5 components per vector / all $9d$ features\\
+B+s & Logistic regression & Pooled change logits from tokens with eight extra signals\\
+Combined A / B+s & Boosted tree & Signals plus PCA A or B+s predictions\\
+Recurrent & Single-layer GRU & Logit history from Signals, PCA A, Full A or B+s\\
+\bottomrule
+\end{tabular*}}
+
+We test log and focal loss ($\gamma=2$). The token predictor learns a weighted average of normalized blocks and ignores horizons beyond $N$. We fit it on four passes per trajectory from 250 puzzles, 125 mazes and 128 math questions in A.
+
+\summarytable{Token-change prediction. Area under the precision--recall curve averaged over four horizons on held-out folds of A.}{as:perslot}{
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Inputs & Sudoku & Maze & GSM8K (FT50k)\\
+\midrule
+Hidden states, signals and clock & 0.606 & 0.259 & 0.626\\
+\bottomrule
+\end{tabular*}}
+\endgroup

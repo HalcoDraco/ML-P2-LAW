@@ -1,0 +1,92 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{microtype,graphicx,booktabs}
+\usepackage{xcolor,array,enumitem,tabularx,amsmath,adjustbox}
+\usepackage{placeins}
+\usepackage[hypertexnames=false]{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[accepted]{icml2026}
+\setcitestyle{numbers,square,comma}
+
+% Narrow the text block symmetrically for this report's layout.
+\AddToHook{begindocument/end}{%
+  \addtolength{\oddsidemargin}{1mm}%
+  \addtolength{\evensidemargin}{1mm}%
+  \addtolength{\textwidth}{-2mm}%
+}
+
+% Keep the space after headings and use the same space before them.
+\newlength{\headingparskip}
+\setlength{\headingparskip}{\parskip}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\makeatletter
+\let\report@startsection\@startsection
+\renewcommand{\@startsection}[6]{%
+  \ifdim #5>\z@
+    % ICML uses negative before-skips for standalone headings.
+    \def\report@heading{\report@startsection{#1}{#2}{#3}%
+      {\dimexpr -#5-\headingparskip\relax}{\dimexpr #5+\headingparskip\relax}{#6}}%
+  \else
+    \def\report@heading{\report@startsection{#1}{#2}{#3}{#4}{#5}{#6}}%
+  \fi
+  \report@heading
+}
+\AddToHook{cmd/@afterheading/before}{\@afterindentfalse}
+\makeatother
+
+
+\icmltitlerunning{LAW 2.0: Better Starts, Earlier Stops}
+\captionsetup{hypcap=false}
+\hypersetup{pdfsubject={Refinement in LAW},pdfpagelayout=OneColumn}
+
+\newcommand{\studysection}[1]{\par\vspace{5pt}{\normalsize\bfseries #1\par}\nobreak\vspace{2pt}}
+\newcommand{\ci}[2]{{\fontsize{6.3}{7}\selectfont$[#1,\,#2]$}}
+\newcommand{\B}[1]{{\boldmath$#1$}}
+\newcommand{\two}[2]{\begin{tabular}[b]{@{}c@{}}#1\\#2\end{tabular}}
+\newcommand{\lossnote}[1]{{\color{black!55}\fontsize{6.3}{7}\selectfont #1}}
+
+\input{markings}
+\begin{document}
+\raggedbottom
+\graphicspath{{figs/}}
+\twocolumn[{
+  \icmltitle{LAW 2.0: Better Starts, Earlier Stops}
+  \begin{icmlauthorlist}
+    \icmlauthor{Pablo González Monfort}{epfl}
+    \icmlauthor{Roger Baiges Trilla}{epfl}
+    \icmlauthor{Jacobo Romero Díaz}{epfl}
+  \end{icmlauthorlist}
+  \begin{center}
+    \small \textsuperscript{1}École Polytechnique Fédérale de Lausanne (EPFL)
+  \end{center}
+  \vskip 0.25in
+}]
+\makeatletter
+% The affiliations appear in the title block.
+\icml@noticeprintedtrue
+\makeatother
+\input{sections/abstract}
+\addvspace{4pt}
+\pdfbookmark[0]{Introduction}{nav-intro}
+\input{sections/introduction}
+\pdfbookmark[0]{Methods and experimental setup}{nav-methods}
+\input{sections/methods}
+
+\pdfbookmark[0]{Results}{nav-results}
+\input{sections/results}
+\FloatBarrier
+\pdfbookmark[0]{Discussion and conclusions}{nav-conclusions}
+\input{sections/conclusions}
+\input{sections/future}
+
+\clearpage
+\pdfbookmark[0]{Ethical risks}{nav-ethics}
+\input{sections/ethics}
+\input{sections/generative-ai-disclosure}
+\pdfbookmark[0]{References}{nav-references}
+\input{references}
+
+\onecolumn
+\input{appendices/appendix}
+\end{document}

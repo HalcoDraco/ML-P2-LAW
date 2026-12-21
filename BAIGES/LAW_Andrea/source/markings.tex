@@ -1,0 +1,22 @@
+% The two builds use the same manuscript. Only the review copy displays changes.
+\usepackage{eso-pic}
+\usepackage[normalem]{ulem}
+\definecolor{newtext}{HTML}{007349}
+\definecolor{revised}{HTML}{B34B00}
+\ifdefined\reviewcopy
+  \newcommand{\added}[1]{{\color{newtext}#1}}
+  \newcommand{\edit}[1]{{\color{revised}\uline{#1}}}
+  \newcommand{\revisedtext}[1]{{\color{revised}#1}}
+  \newcommand{\restoredpage}{\AddToShipoutPictureFG*{\AtTextUpperLeft{%
+    \put(-10,-\LenToUnit{\textheight}){\color{newtext}\rule{1.3pt}{\textheight}}}}}
+  \AddToShipoutPictureFG*{\AtPageUpperLeft{\put(0,-31){%
+    \makebox[\paperwidth][c]{\sffamily\footnotesize
+      REVIEW\quad\textbar\quad\added{Added text}\qquad\edit{Revised wording}%
+      \qquad\added{\rule{1.3pt}{6pt}\enspace Restored appendix page}}}}}
+\else
+  \newcommand{\added}[1]{#1}
+  \newcommand{\edit}[1]{#1}
+  \newcommand{\revisedtext}[1]{#1}
+  \newcommand{\restoredpage}{}
+\fi
+\pdfstringdefDisableCommands{\def\added#1{#1}\def\edit#1{#1}\def\revisedtext#1{#1}}

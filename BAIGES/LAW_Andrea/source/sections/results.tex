@@ -1,0 +1,65 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Training on model-generated states}
+\label{sec:training-results}
+
+\noindent\begin{minipage}{\columnwidth}
+\captionof{table}{Accuracy at $T=1$ for Sudoku and Maze. Bold marks higher accuracy than \textsc{Baseline}. Asterisks mark $p<0.05$ (two-sided exact McNemar with Holm correction).}
+\label{tab:scratch-mixed}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\input{tables/from-scratch-accuracy}
+\end{minipage}\par
+\vspace{5pt}
+
+Training exclusively on rollouts initialized from uniform noise at $t=1$ yields lower accuracy than \textsc{Baseline} for both variants, with larger drops on Maze. \revisedtext{Neither drop on Sudoku is statistically significant (Table~\ref{tab:scratch-mixed}).}
+
+With \textsc{Persistent States}, a 75/25 mixture of standard denoising and rollout training improves Maze accuracy by 3.50 percentage points over \textsc{Baseline} (paired 95\% CI \added{$[1.30,5.70]$}, $p=0.0102$), but reduces Sudoku accuracy by 1.55 percentage points ($p=0.0141$).  On Maze, the 75/25 mixture outperforms rollout-only training for both \textsc{On-policy} and \textsc{Persistent States} (Table~\ref{tab:scratch-mixed}). The Maze comparison also changes the training loss from NELBO to cross-entropy\revisedtext{. We therefore cannot isolate the contribution of each change.}
+
+\added{In a separate Maze experiment, we fine-tune the released checkpoint and change only the target used to supervise rollouts. On 5,000 new mazes at 128 passes, accuracy rises from 88.88\% with the annotated path to 90.38\% with the closest valid shortest path and 90.34\% when rewarding all shortest paths. Both gains over the annotation are statistically significant (Appendix~\ref{app:targets}).}
+
+We use a linear diffusion-time schedule $t$ with fixed sampling temperature $T=1$. On Sudoku and Maze, no pairwise difference among varying diffusion-time schedules at matched temperatures reached significance (Appendix Figure~\ref{fig:schedules}). 
+
+\subsection{Saving forward passes}
+\label{sec:adaptive-results}
+
+\revisedtext{We consider a run settled once its answer's correctness no longer changes. Across seven checkpoints, 98\% of runs had settled after 13.4\% of the pass budget on average} (Appendix Table~\ref{tab:settling-progress}). Figure~\ref{as:settled} shows how many passes each stopping rule saves at different thresholds and how its accuracy compares with that of running all $N$ passes.
+
+More permissive thresholds allow Chain and the single-signal baseline to stop earlier, while fixed truncation saves passes by using a shorter budget for every problem. The oracle achieves the largest savings at full-run accuracy on all three datasets, skipping 97.8\% of passes on Sudoku, 98.6\% on Maze, and 93.5\% on GSM8K.
+
+Among the practical rules shown, Chain saves the most passes on average over the 95--100\% accuracy retention range on all three datasets. Its lead over fixed truncation is 5.7, 8.9, and 25.5 percentage points on Sudoku, Maze, and GSM8K, respectively. Its lead over the single-signal baseline is 1.7, 9.6, and 3.4 points, respectively. On GSM8K, for example, Chain and the single-signal baseline both retain 99.45\% of full-run accuracy at the full-retention target, but Chain saves 72.4\% of passes versus 44.4\% for the baseline (Appendix Table~\ref{as:targets}).
+
+\revisedtext{These stopping results use our \textsc{Persistent States} checkpoints for Sudoku and Maze and released FT50k for GSM8K (Appendix Table~\ref{tab:weights}).} Chain saves 94.0\% of passes on both Sudoku and Maze at the 100\% accuracy retention target (Table~\ref{tab:adaptive-checkpoint-comparison}).
+
+\addvspace{5pt}
+\noindent\begin{minipage}{\columnwidth}
+\captionof{table}{\revisedtext{Accuracy on set B with and without restarts.} Passes saved are for Chain at the 100\% accuracy retention target.}
+\label{tab:adaptive-checkpoint-comparison}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\input{tables/adaptive-checkpoint-comparison}
+\end{minipage}\par
+\addvspace{5pt}
+
+\subsection{Restarting doomed runs}
+\label{sec:restart-results}
+
+\added{With our Sudoku checkpoint,} \edit{restarts} gain up to 0.54 percentage points over full runs while using 7--11\% of the passes. On \added{the} released GSM8K \added{model}, the 1.48-point gain on B and C uses almost the full budget. On Maze, we find no clear
+accuracy gain \revisedtext{(Appendices~\ref{app:restart} and~\ref{app:detailed-adaptive-results})}. Appendix \revisedtext{Figures~\ref{as:reset} and~\ref{as:frontier} compare} accuracy and total passes across restart policies, using full runs and Chain early stopping without restarts as baselines.
+
+\addvspace{5pt}
+\noindent\begin{minipage}{\columnwidth}
+\centering
+\includegraphics[width=\linewidth]{reset_by_ending.pdf}
+\captionof{figure}{Accuracy after one unconditional restart on set A with the released checkpoints, grouped by whether the original run ended incorrectly or correctly. Error bars show 95\% intervals.}
+\label{fig:restart-by-outcome}
+\end{minipage}\par
+\addvspace{5pt}
+
+Figure~\ref{fig:restart-by-outcome} shows that the effect of a restart depends strongly on the outcome of the original run. On set A, a single unconditional restart corrected 25\% of initially incorrect Sudoku runs and 13\% on both Maze and GSM8K. Among initially correct runs, 98\% remained correct on Sudoku, 99\% on Maze, and 90\% on GSM8K. The gain from a restart policy therefore depends on how accurately it flags runs that would finish incorrectly, how often a fresh attempt succeeds on those runs, and how often a restart spoils a correct answer. False restart flags are especially costly on GSM8K, where 10\% of initially correct runs became incorrect after restarting.
+
+\paragraph{\added{State reuse after input changes.}}
+\added{A restart discards the previous answer. To test when that information is still useful, we change the input after LAW has solved a problem. For each task, we select 500 problems with a correct answer that was unchanged over the last three of 64 passes. We give the modified input to two runs. One keeps the previous answer state and the other starts from noise. Both restart the diffusion schedule and receive the same number of additional passes.}
+
+\added{In Sudoku, keeping the state helps after local clue changes but hurts when we replace the puzzle. In Maze the differences are small. We see the largest differences on GSM8K. When only the numbers change, reuse improves accuracy by 33.6 percentage points after eight passes and by 3.0 points after 64. At 64 passes, however, reuse lowers accuracy by 23.6 points when we add an operation and by 32.6 points when we reword the question. The reworded question still has the same correct answer (Appendix~\ref{app:state}).}

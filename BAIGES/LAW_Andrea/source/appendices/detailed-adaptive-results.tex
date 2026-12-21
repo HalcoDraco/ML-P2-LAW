@@ -1,0 +1,19 @@
+\apage{Accuracy and cost of restarting}{app:detailed-adaptive-results}
+We tune for accuracy on A and score on B for the team Sudoku and Maze checkpoints and on B and C for released GSM8K FT50k. Policy $k$ allows up to $k$ restarts. We average over the five starting points in a sequence of five fresh attempts, counting all passes used. \added{Tables~\ref{tab:reset-absolute-accuracy}--\ref{as:reset_passes} report accuracy, paired gains and cost.}
+\begingroup
+\renewcommand{\arraystretch}{.96}
+\setlength{\aboverulesep}{1.5pt}
+\setlength{\belowrulesep}{1.5pt}
+
+\summarytable{Accuracy (\%). The first three references stop only when done, stop at either flag, or run the first restart to completion.}
+{tab:reset-absolute-accuracy}{\footnotesize\setlength{\tabcolsep}{2.5pt}
+\input{tables/reset-accuracy}}
+
+\summarytable{Paired change in accuracy from a full run (pp). Bold marks 95\% intervals excluding zero.}
+{roger:as:reset_gains}{\label{as:reset_gains}\footnotesize\setlength{\tabcolsep}{2pt}
+\input{tables/reset_gains}}
+
+\summarytable{Passes relative to a full run (1.0) and mean restarts among runs that restart. Policy 1 restarts once in this subset.}
+{roger:as:reset_passes}{\label{as:reset_passes}\footnotesize\setlength{\tabcolsep}{2pt}
+\input{tables/reset_passes}}
+\endgroup
