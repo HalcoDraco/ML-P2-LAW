@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023) (preloaded format=pdflatex 2024.1.24)  17 DEC 2026 13:28
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023) (preloaded format=pdflatex 2024.1.24)  21 DEC 2026 17:30
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -449,7 +449,7 @@ Package hyperref Info: Option `colorlinks' set `true' on input line 196.
 \cv@tmpc=\count313
 )
 \headingparskip=\skip78
-LaTeX Font Info:    Trying to load font information for T1+ptm on input line 42.
+LaTeX Font Info:    Trying to load font information for T1+ptm on input line 49.
  (/usr/local/texlive/2023/texmf-dist/tex/latex/psnfss/t1ptm.fd
 File: t1ptm.fd 2001/06/04 font definitions for T1/ptm.
 ) (/usr/local/texlive/2023/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def
@@ -459,37 +459,37 @@ File: l3backend-pdftex.def 2024-01-04 L3 backend support: PDF output (pdfTeX)
 ) (./main.aux)
 \openout1 = `main.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 42.
-LaTeX Font Info:    ... okay on input line 42.
-LaTeX Info: Redefining \microtypecontext on input line 42.
-Package microtype Info: Applying patch `item' on input line 42.
-Package microtype Info: Applying patch `toc' on input line 42.
-Package microtype Info: Applying patch `eqnum' on input line 42.
-Package microtype Info: Applying patch `footnote' on input line 42.
-Package microtype Info: Applying patch `verbatim' on input line 42.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 49.
+LaTeX Font Info:    ... okay on input line 49.
+LaTeX Info: Redefining \microtypecontext on input line 49.
+Package microtype Info: Applying patch `item' on input line 49.
+Package microtype Info: Applying patch `toc' on input line 49.
+Package microtype Info: Applying patch `eqnum' on input line 49.
+Package microtype Info: Applying patch `footnote' on input line 49.
+Package microtype Info: Applying patch `verbatim' on input line 49.
 Package microtype Info: Generating PDF output.
 Package microtype Info: Character protrusion enabled (level 2).
 Package microtype Info: Using default protrusion set `alltext'.
 Package microtype Info: Automatic font expansion enabled (level 2),
 (microtype)             stretch: 20, shrink: 20, step: 1, non-selected.
 Package microtype Info: Using default expansion set `alltext-nott'.
-LaTeX Info: Redefining \showhyphens on input line 42.
+LaTeX Info: Redefining \showhyphens on input line 49.
 Package microtype Info: No adjustment of tracking.
 Package microtype Info: No adjustment of interword spacing.
 Package microtype Info: No adjustment of character kerning.
@@ -520,7 +520,7 @@ Package grfext Info: Graphics extension search list:
  (/usr/local/texlive/2023/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg
 File: epstopdf-sys.cfg 2010/07/13 v1.3 Configuration of (r)epstopdf for TeX Live
 ))
-Package hyperref Info: Link coloring ON on input line 42.
+Package hyperref Info: Link coloring ON on input line 49.
  (./main.out) (./main.out)
 \@outlinefile=\write3
 \openout3 = `main.out'.
@@ -530,171 +530,142 @@ Package caption Info: End \AtBeginDocument code.
 \c@@affilepfl=\count321
  (/usr/local/texlive/2023/texmf-dist/tex/latex/microtype/mt-cmr.cfg
 File: mt-cmr.cfg 2013/05/19 v2.2 microtype config. file: Computer Modern Roman (RS)
-)
-\c@@affilbasel=\count322
- (./sections/introduction.tex
-<figs/diagram_AR_vs_LAW_side.pdf, id=9, 568.11043pt x 105.93076pt>
+) (./sections/abstract.tex) (./sections/introduction.tex
+<figs/diagram_AR_vs_LAW_side.pdf, id=49, 568.11043pt x 105.93076pt>
 File: figs/diagram_AR_vs_LAW_side.pdf Graphic file (type pdf)
 <use figs/diagram_AR_vs_LAW_side.pdf>
 Package pdftex.def Info: figs/diagram_AR_vs_LAW_side.pdf  used on input line 10.
-(pdftex.def)             Requested size: 487.8225pt x 90.96126pt.
-) (./sections/methods.tex
-
-LaTeX Warning: Reference `sec:model-details' on page 1 undefined on input line 19.
-
-[1{/usr/local/texlive/2023/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/usr/local/texlive/2023/texmf-dist/fonts/enc/dvips/base/8r.enc}
+(pdftex.def)             Requested size: 482.13196pt x 89.90092pt.
+) (./sections/methods.tex [1{/usr/local/texlive/2023/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/usr/local/texlive/2023/texmf-dist/fonts/enc/dvips/base/8r.enc}
 
 
 
-] [2 <./figs/diagram_AR_vs_LAW_side.pdf>]) (./sections/results.tex
-<figs/settled_detection.pdf, id=134, 489.41246pt x 166.22101pt>
+]
+<figs/settled_detection.pdf, id=97, 489.2679pt x 166.22101pt>
 File: figs/settled_detection.pdf Graphic file (type pdf)
 <use figs/settled_detection.pdf>
-Package pdftex.def Info: figs/settled_detection.pdf  used on input line 5.
-(pdftex.def)             Requested size: 429.28616pt x 145.80063pt.
- (./tables/from-scratch-accuracy.tex) (./tables/settled_main.tex) [3] (./tables/adaptive-reset-rules.tex)
-<figs/reset_accuracy_and_passes.pdf, id=161, 489.41246pt x 198.7425pt>
-File: figs/reset_accuracy_and_passes.pdf Graphic file (type pdf)
-<use figs/reset_accuracy_and_passes.pdf>
-Package pdftex.def Info: figs/reset_accuracy_and_passes.pdf  used on input line 102.
-(pdftex.def)             Requested size: 487.8225pt x 198.09605pt.
-<figs/reset_frontier.pdf, id=163, 489.41246pt x 166.22101pt>
-File: figs/reset_frontier.pdf Graphic file (type pdf)
-<use figs/reset_frontier.pdf>
-Package pdftex.def Info: figs/reset_frontier.pdf  used on input line 115.
-(pdftex.def)             Requested size: 487.8225pt x 165.68034pt.
- (./tables/adaptive-checkpoint-comparison.tex) (./tables/reset-accuracy.tex) (./tables/settled_targets.tex
-LaTeX Font Info:    Calculating math sizes for size <6.3> on input line 10.
+Package pdftex.def Info: figs/settled_detection.pdf  used on input line 30.
+(pdftex.def)             Requested size: 424.27847pt x 144.14441pt.
+ [2 <./figs/diagram_AR_vs_LAW_side.pdf>]) (./sections/results.tex (./tables/from-scratch-accuracy.tex) (./tables/adaptive-checkpoint-comparison.tex) [3 <./figs/settled_detection.pdf>]
+<figs/reset_by_ending.pdf, id=207, 234.1548pt x 110.5731pt>
+File: figs/reset_by_ending.pdf Graphic file (type pdf)
+<use figs/reset_by_ending.pdf>
+Package pdftex.def Info: figs/reset_by_ending.pdf  used on input line 47.
+(pdftex.def)             Requested size: 232.03223pt x 109.57567pt.
+) (./sections/conclusions.tex) [4 <./figs/reset_by_ending.pdf>] [5
 
-
-LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <4.40997> not available
-(Font)              size <5> substituted on input line 10.
-
-
-LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <3.15> not available
-(Font)              size <5> substituted on input line 10.
-
-
-LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <4.40997> not available
-(Font)              size <5> substituted on input line 10.
-
-
-LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <3.15> not available
-(Font)              size <5> substituted on input line 10.
-
-
-LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <4.40997> not available
-(Font)              size <5> substituted on input line 10.
-
-
-LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <3.15> not available
-(Font)              size <5> substituted on input line 10.
-
-) (./tables/reset_gains.tex)
-LaTeX Font Info:    Trying to load font information for T1+pcr on input line 174.
- (/usr/local/texlive/2023/texmf-dist/tex/latex/psnfss/t1pcr.fd
-File: t1pcr.fd 2001/06/04 font definitions for T1/pcr.
-)
-Package microtype Info: Loading generic protrusion settings for font family
-(microtype)             `pcr' (encoding: T1).
-(microtype)             For optimal results, create family-specific settings.
-(microtype)             See the microtype manual for details.
- (./tables/reset_passes.tex
-LaTeX Font Info:    Trying to load font information for TS1+ptm on input line 5.
- (/usr/local/texlive/2023/texmf-dist/tex/latex/psnfss/ts1ptm.fd
-File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
-))
-Underfull \hbox (badness 10000) in paragraph at lines 3--184
-
- []
-
-<figs/reset_by_ending.png, id=168, 448.074pt x 220.34976pt>
-File: figs/reset_by_ending.png Graphic file (type png)
-<use figs/reset_by_ending.png>
-Package pdftex.def Info: figs/reset_by_ending.png  used on input line 190.
-(pdftex.def)             Requested size: 209.76009pt x 103.15419pt.
-<figs/reset_by_first_right.png, id=170, 983.529pt x 281.853pt>
-File: figs/reset_by_first_right.png Graphic file (type png)
-<use figs/reset_by_first_right.png>
-Package pdftex.def Info: figs/reset_by_first_right.png  used on input line 193.
-(pdftex.def)             Requested size: 263.42087pt x 75.49062pt.
-(./tables/reset_runs_by_case.tex)
-Underfull \hbox (badness 10000) in paragraph at lines 3--206
-
- []
-
-<figs/cases_policy_1.png, id=171, 787.086pt x 735.84pt>
-File: figs/cases_policy_1.png Graphic file (type png)
-<use figs/cases_policy_1.png>
-Package pdftex.def Info: figs/cases_policy_1.png  used on input line 213.
-(pdftex.def)             Requested size: 156.10677pt x 145.94153pt.
-) [4 <./figs/settled_detection.pdf>] [5] [6] [7]
-
-LaTeX Warning: Text page 8 contains only floats.
-
-
-LaTeX Warning: Text page 8 contains only floats.
-
-[8 <./figs/reset_accuracy_and_passes.pdf> <./figs/reset_frontier.pdf> <./figs/reset_by_ending.png> <./figs/reset_by_first_right.png (PNG copy)>] (./sections/conclusions.tex) [9
-
- <./figs/cases_policy_1.png (PNG copy)>] (./sections/generative-ai-disclosure.tex) (./sections/ethics.tex) (./references.tex
-Underfull \hbox (badness 2111) in paragraph at lines 39--41
+] (./sections/ethics.tex) (./references.tex
+Underfull \hbox (badness 1642) in paragraph at lines 39--41
 []\T1/ptm/m/n/10 (+20) Cobbe, K., Kosaraju, V., Bavar-ian, M., et al.
  []
 
+) [6
 
-Underfull \hbox (badness 1292) in paragraph at lines 39--41
-[][]\T1/ptm/m/n/10 (+20) Train-ing ver-i-fiers to solve math word prob-lems[][].
- []
+] (./appendices/appendix.tex (./appendices/protocol.tex
+LaTeX Font Info:    Calculating math sizes for size <8.7> on input line 29.
 
-) [10
 
-] (./appendices/appendix.tex (./appendices/pablo-appendix.tex (./tables/adaptive-prediction-heads.tex) (./tables/adaptive-inputs.tex) (./tables/adaptive-routes.tex) [11
+LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <4.34999> not available
+(Font)              size <5> substituted on input line 29.
 
-] (./tables/adaptive-per-slot-models.tex) (./tables/settled_heads.tex) [12] (./tables/settled_cutoffs.tex) (./tables/settled_areas_on_a.tex) (./tables/reset_heads.tex) [13] (./tables/decision_cutoffs.tex)
-Underfull \hbox (badness 10000) in paragraph at lines 3--146
 
- []
+LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <4.34999> not available
+(Font)              size <5> substituted on input line 29.
 
-) (./appendices/roger-appendix.tex
-<figs/revision_main.pdf, id=362, 242.10449pt x 164.7756pt>
-File: figs/revision_main.pdf Graphic file (type pdf)
-<use figs/revision_main.pdf>
-Package pdftex.def Info: figs/revision_main.pdf  used on input line 9.
-(pdftex.def)             Requested size: 253.66977pt x 172.65237pt.
- [14]
-<figs/latent_geometry.pdf, id=376, 513.11702pt x 148.8762pt>
+
+LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <4.34999> not available
+(Font)              size <5> substituted on input line 29.
+
+) (./appendices/predictors.tex) (./appendices/stopping.tex [1
+
+] [2] (./tables/settled_targets.tex) [3
+
+]) (./appendices/restarts.tex [4] (./tables/adaptive-reset-rules.tex) (./tables/reset_runs_by_case.tex)
+<figs/cases_policy_1.png, id=312, 787.086pt x 735.84pt>
+File: figs/cases_policy_1.png Graphic file (type png)
+<use figs/cases_policy_1.png>
+Package pdftex.def Info: figs/cases_policy_1.png  used on input line 33.
+(pdftex.def)             Requested size: 212.13924pt x 198.32016pt.
+<figs/reset_by_first_right.png, id=313, 983.529pt x 281.853pt>
+File: figs/reset_by_first_right.png Graphic file (type png)
+<use figs/reset_by_first_right.png>
+Package pdftex.def Info: figs/reset_by_first_right.png  used on input line 38.
+(pdftex.def)             Requested size: 255.52934pt x 73.22844pt.
+) (./appendices/detailed-adaptive-results.tex [5
+
+] [6 <./figs/cases_policy_1.png (PNG copy)> <./figs/reset_by_first_right.png (PNG copy)>] (./tables/reset-accuracy.tex) (./tables/reset_gains.tex) (./tables/reset_passes.tex
+LaTeX Font Info:    Trying to load font information for TS1+ptm on input line 5.
+ (/usr/local/texlive/2023/texmf-dist/tex/latex/psnfss/ts1ptm.fd
+File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
+))) (./appendices/diagnostics.tex [7
+
+]
+<figs/reset_accuracy_and_passes.pdf, id=338, 489.2679pt x 198.7425pt>
+File: figs/reset_accuracy_and_passes.pdf Graphic file (type pdf)
+<use figs/reset_accuracy_and_passes.pdf>
+Package pdftex.def Info: figs/reset_accuracy_and_passes.pdf  used on input line 6.
+(pdftex.def)             Requested size: 448.37918pt x 182.13872pt.
+<figs/reset_frontier.pdf, id=340, 489.2679pt x 166.22101pt>
+File: figs/reset_frontier.pdf Graphic file (type pdf)
+<use figs/reset_frontier.pdf>
+Package pdftex.def Info: figs/reset_frontier.pdf  used on input line 9.
+(pdftex.def)             Requested size: 448.37918pt x 152.3342pt.
+) (./appendices/geometry.tex [8
+
+ <./figs/reset_accuracy_and_passes.pdf> <./figs/reset_frontier.pdf>]
+<figs/latent_geometry.pdf, id=404, 513.11702pt x 148.8762pt>
 File: figs/latent_geometry.pdf Graphic file (type pdf)
 <use figs/latent_geometry.pdf>
-Package pdftex.def Info: figs/latent_geometry.pdf  used on input line 18.
-(pdftex.def)             Requested size: 400.018pt x 103.54556pt.
- (./tables/revision_full_table.tex
-LaTeX Font Info:    Calculating math sizes for size <6.8> on input line 8.
+Package pdftex.def Info: figs/latent_geometry.pdf  used on input line 5.
+(pdftex.def)             Requested size: 404.98907pt x 117.50868pt.
+
+
+LaTeX Font Warning: Font shape `OT1/cmr/bx/n' in size <4.34999> not available
+(Font)              size <5> substituted on input line 27.
+
+(./tables/dimension_readouts_table.tex
+LaTeX Font Info:    Calculating math sizes for size <6.8> on input line 5.
 
 
 LaTeX Font Warning: Font shape `OT1/cmr/m/n' in size <3.4> not available
-(Font)              size <5> substituted on input line 8.
+(Font)              size <5> substituted on input line 5.
 
 
 LaTeX Font Warning: Font shape `OML/cmm/m/it' in size <3.4> not available
-(Font)              size <5> substituted on input line 8.
+(Font)              size <5> substituted on input line 5.
 
 
 LaTeX Font Warning: Font shape `OMS/cmsy/m/n' in size <3.4> not available
-(Font)              size <5> substituted on input line 8.
+(Font)              size <5> substituted on input line 5.
 
-) [15 <./figs/revision_main.pdf> <./figs/latent_geometry.pdf>] (./tables/math_budget_table.tex) (./tables/revision_clock_control.tex
 
 LaTeX Font Warning: Font shape `OT1/cmr/bx/n' in size <3.4> not available
 (Font)              size <5> substituted on input line 5.
 
-) (./tables/dimension_readouts_table.tex) [16])
-<figs/law-schedules.pdf, id=428, 485.6544pt x 112.7412pt>
-File: figs/law-schedules.pdf Graphic file (type pdf)
-<use figs/law-schedules.pdf>
-Package pdftex.def Info: figs/law-schedules.pdf  used on input line 18.
-(pdftex.def)             Requested size: 487.8225pt x 113.2501pt.
- (./tables/fine-tuning-accuracy.tex)) [17 <./figs/law-schedules.pdf>] (./main.aux)
+)) (./appendices/training.tex [9
+
+ <./figs/latent_geometry.pdf>]
+<figs/schedules.pdf, id=445, 480.59549pt x 118.5228pt>
+File: figs/schedules.pdf Graphic file (type pdf)
+<use figs/schedules.pdf>
+Package pdftex.def Info: figs/schedules.pdf  used on input line 6.
+(pdftex.def)             Requested size: 467.66858pt x 115.33408pt.
+ (./tables/fine-tuning-accuracy.tex)) (./appendices/maze.tex [10
+
+ <./figs/schedules.pdf>]
+<figs/paths.pdf, id=479, 237.04561pt x 85.2786pt>
+File: figs/paths.pdf Graphic file (type pdf)
+<use figs/paths.pdf>
+Package pdftex.def Info: figs/paths.pdf  used on input line 3.
+(pdftex.def)             Requested size: 216.9579pt x 78.05515pt.
+<figs/maze_objectives.pdf, id=480, 238.49101pt x 134.4222pt>
+File: figs/maze_objectives.pdf Graphic file (type pdf)
+<use figs/maze_objectives.pdf>
+Package pdftex.def Info: figs/maze_objectives.pdf  used on input line 42.
+(pdftex.def)             Requested size: 231.42128pt x 130.44064pt.
+)) [11
+
+ <./figs/paths.pdf> <./figs/maze_objectives.pdf>] (./main.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
@@ -702,27 +673,24 @@ L3 programming layer <2024-01-22>
 
 
 LaTeX Font Warning: Size substitutions with differences
-(Font)              up to 1.85pt have occurred.
-
-
-LaTeX Warning: There were undefined references.
+(Font)              up to 1.6pt have occurred.
 
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: D41D8CD98F00B204E9800998ECF8427E;0.
+(rerunfilecheck)             Checksum: 71857A9AB7BAD8B22CF2D5DE25828E88;1790.
  ) 
 Here is how much of TeX's memory you used:
- 17144 strings out of 474228
- 279978 string characters out of 5746458
- 1998975 words of memory out of 5000000
- 38511 multiletter control sequences out of 15000+600000
- 635644 words of font info for 380 fonts, out of 8000000 for 9000
+ 17080 strings out of 474228
+ 278007 string characters out of 5746458
+ 1982975 words of memory out of 5000000
+ 38467 multiletter control sequences out of 15000+600000
+ 634227 words of font info for 366 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 84i,16n,131p,2016b,639s stack positions out of 10000i,1000n,20000p,200000b,200000s
-</usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/NewTXMI7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmbsy9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmex9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmmib9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmbx9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmr7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmr8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/txsys.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmri8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/ztmr.pfb>
-Output written on main.pdf (17 pages, 798436 bytes).
+ 84i,14n,131p,2016b,634s stack positions out of 10000i,1000n,20000p,200000b,200000s
+</usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/NewTXMI7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmex9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmbx9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmr7.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmr8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/txsys.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/urw/times/utmri8a.pfb></usr/local/texlive/2023/texmf-dist/fonts/type1/public/newtx/ztmr.pfb>
+Output written on main.pdf (17 pages, 718982 bytes).
 PDF statistics:
- 587 PDF objects out of 1000 (max. 8388607)
- 423 compressed objects within 5 object streams
- 88 named destinations out of 1000 (max. 500000)
- 69177 words of extra memory for PDF output out of 74296 (max. 10000000)
+ 617 PDF objects out of 1000 (max. 8388607)
+ 470 compressed objects within 5 object streams
+ 107 named destinations out of 1000 (max. 500000)
+ 72328 words of extra memory for PDF output out of 74296 (max. 10000000)
 

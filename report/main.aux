@@ -16,37 +16,25 @@
 \citation{deschenaux2026law}
 \citation{wang2025hrm,deschenaux2026law}
 \citation{cobbe2021gsm8k}
-\citation{sahoo2025duality,deschenaux2026law}
 \providecommand \oddpage@label [2]{}
 \newlabel{sec:introduction}{{1}{1}{}{section.1}{}}
 \newlabel{sec:methods}{{2}{1}{}{section.3}{}}
+\citation{sahoo2025duality,deschenaux2026law}
 \citation{deschenaux2026law}
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
 \newlabel{fig:ar-vs-law}{{1}{2}{Autoregressive generation appends one token per pass, while LAW updates all answer positions in parallel. $f_\theta $: model; $\hat p$: token probabilities; $E$: token embeddings; $c=\hat p E$: expected embeddings; $d$: embedding size; $t$ (left): tokens so far. Dimensions are arbitrary and illustrative}{figure.2}{}}
-\newlabel{sec:adaptive-methods}{{2.4}{2}{}{subsection.7}{}}
+\newlabel{sec:adaptive-methods}{{2.4}{2}{}{subsection.8}{}}
 \citation{deschenaux2026law}
-\newlabel{sec:evaluation}{{2.5}{3}{}{subsection.8}{}}
-\newlabel{sec:results}{{3}{3}{}{section.9}{}}
+\newlabel{as:settled}{{2}{3}{Early stopping on Sudoku, Maze, and GSM8K. The x-axis shows the percentage of denoiser calls skipped, and the y-axis shows accuracy relative to the full run (dashed line at 100\%). Chain stops when further passes are unlikely to fix a wrong answer. The single-signal baseline thresholds one uncertainty measure, fixed truncation stops after a preset number of passes, and the oracle uses ground-truth correctness}{figure.7}{}}
+\newlabel{sec:evaluation}{{2.5}{3}{}{subsection.9}{}}
+\newlabel{sec:results}{{3}{3}{}{section.10}{}}
 \newlabel{sec:training-results}{{3.1}{3}{}{subsection.11}{}}
-\newlabel{tab:scratch-mixed}{{1}{3}{Accuracy at $T=1$ for Sudoku and Maze. The 75/25 split allocates updates to standard denoising and rollouts, respectively. Bold: above \textsc {Baseline}. Asterisk: significantly different from \textsc {Baseline}, above or below (Holm-adjusted $p<0.05$)}{table.12}{}}
-\newlabel{sec:adaptive-results}{{3.2}{3}{}{subsection.13}{}}
-\newlabel{as:settled_results}{{2}{3}{Chain, the rule ranked first on A, on B: passes saved and accuracy preserved (\%) at its cutoffs chosen on A for each target. Accuracy preserved exceeds 100\% when the stops gain more right answers than they lose}{table.14}{}}
-\newlabel{as:settled}{{2}{4}{Settled detection on B: accuracy preserved against passes saved, each point the cutoffs chosen on A for one target, for Chain, two baselines and the oracle. Insets: the framed region. Every rule's area above 95\% (the passes saved averaged over 95--100\% of accuracy preserved), with its interval: Table~\ref {as:targets}}{figure.10}{}}
+\newlabel{tab:scratch-mixed}{{1}{3}{Accuracy at $T=1$ for Sudoku and Maze. Bold marks higher accuracy than \textsc {Baseline}. Asterisks mark $p<0.05$ (two-sided exact McNemar with Holm correction)}{table.12}{}}
+\newlabel{sec:adaptive-results}{{3.2}{3}{}{subsection.14}{}}
+\newlabel{tab:adaptive-checkpoint-comparison}{{2}{4}{Checkpoint comparison on B. Parentheses show the change from the original checkpoint in percentage points. Best restart is the highest observed accuracy across policies. The last four columns give passes saved by Chain at each retention target}{table.13}{}}
 \newlabel{sec:restart-results}{{3.3}{4}{}{subsection.15}{}}
-\newlabel{as:rules}{{3}{4}{Criteria for raising the \emph {done} and \emph {doomed} flags under each restart rule}{table.16}{}}
-\newlabel{sec:adaptive-checkpoint-results}{{3.4}{4}{}{subsection.19}{}}
-\newlabel{tab:adaptive-checkpoint-comparison}{{4}{5}{Original and team checkpoint results on B. Accuracy and passes saved are percentages. Parentheses give the team accuracy minus the original accuracy in percentage points}{table.20}{}}
-\newlabel{tab:reset-absolute-accuracy}{{5}{5}{Absolute accuracy (\%) on B for all restart policies and references at their most accurate cutoffs on A}{table.22}{}}
-\newlabel{as:targets}{{6}{6}{Settled detection at each target: passes saved and accuracy preserved (\%) on the test sets with the heads and cutoffs chosen on A, and the area above 95\%. Intervals (95\%, over problem resamples) for the 100\% target and the area}{table.23}{}}
-\newlabel{as:reset_gains}{{7}{6}{Accuracy minus the full run's (points) under policies 1 to 5 at their most accurate cutoffs on A, with 95\% intervals; bold: resolved}{table.24}{}}
-\newlabel{as:reset_passes}{{8}{7}{Passes taken (share of the full runs') by the references and each policy at its most accurate cutoffs on A, and the mean number of resets per run reset (1 under both policies 1)}{table.25}{}}
-\newlabel{as:reset_cases}{{9}{7}{Runs reset under policies 1 and 5 at their most accurate cutoffs on A, all and the doomed ones at the doomed flag (the others are done or on its way): how many, and the share (\%) ending right had they continued (doomed ignored) and after the resets}{table.27}{}}
-\newlabel{as:reset}{{3}{8}{Resetting doomed runs on the test sets, each policy and reference at its most accurate cutoffs on A: accuracy minus the full run's (points, top) and passes taken (\% of the full runs', bottom), one mark per rule with its 95\% interval; thin lines join policies 1 to 5. References: \emph {done alone} (doomed ignored), \emph {stop at either flag} (doomed also stops the run and keeps its answer) and \emph {policy~1 (full run)}, whose one fresh run makes its $N$ passes with no flag}{figure.17}{}}
-\newlabel{as:frontier}{{4}{8}{Passes taken against accuracy under policy~5 on the test sets: for every accuracy on A, each rule's cutoffs with the fewest passes on A. Black: settled detection's Chain, with no reset, at its 100, 99 and 95\% targets (right to left). Dashed: the full run's accuracy; gray: its passes. Insets: the framed region, from 3 points below the full run's accuracy}{figure.18}{}}
-\newlabel{as:reset_a}{{5}{8}{One reset of every run of A, run to its end with no flag: the share of fresh runs that end right (left) by how the recorded run ends, and (right) by when it is first right, its first right pass over $N$ on a log scale, with the runs that end wrong apart. 95\% intervals over problem resamples}{figure.26}{}}
-\citation{deschenaux2026law}
-\newlabel{as:cases}{{6}{9}{Cases at the first flag under policy~1, at its most accurate cutoffs on A: each run of the test sets once, at its first flag and its case at that pass; a run with no flag counts under continue, with its case at $N$. Color: the share within the case (row). Red frames: a flag outside its own case. Rows: right now (done), wrong now and ends wrong (doomed), wrong now and ends right (on its way)}{figure.28}{}}
-\newlabel{sec:conclusions}{{4}{9}{}{section.29}{}}
+\newlabel{fig:restart-by-outcome}{{3}{4}{Accuracy after one unconditional restart on set A with the released checkpoints, grouped by whether the original run ended incorrectly or correctly. Error bars show 95\% intervals}{figure.16}{}}
+\newlabel{sec:conclusions}{{4}{4}{}{section.17}{}}
 \bibcite{deschenaux2026law}{{1}{2026}{{Deschenaux et~al.}}{{}}}
 \bibcite{ho2020denoising}{{2}{2020}{{Ho et~al.}}{{}}}
 \bibcite{austin2021structured}{{3}{2021}{{Austin et~al.}}{{}}}
@@ -62,26 +50,50 @@
 \bibcite{cobbe2021gsm8k}{{13}{2021}{{Cobbe et~al.}}{{}}}
 \bibcite{li2024gsmplus}{{14}{2024}{{Li et~al.}}{{}}}
 \bibcite{liu2023tinygsm}{{15}{2023}{{Liu et~al.}}{{}}}
-\newlabel{as:prediction_heads}{{A1}{11}{The four prediction heads for adaptive inference}{table.35}{}}
-\newlabel{as:inputs}{{A2}{11}{The inputs at pass $s$: computed at every generated slot $\ell $ (the answer's positions), then pooled over these slots. Every route also reads the clock, $\ln s$, $t_s$, $\ln N$ and $\ln T$, left out of the sizes}{table.36}{}}
-\newlabel{as:routes}{{A3}{12}{The ten routes. Each reads, besides the clock, an input of Table~\ref {as:inputs} or other routes' logits, and fits all four heads, with log-loss or with focal loss: 20 configurations per head and task}{table.37}{}}
-\newlabel{as:perslot}{{A4}{12}{Route B's per-slot models: held-out AUPRC over A's 5 folds, mean over the 4 horizons. B$-$s reads only the hidden states and the clock. Focal: $\gamma =2$, and $\alpha =0.25$ weighting the positive class. Dashes mark unmeasured variants}{table.38}{}}
-\newlabel{as:settled_heads}{{A5}{13}{Settled detection rules (Section~\ref {sec:adaptive-methods}): when each stops a run, its heads (route, loss) and its cutoffs for the 100\% target (others: Table~\ref {as:cutoffs})}{table.39}{}}
-\newlabel{as:cutoffs}{{A6}{13}{Settled detection cutoffs chosen on A for each target share of A's correct answers, by an exact search over every cutoff (every pair for the OR rule) for the most passes saved: one for all settings of a task, as probabilities. Off: the flag never fires}{table.40}{}}
-\newlabel{as:areas}{{A7}{13}{Area above 95\% on A, cross-validated over A's 5 folds (for the learned rules, the criterion of their heads) and in sample. Stage 14's heads are those of the reset part (Table~\ref {as:reset_heads}), with the rank of their combination}{table.41}{}}
-\newlabel{app:adaptive-fitting}{{6}{13}{Adaptive stopping}{section*.42}{}}
-\citation{li2024gsmplus}
-\citation{li2024gsmplus}
-\newlabel{as:reset_heads}{{A8}{14}{Heads of the reset part (stage 14's choice): per task and head, the configuration with the lowest mean log-loss cross-validated on A (gray) among its 20}{table.43}{}}
-\newlabel{as:decision_cutoffs}{{A9}{14}{The most accurate cutoffs on A, as probabilities of Table~\ref {as:rules}'s rules, for stopping at either flag and for policies 1 and 5: one for all settings of a task}{table.44}{}}
-\newlabel{interp:revision_curves}{{A1}{15}{Accuracy by extra passes. GSM-Plus~\citep {li2024gsmplus} changes the numbers or rewords the same GSM8K problem to test adaptation. A different GSM8K problem tests transfer}{figure.46}{}}
-\newlabel{interp:geometry}{{A2}{15}{(a,b) Cosine similarity of cell updates, averaged by relative row and column offset. The origin is omitted because it represents a cell paired with itself. (c) Effective dimension in the final pass across layers (input, middle and last) and next states (weighted average of token embeddings). Uncertainty bands are too narrow to see at this scale}{figure.47}{}}
-\citation{liu2023tinygsm}
-\newlabel{interp:full_revision}{{A10}{16}{Accuracy (\%) after 64 extra passes on 500 initially solved problems per task. The last column compares keeping and resetting the state when the time schedule restarts}{table.48}{}}
-\newlabel{interp:math_budgets}{{A11}{16}{Gain from keeping the state in math at each budget, in percentage points. Positive values favor keeping it. Intervals are 95\% paired bootstrap estimates. Both clocks restart}{table.49}{}}
-\newlabel{interp:clock_control}{{A12}{16}{Effect of restarting the time schedule at $t=1$ when the prompt is replaced by an unrelated problem. Both conditions retain the original response state and use 64 extra passes. Accuracy is in percent, and gains and paired 95\% bootstrap intervals are in percentage points}{table.50}{}}
-\newlabel{interp:full_dimensions}{{A13}{17}{Principal components needed to explain 90\% of the variation. Each task uses eight answer positions per problem across 1,000 problems. Width is the original number of coordinates per vector}{table.51}{}}
-\newlabel{app:schedules}{{6}{17}{Inference schedule sweep}{section*.52}{}}
-\newlabel{fig:schedules}{{A3}{17}{Problem-level accuracy (\%) for released LAW checkpoints at 256 NFE. Rows show time conditioning schedules $t$ and columns show temperature schedules $T$. Bold marks the best score for each task and underlining marks the lowest. Linear at $T=1$ is the reference for Sudoku and Maze}{figure.53}{}}
-\newlabel{tab:additional-fine-tuning}{{A14}{17}{Accuracy at $T=1$ after fine-tuning released LAW checkpoints. Bold scores exceed the released baseline in this evaluation}{table.55}{}}
+\newlabel{app:guide}{{5}{S1}{Appendix}{section*.20}{}}
+\newlabel{app:protocol}{{A}{S1}{Appendix}{appendix.21}{}}
+\newlabel{tab:grid}{{A1}{S1}{Inference grid. Every problem runs at each listed $(N,T)$ combination}{table.22}{}}
+\newlabel{tab:weights}{{A2}{S1}{Checkpoints for adaptive inference. Sections~\ref {app:stop}--\ref {app:detailed-adaptive-results} use the team checkpoints for Sudoku and Maze. The GSM8K analysis uses released FT50k, with B for early stopping and B plus 64 additional questions (C) for the restart breakdowns. Table~\ref {tab:adaptive-checkpoint-comparison} reports both groups for Sudoku and Maze and the released model for GSM8K. The team Sudoku checkpoint is distinct from the one in Table~\ref {tab:scratch-mixed}. Exact checkpoint identifiers are in the project model registry}{table.23}{}}
+\newlabel{app:policy}{{B}{S1}{Appendix}{appendix.24}{}}
+\newlabel{as:prediction_heads}{{A3}{S1}{Prediction targets. $W$ is a current error and $F$ a final error}{table.25}{}}
+\newlabel{as:inputs}{{A4}{S1}{Input features. We pool over answer positions. JS means Jensen--Shannon divergence and TV means total variation}{table.26}{}}
+\newlabel{as:routes}{{A5}{S1}{Predictors across all settings in Table~\ref {tab:grid} (11 per grid task, 5 for math). Stacked models use cross-fitted logits}{table.27}{}}
+\newlabel{as:perslot}{{A6}{S2}{Token-change prediction. Area under the precision--recall curve averaged over four horizons on held-out folds of A}{table.28}{}}
+\newlabel{app:stop}{{C}{S3}{Appendix}{appendix.29}{}}
+\newlabel{app:adaptive-fitting}{{C}{S3}{Appendix}{appendix.29}{}}
+\newlabel{tab:settling-progress}{{A7}{S3}{Percentage of the pass budget used by the time the indicated share of runs had settled. A run has settled when its answer's correctness matches that of its final answer at every remaining pass. Each entry weights the listed budgets $N$ equally. The mean across the seven checkpoints in the 98\% column is 13.4\%}{table.30}{}}
+\newlabel{as:settled_heads}{{A8}{S3}{Selected heads. The last column gives mean savings on A in task order (Sudoku / Maze / GSM8K)}{table.31}{}}
+\newlabel{as:areas}{{A8}{S3}{Selected heads. The last column gives mean savings on A in task order (Sudoku / Maze / GSM8K)}{table.31}{}}
+\newlabel{as:cutoffs}{{A9}{S3}{Cutoffs by retention target on A. OR stops if $p(W)<c_1$ or $p(W)p(F)>c_2$ for the pair $(c_1,c_2)$. For GSM8K, OR uses only $c_1$}{table.32}{}}
+\newlabel{as:targets}{{A10}{S4}{Stopping on B (\%) with the team Sudoku and Maze checkpoints and released GSM8K FT50k. Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness}{table.33}{}}
+\newlabel{roger:as:targets}{{A10}{S4}{Stopping on B (\%) with the team Sudoku and Maze checkpoints and released GSM8K FT50k. Each target pairs passes saved with accuracy preserved. The last column averages savings over 95--100\% retention. Brackets show 95\% intervals. The oracle observes correctness}{table.33}{}}
+\newlabel{app:restart}{{D}{S5}{Appendix}{appendix.34}{}}
+\newlabel{tab:restart-rules}{{A11}{S5}{Decisions at each pass. $W$ and $F$ denote a current and a final error}{table.35}{}}
+\newlabel{as:decision_cutoffs}{{A12}{S5}{Chain thresholds on A for stopping at either flag and for up to one or five restarts}{table.36}{}}
+\newlabel{as:reset_cases}{{A13}{S5}{Outcomes on B. We compare accuracy (\%) had flagged runs continued with accuracy after restarting. The last two columns per policy restrict this analysis to runs wrong both at the flag and at $N$ (\emph {doomed})}{table.37}{}}
+\newlabel{roger:as:reset_cases}{{A13}{S5}{Outcomes on B. We compare accuracy (\%) had flagged runs continued with accuracy after restarting. The last two columns per policy restrict this analysis to runs wrong both at the flag and at $N$ (\emph {doomed})}{table.37}{}}
+\newlabel{as:cases}{{A1}{S6}{First decision on the released checkpoints with one restart allowed (B for Sudoku and Maze, B and C for GSM8K). Rows give actual outcomes, columns give decisions. Red borders mark incorrect flags. No flag counts as continue}{figure.38}{}}
+\newlabel{as:reset_a}{{A2}{S6}{Accuracy after one unconditional restart on A, grouped by the first correct pass divided by $N$ (log scale). Bars denote 95\% intervals. Figure~\ref {fig:restart-by-outcome} groups runs by their original outcome}{figure.39}{}}
+\newlabel{roger:as:reset_a}{{A2}{S6}{Accuracy after one unconditional restart on A, grouped by the first correct pass divided by $N$ (log scale). Bars denote 95\% intervals. Figure~\ref {fig:restart-by-outcome} groups runs by their original outcome}{figure.39}{}}
+\newlabel{app:detailed-adaptive-results}{{E}{S7}{Appendix}{appendix.40}{}}
+\newlabel{tab:reset-absolute-accuracy}{{A14}{S7}{Accuracy (\%). The first three references stop only when done, stop at either flag, or run the first restart to completion}{table.41}{}}
+\newlabel{roger:as:reset_gains}{{A15}{S7}{Paired change in accuracy from a full run (pp). Bold marks 95\% intervals excluding zero}{table.42}{}}
+\newlabel{as:reset_gains}{{A15}{S7}{Paired change in accuracy from a full run (pp). Bold marks 95\% intervals excluding zero}{table.42}{}}
+\newlabel{roger:as:reset_passes}{{A16}{S7}{Passes relative to a full run (1.0) and mean restarts among runs that restart. Policy 1 restarts once in this subset}{table.43}{}}
+\newlabel{as:reset_passes}{{A16}{S7}{Passes relative to a full run (1.0) and mean restarts among runs that restart. Policy 1 restarts once in this subset}{table.43}{}}
+\newlabel{app:diagnosis}{{F}{S8}{Appendix}{appendix.44}{}}
+\newlabel{app:replication}{{F}{S8}{Appendix}{appendix.44}{}}
+\newlabel{as:reset}{{A3}{S8}{Accuracy change in percentage points (top) and share of the full budget used (bottom). Each color tracks one rule across restart limits from 1 to 5. Error bars show 95\% intervals. The three reference policies are defined in Table~\ref {tab:reset-absolute-accuracy}}{figure.45}{}}
+\newlabel{as:frontier}{{A4}{S8}{Accuracy versus cost with up to five restarts. Lower is cheaper at a given accuracy. Black points show Chain without restarts at retention targets of 95, 99 and 100\%. Insets enlarge the region near full-run accuracy (dashed line)}{figure.46}{}}
+\newlabel{app:geometry}{{G}{S9}{Appendix}{appendix.47}{}}
+\newlabel{interp:geometry}{{A5}{S9}{Mean cosine of changes in hidden states by cell offset in Sudoku and Maze (left). Effective dimension at four points within the final pass (right). The blank origin excludes self-pairs}{figure.48}{}}
+\newlabel{tab:spatial}{{A17}{S9}{Middle-block differences in mean cosine on 872 inputs outside the pilot. Counts exclude problems without eligible matched pairs. Intervals use 5,000 problem resamples. The four tests use 10,000 sign flips and Holm adjustment}{table.50}{}}
+\newlabel{interp:full_dimensions}{{A18}{S9}{Effective dimensions and 95\% resampling ranges with principal directions held fixed}{table.52}{}}
+\newlabel{app:training}{{H}{S10}{Appendix}{appendix.53}{}}
+\newlabel{fig:schedules}{{A6}{S10}{Accuracy (\%) by clock $t$ (rows) and temperature $T$ (columns). The separate lab baseline for GSM8K at $T=0.1$ scores 53.45\%. Each cell uses the entire evaluation split}{figure.55}{}}
+\newlabel{tab:additional-fine-tuning}{{A19}{S10}{Accuracy without state perturbations at $T=1$. Bold indicates an improvement over the starting checkpoint}{table.58}{}}
+\newlabel{app:targets}{{I}{S11}{Appendix}{appendix.59}{}}
+\newlabel{fig:paths}{{A7}{S11}{Two shortest routes. The reference differs from the draft in 13 cells. A valid alternative requires one edit}{figure.60}{}}
+\newlabel{tab:maze-paired}{{A20}{S11}{Paired changes relative to the annotated-path continuation on the same 5,000 mazes. Wins and losses count problems. The first six contrasts form the Holm family. The last two compare different pass budgets}{table.63}{}}
+\newlabel{fig:effects}{{A8}{S11}{Matched gains from Table~\ref {tab:maze-paired}. Bars show paired 95\% intervals over mazes}{figure.64}{}}
 \gdef \@abspage@last{17}
